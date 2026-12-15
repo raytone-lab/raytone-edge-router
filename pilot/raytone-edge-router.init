@@ -1,0 +1,28 @@
+#!/bin/sh /etc/rc.common
+START=98
+STOP=10
+USE_PROCD=1
+edge=/srv/raytone-edge-router/edge
+start_service() {
+    for ap in phy0-ap0 phy1-ap0; do
+        file=/var/run/hostapd-$ap.psk
+        [ ! -L "$file" ] || return 1
+        [ -e "$file" ] || touch "$file"
+        chmod 600 "$file"
+        chown network:network "$file"
+    done
+    procd_open_instance magpie
+    procd_set_param command "$edge/magpie" serve
+    procd_set_param user nobody
+    procd_set_param group nogroup
+    procd_set_param env HOME=$edge/state XDG_DATA_HOME=$edge/state/data XDG_CONFIG_HOME=$edge/state/config XDG_STATE_HOME=$edge/state/log XDG_CACHE_HOME=$edge/state/cache TMPDIR=$edge/state MAGPIE_ADDR=127.0.0.1:3425 MAGPIE_NO_ACCOUNTS=1 MAGPIE_NO_KEYCHAIN=1 MAGPIE_UPDATE_FEED=http://127.0.0.1:1/disabled GOMEMLIMIT=48MiB GOGC=50 GOMAXPROCS=2 TZ=CST-8
+    procd_set_param respawn 3600 5 5
+    procd_close_instance
+    procd_open_instance accounts
+    procd_set_param command "$edge/edgeadmin" serve
+    procd_set_param user network
+    procd_set_param group network
+    procd_set_param env GOMEMLIMIT=32MiB GOMAXPROCS=2
+    procd_set_param respawn 3600 5 10
+    procd_close_instance
+}

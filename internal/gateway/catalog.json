@@ -1,0 +1,16 @@
+{
+  "rb-kimi": {"name": "Kimi Code", "protocol": "chat", "url": "https://api.kimi.com/coding/v1", "models": ["k3.1-pro", "k3", "kimi-for-coding", "k3-256k"], "family": "Kimi Code", "variant": "中国"},
+  "iruidong": {"name": "Raytone", "protocol": "anthropic", "url": "https://iruidong.com", "models": ["glm-5.3", "glm-5.3-flash", "deepseek-v4.1-flash", "qwen4-35b-a3b", "glm-5.4"]},
+  "rb-kimi-global": {"name": "Kimi Code 国际", "protocol": "chat", "url": "https://api.kimi.ai/coding/v1", "models": ["k3.1-pro", "k3", "kimi-for-coding"], "family": "Kimi Code", "variant": "国际"},
+  "rb-moonshot-cn": {"name": "Kimi 中国", "protocol": "chat", "url": "https://api.moonshot.cn/v1", "models": ["kimi-k2.5"], "family": "Kimi", "variant": "中国"},
+  "rb-moonshot-global": {"name": "Kimi 国际", "protocol": "chat", "url": "https://api.moonshot.ai/v1", "models": ["kimi-k2.5"], "family": "Kimi", "variant": "国际"},
+  "rb-glm-api": {"name": "智谱 GLM 按量计费", "protocol": "chat", "url": "https://open.bigmodel.cn/api/paas/v4", "models": ["glm-5.3", "glm-5.4"], "family": "智谱 GLM", "variant": "按量计费"},
+  "rb-glm-code": {"name": "智谱 GLM Coding Plan", "protocol": "chat", "url": "https://open.bigmodel.cn/api/coding/v4", "models": ["glm-5.3", "glm-5.4"], "family": "智谱 GLM", "variant": "Coding Plan"},
+  "rb-zai-api": {"name": "Z.ai 按量计费", "protocol": "chat", "url": "https://api.z.ai/api/paas/v4", "models": ["glm-5.3", "glm-5.4"], "family": "Z.ai", "variant": "按量计费"},
+  "rb-zai-code": {"name": "Z.ai Coding Plan", "protocol": "chat", "url": "https://api.z.ai/api/coding/v4", "models": ["glm-5.3", "glm-5.4"], "family": "Z.ai", "variant": "Coding Plan"},
+  "rb-deepseek": {"name": "DeepSeek", "protocol": "chat", "url": "https://api.deepseek.com/v1", "models": ["deepseek-v4-flash", "deepseek-v4-pro"]},
+  "rb-openai": {"name": "OpenAI", "protocol": "chat", "url": "https://api.openai.com/v1", "models": ["gpt-4.1", "gpt-4.1-mini"]},
+  "rb-anthropic": {"name": "Anthropic", "protocol": "anthropic", "url": "https://api.anthropic.com", "models": ["claude-sonnet-4-6", "claude-opus-4-6"]},
+  "rb-openrouter": {"name": "OpenRouter", "protocol": "chat", "url": "https://openrouter.ai/api/v1", "models": ["openai/gpt-4.1"]},
+  "rb-qwen": {"name": "通义千问", "protocol": "chat", "url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "models": ["qwen-plus", "qwen-max"]}
+}

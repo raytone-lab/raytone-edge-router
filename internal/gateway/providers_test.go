@@ -1,0 +1,79 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+)
+
+type providerTransport func(*http.Request) (*http.Response, error)
+
+func (f providerTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func TestPreviewAndSave(t *testing.T) {
+	prior := admin
+	defer func() { admin = prior }()
+	spec := Catalog()["rb-kimi"]
+	const key = "test-provider-key"
+	const credential = "test-admin-key"
+	ctx := context.Background()
+	var requests []string
+	const one = `{"id":"first","on":true}`
+	const two = `{"id":"org/text","on":true}`
+	rows := two + "," + one
+	none := "false"
+	admin = &http.Client{Transport: providerTransport(func(r *http.Request) (*http.Response, error) {
+		requests = append(requests, r.URL.Path)
+		var result string
+		switch r.URL.Path {
+		case "/v1/magpie/admin/provider/list":
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["key"] != key || body["chat"] != spec.URL || len(body) != 3 {
+				t.Fatal("unexpected preview fields")
+			}
+			result = `{"models":[{"id":"org/text"},{"id":"first"},{"id":"first"},{"id":"bad id"},{"id":"test-provider-key"}],"embedIds":["embedding"]}`
+		case "/v1/magpie/admin/provider/save":
+			var data struct {
+				Models   []string
+				Key      string
+				NoModels bool
+			}
+			if err := json.NewDecoder(r.Body).Decode(&data); err != nil || !slices.Equal(data.Models, spec.Models) || data.Key != "" || data.NoModels != (none == "true") {
+				t.Fatal("saved wrong models or changed key")
+			}
+		case "/v1/magpie/admin/providers":
+			result = `{"providers":[{"id":"rb-kimi","noModels":` + none + `,"chat":"` + spec.URL + `","key":{"set":true},"models":[` + rows + `]}]}`
+		default:
+			t.Fatal("unexpected route")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(result))}, nil
+	})}
+	models, err := ListModels(ctx, credential, spec, key)
+	if err != nil || len(requests) != 1 || !slices.Equal(models, []string{"first", "org/text"}) {
+		t.Fatal(err, requests)
+	}
+	spec.Models = models
+	saveP := func() error { return SaveProvider(ctx, credential, "rb-kimi", spec, "", true) }
+	if err = saveP(); err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range []string{one, one + "," + two + `,{"id":"extra","on":true}`} {
+		rows = wrong
+		if saveP() == nil {
+			t.Fatal("accepted mismatched provider")
+		}
+	}
+	none = "true"
+	rows = ""
+	spec.Models = []string{}
+	if err = saveP(); err != nil {
+		t.Fatal(err)
+	}
+	spec.Models = nil
+	if saveP() == nil {
+		t.Fatal("missing selection cleared provider")
+	}
+}

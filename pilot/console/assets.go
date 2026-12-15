@@ -1,0 +1,7 @@
+// Package console contains the web assets served by the router itself.
+package console
+
+import "embed"
+
+//go:embed index.html app.css app.js
+var Assets embed.FS

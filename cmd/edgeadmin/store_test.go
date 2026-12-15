@@ -1,0 +1,186 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
+	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
+)
+
+func TestSharedBalance(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "edge.db")
+	b, e := openService(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer b.db.Close()
+	b.Providers["up"] = modelList{"text"}
+	pass, e := b.update(command{Action: "create", policy: policy{Name: "holder", WiFi: true, Models: []string{"up/text"}, Limit: 900}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	a := b.Owners[0]
+	raw, _ := json.Marshal(b.state)
+	if len(pass) != 24 || a.Digest != sha256.Sum256([]byte(pass)) || bytes.Contains(raw, []byte(pass)) || a.PMK[0] == a.PMK[1] {
+		t.Fatal("bad credential material")
+	}
+	b.Owners[0].GatewayID = "kid"
+	b.Owners[0].Secret = "test"
+	b.synced[a.ID] = true
+	b.gatewayOK = true
+	b.wirelessOK = true
+	type answer struct {
+		id     string
+		status int
+	}
+	results := make(chan answer, 2)
+	for _, dev := range []string{"phone", "pc"} {
+		if _, e = b.db.Exec(`INSERT INTO sessions VALUES(?,?,1,?,'5 GHz',unixepoch(),NULL)`, dev, a.ID, dev); e != nil {
+			t.Fatal(e)
+		}
+		go func() {
+			st := agentapi.Station{Binding: agentapi.Binding{Account: a.ID, Device: dev, CredentialVersion: a.KeyID}, GatewayKey: "test", Identity: gateway.Identity{Session: dev}}
+			id, status := b.reserve(context.Background(), st, "up/text", []byte(`{"max_tokens":300,"messages":[{"content":"hello"}]}`))
+			results <- answer{id, status}
+		}()
+	}
+	ok, deny := <-results, <-results
+	if ok.status != 0 {
+		ok, deny = deny, ok
+	}
+	if ok.status != 0 || deny.status != 429 {
+		t.Fatal(ok.status, deny.status)
+	}
+	rec := entry{ID: "one", Seq: 1, CallerKeyID: "other", Origin: "gateway", In: 2, Out: 3, Status: 200}
+	rec.Original.Request = ok.id
+	apply := func() {
+		if err := b.settle(page{Rows: []entry{rec}, Next: "next"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply()
+	if u, r, _ := b.totals(a.ID); u != 0 || r == 0 {
+		t.Fatal("wrong caller changed balance")
+	}
+	rec.CallerKeyID = "kid"
+	apply()
+	apply()
+	rec.Seq++
+	rec.Out = 9
+	apply()
+	rec.Seq--
+	rec.Out = 3
+	apply()
+	if _, e = b.update(command{Action: "rotate", policy: a.policy}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = b.update(command{Action: "rotate", policy: a.policy}); e == nil {
+		t.Fatal("stale write")
+	}
+	b.db.Close()
+	b, e = openService(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer b.db.Close()
+	if b.Owners[0].Digest == a.Digest || b.Owners[0].KeyID == a.KeyID || b.Owners[0].Version != 2 {
+		t.Fatal("rotation not durable")
+	}
+	if used, held, err := b.totals(a.ID); err != nil || used != 11 || held != 0 {
+		t.Fatal(used, held, err)
+	}
+	b.Owners[0].WiFi = false
+	b.synced[a.ID] = true
+	b.wirelessOK = true
+	if e = b.remove(command{policy: b.Owners[0].policy}); e == nil || e.Error() != "history" {
+		t.Fatal("audit history should survive")
+	}
+	m := &monitor{stations: map[string]join{}}
+	b.event(m, "<3>AP-STA-CONNECTED 02:00:00:00:00:01 keyid=rbfirst keyid=rbsecond")
+	if len(m.stations) != 0 {
+		t.Fatal("ambiguous keyid")
+	}
+}
+func TestConsoleAuthentication(t *testing.T) {
+	h := consoleHandler{sessions: map[string]time.Time{}, verify: func(ctx context.Context, p string) bool { return p == "unit" }}
+	req := func(path, key, origin, addr string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "https://"+management+path, strings.NewReader(`{"pass":"unit"}`))
+		r.RemoteAddr = addr + ":50000"
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		r.Header.Set("X-Edge-Console", "1")
+		r.Header.Set("X-Edge-Session", key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	origin := "https://" + management
+	if req("/api/login", "", origin, "192.168.8.60").Code != 403 || req("/api/login", "", "https://example.net", managementIP).Code != 403 || req("/api/accounts", "", origin, managementIP).Code != 401 {
+		t.Fatal("admin access")
+	}
+	var reply struct{ Session string }
+	if json.Unmarshal(req("/api/login", "", origin, managementIP).Body.Bytes(), &reply) != nil || reply.Session == "" {
+		t.Fatal("admin login")
+	}
+	if req("/api/logout", reply.Session, origin, managementIP).Code != 200 || req("/api/accounts", reply.Session, origin, managementIP).Code != 401 {
+		t.Fatal("admin logout")
+	}
+}
+
+func TestProtectProviderEndpoint(t *testing.T) {
+	b := service{state: state{Providers: map[string]modelList{"iruidong": {"glm-5.3"}}, Owners: []owner{{policy: policy{Models: []string{"iruidong/glm-5.3"}}}}}}
+	for _, c := range []providerChange{{ID: "iruidong", Previous: []string{"glm-5.3"}, URL: "https://example.com", Models: []string{"glm-5.3"}}, {Name: "demo", Protocol: "chat", URL: "https://192.168.8.1", Models: []string{"text"}, Key: "test-not-real"}, {Name: "demo", Protocol: "chat", URL: "http://example.com/v1", Models: []string{"text"}, Key: "test-not-real"}} {
+		if _, e := b.provider(context.Background(), c); e == nil || e.Error() != "endpoint" {
+			t.Fatal(e)
+		}
+	}
+}
+
+func TestProviderAccess(t *testing.T) {
+	b, err := openService(filepath.Join(t.TempDir(), "edge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.db.Close()
+	if err = json.Unmarshal([]byte(`{"Providers":{"iruidong":"text","rb-kimi":["first","second","lab/text"]}}`), &b.state); err != nil || len(b.models()) != 4 {
+		t.Fatal(err, b.models())
+	}
+	if _, err = b.update(command{Action: "create", policy: policy{Name: "test", WiFi: true, Models: []string{"rb-kimi/first", "rb-kimi/second", "rb-kimi/lab/text"}, Limit: 900}}); err != nil {
+		t.Fatal(err)
+	}
+	old := b.Owners[0]
+	b.Owners = append(b.Owners, owner{policy: policy{Name: "other", Models: []string{"iruidong/text", "rb-kimi/lab/text"}}}, owner{policy: policy{Name: "unaffected", Models: []string{"iruidong/text"}}})
+	b.Providers["rb-kimi"] = modelList{"first", "new"}
+	s := b.state
+	changed := s.pruneGrants("rb-kimi")
+	if len(changed) != 2 || len(s.Owners[0].Models) != 1 || s.Owners[0].Models[0] != "rb-kimi/first" || len(s.Owners[1].Models) != 1 || s.Owners[1].Models[0] != "iruidong/text" || s.Owners[2].Revision != 0 || len(b.Owners[0].Models) != 3 {
+		t.Fatal("incorrect grant pruning")
+	}
+	s.Providers["rb-kimi"] = modelList{}
+	if len(s.pruneGrants("rb-kimi")) != 1 {
+		t.Fatal("last grant not revoked")
+	}
+	a := s.Owners[0]
+	if !a.WiFi || a.Limit != old.Limit || a.Digest != old.Digest || a.KeyID != old.KeyID || a.Revision != old.Revision+2 || len(a.Models) != 0 {
+		t.Fatal("Wi-Fi or quota changed")
+	}
+	if err = b.save(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.update(command{Action: "edit", policy: old.policy}); err == nil || err.Error() != "conflict" {
+		t.Fatal("stale form restored grant")
+	}
+	for _, change := range []providerChange{{ID: "rb-kimi", URL: "https://example.com", Key: "synthetic-key"}, {ID: "rb-kimi", Key: "bad"}, {ID: "not-known", Key: "synthetic-key"}, {Name: "test", URL: "https://127.0.0.1", Protocol: "chat", Key: "synthetic-key"}} {
+		if _, err = b.dispatch(command{Action: "fetch-models", Provider: change}); err == nil || err.Error() != "endpoint" {
+			t.Fatal(err)
+		}
+	}
+}

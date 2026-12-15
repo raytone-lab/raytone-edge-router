@@ -1,0 +1,14 @@
+# raytone-edge-router managed
+case "$ACTION:$INTERFACE" in
+    add:phy0-ap0|add:phy1-ap0)
+        (
+            file="/var/run/hostapd-$INTERFACE.psk"
+            for i in 1 2 3 4 5; do
+                sleep 1
+                [ ! -L "$file" ] || exit 1
+                [ -f "$file" ] || continue
+                chmod 600 "$file" && chown network:network "$file"
+            done
+        ) </dev/null >/dev/null 2>&1 &
+    ;;
+esac

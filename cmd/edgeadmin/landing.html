@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的模型 · Raytone Edge Router</title>
+<style nonce="{{.Nonce}}">
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8f7;color:#152f31;font:15px/1.55 system-ui,-apple-system,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#fff;border-bottom:1px solid #e0e8e6}
+.wrap{width:min(1000px,92%);margin:auto}
+.line,.brand,.value{display:flex;align-items:center;gap:12px}
+.line{justify-content:space-between}
+header .wrap{height:72px;color:#566f71;font-size:14px;font-weight:600}
+.brand{color:#163c39;font-size:21px;letter-spacing:-.6px}
+main.wrap{padding:32px 0 46px}
+h1,h2,p{margin:0}
+h1{font-size:26px;line-height:1.3;overflow-wrap:anywhere}
+h2{font-size:19px;letter-spacing:.2px}
+section{background:white;border:1px solid #dde7e4;border-radius:18px;margin-top:20px;padding:23px 28px;box-shadow:0 3px 8px #16493804}
+.summary{background:linear-gradient(110deg,#0a403d,#096456);border:0;color:white;margin-top:0;padding:26px 30px 22px}
+.summary .sub{font-size:13px;color:#d2ede6;flex:none}
+.stats{display:grid;grid-template-columns:1fr 1.15fr 1.2fr .8fr;gap:20px;margin:24px 0 18px}
+.stats div+div{padding-left:28px;border-left:1px solid #ffffff30}
+.stats span{display:block;color:#cce9e2;font-size:14px}
+.stats strong{display:block;font-size:clamp(20px,2.7vw,31px);letter-spacing:-.6px;line-height:1.35;margin-top:4px;overflow-wrap:anywhere}
+.stats div:first-child strong{color:#8af2c7}
+progress{display:block;width:100%;height:7px;border:0;appearance:none;background:#ffffff32;border-radius:5px;overflow:hidden;color:#79ebbd;accent-color:#79ebbd}
+progress::-webkit-progress-bar{background:none}
+progress::-webkit-progress-value{background:#79ebbd;border-radius:5px}
+progress::-moz-progress-bar{background:#79ebbd}
+.summary p,.note{margin-top:12px;font-size:13px;color:#cce9e2}
+.count{display:inline-block;margin-left:8px;border-radius:7px;padding:0 8px;background:#e6f6ee;color:#08715b;font:600 14px/1.65 system-ui;vertical-align:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 17% 21% 104px;gap:8px;align-items:center;text-align:right}
+.grid>:first-child{text-align:left;min-width:0}
+.head{color:#566f71;margin:18px 0 7px;font-size:13px}
+.row{padding:16px 0;border-top:1px solid #e7edeb;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.row:last-child{padding-bottom:0}
+code{font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:#496365;overflow-wrap:anywhere;user-select:all}
+.row code{display:block;margin-top:3px}
+button{font:600 13px/1.2 system-ui,sans-serif;cursor:pointer;border:1px solid #c9e4db;border-radius:9px;padding:9px 13px;justify-self:end;color:#066652;background:#f3fbf8;white-space:nowrap}
+button:hover,button:focus-visible{background:#dcf5ea;outline-color:#07836b}
+.note{color:#566f71}
+.key{display:grid;grid-template-columns:84px minmax(0,1fr) auto;align-items:center;gap:12px;margin-top:15px}
+.key b{color:#526a6b;font-size:14px;font-weight:500}
+.key code{color:#085f51;font-size:15px}
+.mobile{display:none}
+@media(max-width:800px){
+header .wrap{height:59px;font-size:12px}.brand{font-size:18px;gap:8px}.brand svg{width:30px}
+main.wrap{padding:17px 0 26px}section,.summary{padding:18px;margin-top:14px;border-radius:15px}.summary{margin-top:0}
+h1{font-size:22px}h2{font-size:17px}.summary .sub{max-width:44%;text-align:right;font-size:12px}
+.stats{grid-template-columns:repeat(2,minmax(0,1fr));margin:18px 0 14px;gap:15px 10px}.stats span{font-size:12px}.stats strong{font-size:clamp(16px,5.7vw,23px);margin-top:1px}.stats div+div{padding:0;border:0}.stats div:nth-child(even){padding-left:8px}
+.head{display:none}.row{grid-template-columns:1fr auto;gap:9px 8px;font-size:16px;padding:14px 0}.row:nth-of-type(2){border-top:none}.row button{grid-area:1/2}.mobile{display:inline;color:#526a6b;font-weight:400;margin-right:6px}.row span{font-size:14px;text-align:left}.row span:last-of-type{text-align:right}.row code{font-size:12px}
+button{padding:10px;font-size:12px}.key{grid-template-columns:minmax(0,1fr) auto;gap:4px}.key b{grid-column:1/-1;font-size:13px}.key code{font-size:13px}.key span{grid-column:1/-1;font-size:14px}}
+</style>
+</head>
+<body>
+<header><div class="wrap line"><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#086655"/><path d="M7 14q11-10 22 0m-18 5q7-7 14 0m-10 5q3-4 6 0" stroke="#b2f2d9" stroke-width="2.6" stroke-linecap="round"/></svg>Raytone Edge Router</div>AX6000</div></header>
+<main class="wrap">
+{{if .Models}}
+<section class="summary">
+  <div class="line"><h1 id="owner">{{.Name}}</h1><span class="sub">上海时间 00:00 重置</span></div>
+  <div class="stats">
+    <div><span>今日已用 Token</span><strong>{{number .Used}}</strong></div>
+    <div><span>剩余 Token</span><strong>{{number .Left}}</strong></div>
+    <div><span>每日额度</span><strong>{{number .Limit}}</strong></div>
+    <div><span>今日请求</span><strong>{{number .Requests}}</strong></div>
+  </div>
+  <progress aria-label="今日已用额度" value="{{.Used}}" max="{{.Limit}}"></progress>
+  <p>同一账号下的设备共享额度{{if .Held}} · 待结算预留 {{number .Held}} Token{{end}}</p>
+</section>
+<section>
+  <h2>可用模型<span class="count">{{len .Models}}</span></h2>
+  <div class="grid head"><span>模型名称 / ID</span><span>今日请求</span><span>今日已用 Token</span></div>
+  {{range $i,$m := .Models}}<div class="grid row">
+    <div>{{.Name}}<code id="model-{{$i}}">{{.ID}}</code></div>
+    <span><small class="mobile">今日请求</small>{{number .Requests}}</span><span><small class="mobile">已用 Token</small>{{number .Used}}</span>
+    <button data-copy="model-{{$i}}" aria-label="复制 {{.Name}} 模型 ID">复制 ID</button>
+  </div>{{end}}
+  {{if .Other.Requests}}<p class="note">今日合计还包含已取消授权的模型，共 {{number .Other.Requests}} 次请求，已用 {{number .Other.Used}} Token。</p>{{end}}
+</section>
+<section>
+  <div class="line"><h2>Agent 接入</h2><code>Chat Completions</code></div>
+  <div class="key"><b>Base URL</b><code id="endpoint">{{.URL}}</code><button data-copy="endpoint">复制地址</button></div>
+  <div class="key"><b>API Key</b><span>使用连接当前 Wi-Fi 的密码</span></div>
+</section>
+{{else}}
+<section><h1>当前连接没有模型权限</h1><p class="note">请用管理员分配的个人密码连接 Wi-Fi，并确认账号已开通模型。</p></section>
+{{end}}
+</main>
+<script nonce="{{.Nonce}}">
+const main=document.querySelector('main');
+main.addEventListener('click',async e=>{
+  const button=e.target.closest('[data-copy]');
+  if(!button || button.disabled) return;
+  const label=button.textContent, field=document.getElementById(button.dataset.copy);
+  button.disabled=true;
+  let ok=false;
+  try {await navigator.clipboard.writeText(field.textContent);ok=true} catch {
+    const selection=window.getSelection();
+    selection.selectAllChildren(field);
+    try {ok=document.execCommand('copy')} catch {}
+    if(ok) selection.removeAllRanges();
+  }
+  button.textContent=ok?'已复制':'请手动复制';
+  setTimeout(()=>{button.textContent=label;button.disabled=false},1500);
+});
+if (location.protocol!=='file:') {
+  let busy=false,content=main.innerHTML;
+  async function update(){
+    if(document.hidden || busy) return;
+    busy=true;
+    try {
+      const res=await fetch('/',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)});
+      if(![200,403].includes(res.status)) throw Error();
+      const next=new DOMParser().parseFromString(await res.text(),'text/html').querySelector('main');
+      if(!next) throw Error();
+      if(content!==next.innerHTML){content=next.innerHTML;main.replaceChildren(...next.childNodes)}
+    } catch {content='';main.textContent='暂时无法读取账号，请检查 Wi-Fi 连接。'}
+    finally {busy=false}
+  }
+  setInterval(update,15000);
+  document.addEventListener('visibilitychange',update);
+  window.addEventListener('pageshow',event=>{if(event.persisted) update()});
+}
+</script>
+</body></html>
