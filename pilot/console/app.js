@@ -386,17 +386,17 @@ function providerForm(id='',variants=[]){
   if(!select)only.firstChild.checked=false;
   renderModels();
  }
- function summarize(visible=visibleModels()){
+ function summarize(all=allModels(),visible=visibleModels(all)){
   selectAll.disabled=!!pending||visible.every(id=>chosen.has(id));
   selectNone.disabled=!!pending||!visible.some(id=>chosen.has(id));
-  title.textContent=`模型 · 已选 ${chosen.size}`+(available?` / ${available.length}`:'');
+  title.textContent=`模型 · 已选 ${chosen.size}`+(available?` / ${all.size}`:'');
   save.disabled=!!pending||(!previous&&!chosen.size);
   pull.disabled=!!pending;
   pull.textContent=pending?'拉取中…':available?'重新获取模型':'拉取模型';
  }
  function renderModels(){
   const all=allModels(),visible=visibleModels(all);
-  summarize(visible);list.replaceChildren();
+  summarize(all,visible);list.replaceChildren();
   list.hidden=tools.hidden=!all.size;
   const rowsEnabled=activeCount();
   const rows=document.createDocumentFragment();
