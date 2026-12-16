@@ -154,9 +154,21 @@ function edit(a){
  const name=node('input','');name.value=a?.name||'';name.maxLength=40;name.placeholder='姓名或备注';
  const wifi=check('允许连接 Wi-Fi',a?.wifi??true);
  const allow=check('允许使用模型',!!a?.models?.length);
- const models=state.models.map(m=>check(`${publicModel(m)} · ${state.catalog[m.split('/')[0]].name}`, a?.models?.includes(m)||false));
+ const grants=node('div','');grants.className='grants';
+ const byProvider=new Map();
+ const models=state.models.map(route=>{
+  const id=route.split('/')[0];
+  if(!byProvider.has(id)){
+   const list=node('div','');list.className='modelList';
+   const name=state.catalog[id].name;
+   list.setAttribute('role','group');list.setAttribute('aria-label',name);
+   grants.append(node('strong',name),list);byProvider.set(id,list);
+  }
+  const option=check(publicModel(route),a?.models?.includes(route)||false);
+  byProvider.get(id).append(option);return option;
+ });
  const limit=node('input','');limit.type='number';limit.min=1;limit.max=1e9;limit.value=a?.limit||state.defaultLimit;
- const options=node('div','');options.append(...models,field('每日共享额度 · Token',limit));
+ const options=node('div','');options.append(grants,field('每日共享额度 · Token',limit));
  if(!models.length)options.prepend(node('p','请先在供应商与模型页面配置可用模型。'));
  const toggle=()=>{options.hidden=!allow.firstChild.checked};toggle();allow.firstChild.onchange=toggle;
  const save=button('保存',async()=>{
@@ -214,7 +226,9 @@ function providers(){
   const p=state.catalog[id], el=node('section','');
   const title=group(node('h2',p.name),button('设置',()=>providerForm(id)));
   const pool=state.keyPools?.[id]?.rows||[];
-  el.append(title,node('p',protocols[p.protocol]+' · '+pool.filter(k=>!k.off).length+'/'+pool.length+' 把密钥启用'),node('code',p.url),node('p',`模型 ID · ${models.length}`),...models.map(m=>node('code',m)));
+  const ids=node('div','');ids.className='modelIds';
+  ids.append(...models.map(m=>node('code',m)));
+  el.append(title,node('p',protocols[p.protocol]+' · '+pool.filter(k=>!k.off).length+'/'+pool.length+' 把密钥启用'),node('code',p.url),node('p',`模型 ID · ${models.length}`),ids);
   return el;
  });
  $('#upstreams').replaceChildren(...(cards.length?cards:[node('p','添加供应商后，可在 Wi-Fi 账号中授权模型。')]));
@@ -364,7 +378,7 @@ function providerForm(id='',variants=[]){
  }
  const activeCount=()=>rows.filter(r=>!r.off).length;
  const title=node('strong','模型'),list=node('div',''),search=node('input',''),only=check('仅所选',false);
- list.className='modelList';search.type='search';search.placeholder='搜索模型 ID';search.setAttribute('aria-label','搜索模型 ID');
+ list.className='modelList';list.setAttribute('role','group');list.setAttribute('aria-label','供应商模型');search.type='search';search.placeholder='搜索模型 ID';search.setAttribute('aria-label','搜索模型 ID');
  const selectAll=button('全选',()=>selectModels(true)),selectNone=button('全不选',()=>selectModels(false));
  const tools=group(search,only,selectAll,selectNone);tools.classList.add('modelTools');
  const save=button('保存',async()=>{
@@ -402,8 +416,8 @@ function providerForm(id='',variants=[]){
   const rows=document.createDocumentFragment();
   for(const id of visible){
    const option=check(id,chosen.has(id));
-   if(available&&!available.includes(id))option.append(node('small','本次未返回'));
-   else if(coverage[id]&&rowsEnabled>1)option.append(node('small',`${coverage[id]} 把密钥`));
+   if(available&&!available.includes(id)){option.classList.add('absent');option.append(node('small','本次未返回'))}
+   else if(coverage[id]&&coverage[id]<rowsEnabled)option.append(node('small',`${coverage[id]} 把密钥`));
    option.firstChild.onchange=()=>{
     $('#warning').textContent='';
     if(option.firstChild.checked&&chosen.size>=limit){option.firstChild.checked=false;$('#warning').textContent=`每家最多选择 ${limit} 个模型。`;return}

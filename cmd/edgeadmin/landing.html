@@ -31,26 +31,22 @@ progress::-webkit-progress-value{background:#79ebbd;border-radius:5px}
 progress::-moz-progress-bar{background:#79ebbd}
 .summary p,.note{margin-top:12px;font-size:13px;color:#cce9e2}
 .count{display:inline-block;margin-left:8px;border-radius:7px;padding:0 8px;background:#e6f6ee;color:#08715b;font:600 14px/1.65 system-ui;vertical-align:2px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 17% 21% 104px;gap:8px;align-items:center;text-align:right}
-.grid>:first-child{text-align:left;min-width:0}
-.head{color:#566f71;margin:18px 0 7px;font-size:13px}
-.row{padding:16px 0;border-top:1px solid #e7edeb;font-size:17px;font-weight:600;overflow-wrap:anywhere}
-.row:last-child{padding-bottom:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:10px;margin-top:16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;border:1px solid #dce9e5;border-radius:12px;padding:11px 14px}
+.row span{grid-column:1/-1;color:#526a6b;font-size:13px;overflow-wrap:anywhere}
 code{font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:#496365;overflow-wrap:anywhere;user-select:all}
-.row code{display:block;margin-top:3px}
+.row code{color:#085f51;font-weight:600}
 button{font:600 13px/1.2 system-ui,sans-serif;cursor:pointer;border:1px solid #c9e4db;border-radius:9px;padding:9px 13px;justify-self:end;color:#066652;background:#f3fbf8;white-space:nowrap}
 button:hover,button:focus-visible{background:#dcf5ea;outline-color:#07836b}
 .note{color:#566f71}
 .key{display:grid;grid-template-columns:84px minmax(0,1fr) auto;align-items:center;gap:12px;margin-top:15px}
 .key b{color:#526a6b;font-size:14px;font-weight:500}
 .key code{color:#085f51;font-size:15px}
-.mobile{display:none}
 @media(max-width:800px){
 header .wrap{height:59px;font-size:12px}.brand{font-size:18px;gap:8px}.brand svg{width:30px}
 main.wrap{padding:17px 0 26px}section,.summary{padding:18px;margin-top:14px;border-radius:15px}.summary{margin-top:0}
 h1{font-size:22px}h2{font-size:17px}.summary .sub{max-width:44%;text-align:right;font-size:12px}
 .stats{grid-template-columns:repeat(2,minmax(0,1fr));margin:18px 0 14px;gap:15px 10px}.stats span{font-size:12px}.stats strong{font-size:clamp(16px,5.7vw,23px);margin-top:1px}.stats div+div{padding:0;border:0}.stats div:nth-child(even){padding-left:8px}
-.head{display:none}.row{grid-template-columns:1fr auto;gap:9px 8px;font-size:16px;padding:14px 0}.row:nth-of-type(2){border-top:none}.row button{grid-area:1/2}.mobile{display:inline;color:#526a6b;font-weight:400;margin-right:6px}.row span{font-size:14px;text-align:left}.row span:last-of-type{text-align:right}.row code{font-size:12px}
 button{padding:10px;font-size:12px}.key{grid-template-columns:minmax(0,1fr) auto;gap:4px}.key b{grid-column:1/-1;font-size:13px}.key code{font-size:13px}.key span{grid-column:1/-1;font-size:14px}}
 </style>
 </head>
@@ -71,12 +67,13 @@ button{padding:10px;font-size:12px}.key{grid-template-columns:minmax(0,1fr) auto
 </section>
 <section>
   <h2>可用模型<span class="count">{{len .Models}}</span></h2>
-  <div class="grid head"><span>模型 ID</span><span>今日请求</span><span>今日已用 Token</span></div>
-  {{range $i,$m := .Models}}<div class="grid row">
-    <div><code id="model-{{$i}}">{{.ID}}</code></div>
-    <span><small class="mobile">今日请求</small>{{number .Requests}}</span><span><small class="mobile">已用 Token</small>{{number .Used}}</span>
-    <button data-copy="model-{{$i}}" aria-label="复制 {{.ID}} 模型 ID">复制 ID</button>
-  </div>{{end}}
+  <div class="grid">
+    {{range $i,$m := .Models}}<div class="row">
+      <code id="model-{{$i}}">{{.ID}}</code>
+      <button data-copy="model-{{$i}}" aria-label="复制 {{.ID}} 模型 ID">复制 ID</button>
+      <span>今日 {{number .Requests}} 次请求 · {{number .Used}} Token</span>
+    </div>{{end}}
+  </div>
   {{if .Other.Requests}}<p class="note">今日合计还包含已取消授权的模型，共 {{number .Other.Requests}} 次请求，已用 {{number .Other.Used}} Token。</p>{{end}}
 </section>
 <section>
