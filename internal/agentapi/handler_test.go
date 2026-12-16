@@ -150,6 +150,34 @@ func TestChatBoundaries(t *testing.T) {
 	}
 }
 
+func TestChatExtensions(t *testing.T) {
+	const base = `{"model":"glm-5.3","messages":[{"role":"user","content":"hello"}],"max_tokens":32000,"stream":true,`
+	const extra = `"prompt_cache_key":"session","reasoning_effort":"low","future_agent":{"mode":[true,9007199254740993]},"stream_options":{"include_usage":false,"include_obfuscation":false}`
+	chat := payload([]byte(base + extra + "}"))
+	if chat == nil || chat.model != "glm-5.3" || chat.output != 32000 || !chat.stream {
+		t.Fatal("lost chat settings")
+	}
+	for field, want := range map[string]string{
+		"prompt_cache_key": `"session"`,
+		"reasoning_effort": `"low"`,
+		"future_agent":     `{"mode":[true,9007199254740993]}`,
+		"stream_options":   `{"include_obfuscation":false,"include_usage":true}`,
+	} {
+		if got := string(chat.fields[field]); got != want {
+			t.Errorf("%s = %s, want %s", field, got, want)
+		}
+	}
+	for _, bad := range []string{
+		`"future_agent":"a","future_agent":"b"`,
+		`"MODEL":"other"`, `"Max_Tokens":90000`, `"baseURL":"https://other.invalid"`,
+		`"prompt_cache_key":"session","provider":"other"`, `"extra_headers":{}`,
+	} {
+		if payload([]byte(base+bad+"}")) != nil {
+			t.Errorf("unexpectedly accepted %s", bad)
+		}
+	}
+}
+
 func TestUpstreamResponses(t *testing.T) {
 	key, _, err := IssueProbeToken()
 	if err != nil {
@@ -160,6 +188,11 @@ func TestUpstreamResponses(t *testing.T) {
 	h := NewProbe(func(context.Context, netip.Addr, Digest) (Station, Grant) {
 		return st, Grant{Binding: b, Expires: time.Now().Add(time.Hour)}
 	})
+	h.Reserve = func(context.Context, Station, string, json.RawMessage) (string, int) {
+		return "request-1", 0
+	}
+	var limited []string
+	h.RateLimited = func(id string) { limited = append(limited, id) }
 	for _, tc := range []struct {
 		code      int
 		typ, body string
@@ -194,5 +227,8 @@ func TestUpstreamResponses(t *testing.T) {
 		if tc.code >= 400 {
 			check(request(h, key, "GET", "/v1/models", ""))
 		}
+	}
+	if len(limited) != 1 || limited[0] != "request-1" {
+		t.Fatalf("only a chat 429 should release its own reservation: %v", limited)
 	}
 }

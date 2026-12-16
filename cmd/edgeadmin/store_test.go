@@ -109,6 +109,40 @@ func TestSharedBalance(t *testing.T) {
 		t.Fatal("ambiguous keyid")
 	}
 }
+func TestRateLimitAndLateUsage(t *testing.T) {
+	b, err := openService(filepath.Join(t.TempDir(), "edge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.db.Close()
+	for _, id := range []string{"busy", "inflight"} {
+		if _, err := b.db.Exec(`INSERT INTO calls(id,account,kid,day,reserved,status) VALUES (?,'a','kid',?,400,'pending')`, id, day(time.Now())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(code, used int) {
+		t.Helper()
+		var status string
+		var actual int
+		if err := b.db.QueryRow(`SELECT status,code FROM calls WHERE id='busy'`).Scan(&status, &actual); err != nil || actual != code || (code == 429 && status != "rejected") || (code == 200 && status != "settled") {
+			t.Fatal(err, actual, status)
+		}
+		if u, held, err := b.totals("a"); err != nil || u != used || held != 400 {
+			t.Fatal(err, u, held)
+		}
+	}
+	b.rateLimited("busy")
+	b.rateLimited("busy")
+	check(429, 0)
+	r := entry{ID: "late", Seq: 1, CallerKeyID: "kid", Origin: "gateway", In: 2, Out: 5, Status: 200}
+	r.Original.Request = "busy"
+	if err := b.settle(page{Rows: []entry{r, r}, Next: "next"}); err != nil {
+		t.Fatal(err)
+	}
+	b.rateLimited("busy")
+	check(200, 7)
+}
+
 func TestConsoleAuthentication(t *testing.T) {
 	h := consoleHandler{sessions: map[string]time.Time{}, verify: func(ctx context.Context, p string) bool { return p == "unit" }}
 	req := func(path, key, origin, addr string) *httptest.ResponseRecorder {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"strings"
 )
 
 const maxOutputTokens = 32_000
@@ -15,8 +16,20 @@ type chatRequest struct {
 	stream bool
 }
 
-// Rebuild the top-level request. Do not forward vendor routing overrides,
-// caller identity, ambiguous duplicate fields or arbitrary proxy settings.
+// Forward extensions by default. Protect router control fields, including
+// variants that case-insensitive downstream JSON decoders would also match.
+func reservedField(name string) bool {
+	lower := strings.ToLower(name)
+	switch lower {
+	case "model", "messages", "stream", "stream_options", "max_tokens", "max_completion_tokens", "n":
+		return name != lower
+	case "provider", "providers", "route", "routing", "proxy", "base_url", "baseurl", "api_base",
+		"api_key", "apikey", "authorization", "headers", "extra_headers", "extraheaders":
+		return true
+	}
+	return false
+}
+
 func payload(data []byte) *chatRequest {
 	d := json.NewDecoder(bytes.NewReader(data))
 	if first, e := d.Token(); e != nil || first != json.Delim('{') {
@@ -29,12 +42,7 @@ func payload(data []byte) *chatRequest {
 			return nil
 		}
 		name, ok := k.(string)
-		if !ok || fields[name] != nil {
-			return nil
-		}
-		switch name {
-		case "model", "messages", "stream", "stream_options", "temperature", "top_p", "max_tokens", "max_completion_tokens", "tools", "tool_choice", "parallel_tool_calls", "response_format", "stop", "frequency_penalty", "presence_penalty", "seed", "n":
-		default:
+		if !ok || fields[name] != nil || reservedField(name) {
 			return nil
 		}
 		var raw json.RawMessage
@@ -82,9 +90,17 @@ func payload(data []byte) *chatRequest {
 	if v := fields["stream"]; v != nil && json.Unmarshal(v, &stream) != nil {
 		return nil
 	}
-	delete(fields, "stream_options")
 	if stream {
-		fields["stream_options"] = json.RawMessage(`{"include_usage":true}`)
+		// Preserve client stream extensions while requesting the usage event.
+		var options map[string]json.RawMessage
+		if raw := fields["stream_options"]; raw != nil && json.Unmarshal(raw, &options) != nil {
+			return nil
+		}
+		if options == nil {
+			options = make(map[string]json.RawMessage)
+		}
+		options["include_usage"] = json.RawMessage("true")
+		fields["stream_options"], _ = json.Marshal(options)
 	}
 	return &chatRequest{fields: fields, model: model, output: output, stream: stream}
 }

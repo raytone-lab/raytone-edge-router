@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
 	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
 	"io"
 	"maps"
@@ -84,7 +85,7 @@ func (b *service) provision(ctx context.Context, a *owner) bool {
 	if !enabled {
 		return set("off-key", object{})
 	}
-	if !set("models-key", object{"models": a.Models}) || !set("limit-key", object{"limit": object{"period": "day", "tokens": a.Limit}}) || !set("concurrency-key", object{"maxConcurrency": 1, "noQueue": true}) || !set("on-key", object{}) {
+	if !set("models-key", object{"models": a.Models}) || !set("limit-key", object{"limit": object{"period": "day", "tokens": a.Limit}}) || !set("concurrency-key", object{"maxConcurrency": agentapi.MaxConcurrent, "noQueue": true}) || !set("on-key", object{}) {
 		return false
 	}
 	out, ok := b.manage(ctx, "", nil)
@@ -94,7 +95,7 @@ func (b *service) provision(ctx context.Context, a *owner) bool {
 	for _, k := range out.Keys {
 		if k.ID == a.GatewayID {
 			slices.Sort(k.Models)
-			return !k.Disabled && !k.Off && slices.Equal(k.Models, a.Models) && k.MaxConcurrency == 1 && k.NoQueue && k.Limit.Period == "day" && k.Limit.Tokens == a.Limit
+			return !k.Disabled && !k.Off && slices.Equal(k.Models, a.Models) && k.MaxConcurrency == agentapi.MaxConcurrent && k.NoQueue && k.Limit.Period == "day" && k.Limit.Tokens == a.Limit
 		}
 	}
 	return false

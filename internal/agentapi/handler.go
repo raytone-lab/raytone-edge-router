@@ -45,17 +45,22 @@ type Meter func(context.Context, Station, string, json.RawMessage) (string, int)
 
 const streamIdle = 2 * time.Minute
 
+// MaxConcurrent bounds the shared LAN listeners and the gateway caller policy.
+// A single Agent may send its title and chat requests together.
+const MaxConcurrent = 2
+
 type Handler struct {
-	Reserve Meter
-	lookup  Lookup
-	accept  func(*http.Request, string) bool
-	slots   chan struct{}
-	list    func(context.Context, string, gateway.Identity) (*http.Response, error)
-	chat    func(context.Context, string, gateway.Identity, json.RawMessage) (*http.Response, error)
+	Reserve     Meter
+	RateLimited func(requestID string)
+	lookup      Lookup
+	accept      func(*http.Request, string) bool
+	slots       chan struct{}
+	list        func(context.Context, string, gateway.Identity) (*http.Response, error)
+	chat        func(context.Context, string, gateway.Identity, json.RawMessage) (*http.Response, error)
 }
 
 func newHandler(lookup Lookup, accept func(*http.Request, string) bool) *Handler {
-	return &Handler{lookup: lookup, accept: accept, slots: make(chan struct{}, 2), list: gateway.Models, chat: gateway.Completions}
+	return &Handler{lookup: lookup, accept: accept, slots: make(chan struct{}, MaxConcurrent), list: gateway.Models, chat: gateway.Completions}
 }
 
 func fail(w http.ResponseWriter, status int, reason string) {
@@ -191,6 +196,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	if !list && h.Reserve != nil && h.RateLimited != nil && resp.StatusCode == http.StatusTooManyRequests {
+		h.RateLimited(st.Identity.Session)
+	}
 	if list && resp.StatusCode == http.StatusOK {
 		models(w, resp.Body, routes)
 		return

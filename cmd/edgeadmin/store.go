@@ -313,6 +313,21 @@ func (b *service) reserve(_ context.Context, st agentapi.Station, model string, 
 	}
 	return id, 0
 }
+
+// Gateway admission rejections can be absent from the usage feed. Only an
+// explicit 429 can release this reservation here. A late usage record still
+// settles normally, and an earlier settlement wins over this notification.
+func (b *service) rateLimited(id string) {
+	_, err := b.db.Exec(`UPDATE calls SET status='rejected',code=429,reserved=0
+ WHERE id=? AND status='pending' AND code=0 AND used=0
+ AND NOT EXISTS (SELECT 1 FROM records WHERE req=?)`, id, id)
+	if err != nil {
+		b.mu.Lock()
+		b.gatewayOK = false
+		b.mu.Unlock()
+	}
+}
+
 func (b *service) audit(c command) (object, error) {
 	rows, e := b.db.Query(`SELECT rowid,id,account,device,session,model,at,reserved,used,status,code FROM calls WHERE (?='' OR account=?) AND (?='' OR session=?) AND (?=0 OR rowid<?) ORDER BY rowid DESC LIMIT 100`, c.ID, c.ID, c.Session, c.Session, c.Before, c.Before)
 	if e != nil {
