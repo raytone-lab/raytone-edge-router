@@ -14,8 +14,8 @@ type providerTransport func(*http.Request) (*http.Response, error)
 
 func (f providerTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func TestPreviewAndSave(t *testing.T) {
-	prior := admin
-	defer func() { admin = prior }()
+	prior, preview := admin, discovery
+	defer func() { admin, discovery = prior, preview }()
 	spec := Catalog()["rb-kimi"]
 	const key = "test-provider-key"
 	const credential = "test-admin-key"
@@ -51,6 +51,7 @@ func TestPreviewAndSave(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(result))}, nil
 	})}
+	discovery = admin
 	models, err := ListModels(ctx, credential, spec, key)
 	if err != nil || len(requests) != 1 || !slices.Equal(models, []string{"first", "org/text"}) {
 		t.Fatal(err, requests)

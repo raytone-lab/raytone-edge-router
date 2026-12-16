@@ -43,6 +43,8 @@ type Lookup func(context.Context, netip.Addr, Digest) (Station, Grant)
 // its own upstream correlation ID, linked locally to the wireless session.
 type Meter func(context.Context, Station, string, json.RawMessage) (string, int)
 
+const streamIdle = 2 * time.Minute
+
 type Handler struct {
 	Reserve Meter
 	lookup  Lookup
@@ -93,8 +95,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var chat *chatRequest
-	const idle = 2 * time.Minute
-	timeout := idle
+	timeout := streamIdle
 	if !list {
 		typ, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if e != nil || typ != "application/json" || r.Header.Get("Content-Encoding") != "" {
@@ -113,7 +114,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		// Bound long generations by the requested output budget. A stalled
 		// stream must not occupy one of the two slots for the whole window.
-		timeout = max(idle, 30*time.Minute*time.Duration(chat.output)/maxOutputTokens)
+		timeout = max(streamIdle, 30*time.Minute*time.Duration(chat.output)/maxOutputTokens)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
@@ -148,9 +149,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				fail(w, 503, "gateway_unavailable")
 				return
 			}
+			if catalog.StatusCode != http.StatusOK {
+				defer catalog.Body.Close()
+				relay(w, catalog, nil)
+				return
+			}
 			ids := readModels(catalog.Body)
 			catalog.Body.Close()
-			if catalog.StatusCode != 200 || !ids[route] {
+			if !ids[route] {
 				fail(w, 403, "model_forbidden")
 				return
 			}
@@ -169,12 +175,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			st.Identity.Session = id
 		}
-		if timeout > idle {
+		if timeout > streamIdle {
 			// Override the server's short write timeout only for this response.
 			deadline, _ := ctx.Deadline()
 			http.NewResponseController(w).SetWriteDeadline(deadline.Add(10 * time.Second))
 			if chat.stream {
-				stalled = time.AfterFunc(idle, cancel)
+				stalled = time.AfterFunc(streamIdle, cancel)
 				defer stalled.Stop()
 			}
 		}
@@ -185,44 +191,56 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case 200:
-	case 400, 403, 429:
-		fail(w, resp.StatusCode, "gateway_rejected")
-		return
-	default:
-		fail(w, 503, "gateway_unavailable")
-		return
-	}
-	if list {
+	if list && resp.StatusCode == http.StatusOK {
 		models(w, resp.Body, routes)
 		return
 	}
-	typ, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if typ != "application/json" && typ != "text/event-stream" {
-		fail(w, 502, "invalid_response")
-		return
-	}
-	w.Header().Set("Content-Type", typ)
-	if typ == "text/event-stream" {
-		streamReply(w, resp.Body, chat.model, func() {
-			if stalled != nil {
-				stalled.Reset(idle)
+	relay(w, resp, stalled)
+}
+
+// Keep the upstream status and body, including non-JSON errors and SSE framing.
+// Only client-facing response metadata may cross the gateway boundary.
+func relay(w http.ResponseWriter, resp *http.Response, stalled *time.Timer) {
+	header := w.Header()
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	header["Content-Type"] = nil // Don't sniff a missing upstream media type.
+	for name, values := range resp.Header {
+		field := strings.ToLower(name)
+		switch field {
+		case "content-type", "content-encoding", "content-language", "retry-after", "request-id", "x-request-id", "ratelimit", "ratelimit-policy":
+		default:
+			if !strings.HasPrefix(field, "x-ratelimit-") && !strings.HasPrefix(field, "ratelimit-") {
+				continue
 			}
-		})
-		return
+		}
+		header[http.CanonicalHeaderKey(name)] = values
 	}
-	data, e := io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
-	if e != nil || len(data) > 4<<20 {
-		fail(w, 502, "invalid_response")
-		return
+	w.WriteHeader(resp.StatusCode)
+	media, _, _ := mime.ParseMediaType(header.Get("Content-Type"))
+	ctrl := http.NewResponseController(w)
+	buf := make([]byte, 16<<10)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			if stalled != nil {
+				stalled.Reset(streamIdle)
+			}
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return
+			}
+			if media == "text/event-stream" && ctrl.Flush() != nil {
+				return
+			}
+		}
+		if err == io.EOF {
+			return
+		}
+		if err != nil {
+			// After headers, a broken upstream must not look like a complete reply.
+			panic(http.ErrAbortHandler)
+		}
 	}
-	out := publicReply(data, chat.model)
-	if out == nil {
-		fail(w, 502, "invalid_response")
-		return
-	}
-	w.Write(out)
 }
 
 func readModels(body io.Reader) map[string]bool {
@@ -250,7 +268,7 @@ func models(w http.ResponseWriter, body io.Reader, routes map[string]string) {
 	out := []map[string]any{}
 	for _, id := range slices.Sorted(maps.Keys(routes)) {
 		if ids[routes[id]] {
-			out = append(out, map[string]any{"id": id, "object": "model", "created": 0, "owned_by": "raytone-edge-router"})
+			out = append(out, map[string]any{"id": id, "object": "model"})
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

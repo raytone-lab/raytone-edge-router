@@ -68,6 +68,9 @@ dialog:has(.vendors){width:min(680px,94vw)}
 #content .modelTools{display:flex;flex-wrap:nowrap;margin:7px 0;border:0;gap:10px}
 #content .modelTools input:not([type=checkbox]){margin:0;min-width:0;flex:1;font-size:14px;padding:8px 10px}
 .modelTools label,.modelTools button{flex:none;margin:0;font-size:13px}
+.modelTools button{padding:7px 10px;white-space:nowrap}
+.modelTools button:disabled{cursor:default;opacity:.45}
+@media(max-width:560px){#content .modelTools{flex-wrap:wrap;gap:8px}#content .modelTools input:not([type=checkbox]){flex-basis:100%}.modelTools label{margin-right:auto}}
 .modelList{max-height:min(25vh,230px);overflow:auto;border:1px solid var(--edge);border-radius:9px;overscroll-behavior:contain}
 .modelList label{margin:0;padding:8px 10px;cursor:pointer;font-size:14px;display:flex;align-items:center;gap:7px}
 .modelList input{margin:0;flex:none}.modelList small{color:var(--muted);margin-left:auto;flex:none}

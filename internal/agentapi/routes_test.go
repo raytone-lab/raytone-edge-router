@@ -45,6 +45,7 @@ func TestPublicRoutes(t *testing.T) {
 		return "request", 0
 	}
 	stream := false
+	var want string
 	h.chat = func(_ context.Context, _ string, id gateway.Identity, raw json.RawMessage) (*http.Response, error) {
 		forwarded++
 		if id.Session != "request" || !strings.Contains(string(raw), `"model":"`+route+`"`) || !strings.Contains(string(raw), `"content":"one/vendor/name"`) {
@@ -56,6 +57,7 @@ func TestPublicRoutes(t *testing.T) {
 			typ = "text/event-stream"
 			data = ": ping\r\n\r\ndata: " + data + "\r\n\r\ndata: [DONE]\n\n"
 		}
+		want = data
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {typ}}, Body: io.NopCloser(iotest.OneByteReader(strings.NewReader(data)))}, nil
 	}
 	post := func(m string, status int) {
@@ -65,8 +67,8 @@ func TestPublicRoutes(t *testing.T) {
 		if w.Code != status {
 			t.Fatal(w.Code, s)
 		}
-		if status == 200 && (!strings.Contains(s, `"model":"vendor/name"`) || !strings.Contains(s, `"text":"one/vendor/name"`) || !strings.Contains(s, `"total_tokens":17`) || strings.Contains(s, "two/") || stream && !strings.HasSuffix(s, "data: [DONE]\n\n")) {
-			t.Fatal(s)
+		if status == 200 && (s != want || stream && !w.Flushed) {
+			t.Fatalf("upstream bytes changed or stream buffered: %q", s)
 		}
 	}
 	for _, bad := range []string{"two/vendor/name", "one/vendor/name", "auto/vendor/name", "group/name", "bad", "name"} {

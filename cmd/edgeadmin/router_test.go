@@ -3,8 +3,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"slices"
@@ -12,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
 	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
 )
 
@@ -78,22 +83,59 @@ func TestRouterPolicy(t *testing.T) {
 		if !decode(cur, err, &start) || start.Next == "" {
 			t.Fatal("cursor")
 		}
+		// Only the station snapshot is synthetic. Exercise the public handler,
+		// budget reservation, loopback gateway and upstream against a temporary ledger.
+		pass, digest, err := agentapi.NewWiFiPassword()
+		if err != nil {
+			t.Fatal(err)
+		}
+		acct.KeyID = token(8)
+		acct.Version = 1
+		b.synced[acct.ID], b.wirelessOK, b.gatewayOK = true, true, true
+		if _, err = b.db.Exec("INSERT INTO sessions VALUES(?,?,1,'probe','5 GHz',unixepoch(),NULL)", who.Session, acct.ID); err != nil {
+			t.Fatal(err)
+		}
+		allow := map[string]bool{}
 		for _, model := range ids {
-			who.Session = "check-" + token(8)
-			body, _ := json.Marshal(object{"model": model, "max_tokens": 32, "messages": []object{{"role": "user", "content": "Reply OK only."}}})
-			r, e = gateway.Completions(ctx, acct.Secret, who, body)
-			var out struct{ Choices []json.RawMessage }
-			if !decode(r, e, &out) || len(out.Choices) == 0 {
-				status := 0
-				if r != nil {
-					status = r.StatusCode
-				}
-				t.Error("request", model, status)
+			allow[model] = true
+		}
+		api := agentapi.NewAccounts(func(context.Context) (agentapi.Snapshot, error) {
+			return agentapi.Snapshot{
+				ValidUntil: time.Now().Add(time.Minute),
+				Accounts:   []agentapi.Account{{ID: acct.ID, KeyID: acct.KeyID, PasswordDigest: digest, WiFi: true, ModelsEnabled: true, Models: allow, GatewayKey: acct.Secret}},
+				Online:     []agentapi.Connection{{Device: "probe", Session: who.Session, AP: "test", KeyID: acct.KeyID, Address: who.Address, SourceVerified: true}},
+			}, nil
+		}, lanAddress)
+		api.Reserve = b.reserve
+		handler := b.public(api)
+		local, err := net.ResolveTCPAddr("tcp", lanAddress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, model := range ids {
+			stream := i%2 == 1
+			id := agentapi.PublicID(model)
+			body, _ := json.Marshal(object{"model": id, "max_tokens": 32, "stream": stream, "messages": []object{{"role": "user", "content": "Reply OK only."}}})
+			req := httptest.NewRequestWithContext(context.WithValue(ctx, http.LocalAddrContextKey, local), http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+			req.RemoteAddr, req.Host = who.Address.String()+":32100", lanAddress
+			req.Header.Set("Authorization", "Bearer "+pass)
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			t.Log("chat", id, "stream", stream, w.Code, "bytes", w.Body.Len())
+			if w.Code != http.StatusOK {
+				t.Error("request failed", id)
 				continue
 			}
-			t.Log("chat", model, r.StatusCode)
-			if _, err = b.db.Exec(`INSERT INTO calls(id,kid,model,reserved,status) VALUES(?,?,?,512,'pending')`, who.Session, acct.GatewayID, model); err != nil {
-				t.Fatal(err)
+			if stream {
+				if !w.Flushed || !bytes.Contains(w.Body.Bytes(), []byte("data: [DONE]")) || !bytes.Contains(w.Body.Bytes(), []byte(`"choices"`)) {
+					t.Error("incomplete stream", id)
+				}
+			} else {
+				var out struct{ Choices []json.RawMessage }
+				if json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Choices) == 0 {
+					t.Error("invalid completion", id)
+				}
 			}
 		}
 		for n := 0; n < 12; n++ {

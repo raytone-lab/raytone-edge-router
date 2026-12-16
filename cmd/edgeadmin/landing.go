@@ -33,7 +33,7 @@ func number(value int) string {
 
 type usage struct{ Requests, Used, Held int }
 type modelRow struct {
-	ID, Name string
+	ID string
 	usage
 }
 type userPage struct {
@@ -42,16 +42,6 @@ type userPage struct {
 	usage
 	Models []modelRow
 	Other  usage
-}
-
-func displayModel(model string) string {
-	switch model {
-	case "glm-5.3":
-		return "GLM 5.3"
-	case "k3.1-pro":
-		return "Kimi K3.1 Pro"
-	}
-	return model
 }
 
 // Use the same accounting day and settled/reserved columns as the admin ledger.
@@ -97,7 +87,7 @@ func (b *service) overview(ctx context.Context, st agentapi.Station, base string
 		}
 		seen[id] = true
 		u := byModel[id]
-		page.Models = append(page.Models, modelRow{id, displayModel(id), u})
+		page.Models = append(page.Models, modelRow{id, u})
 		page.Other.Requests -= u.Requests
 		page.Other.Used -= u.Used
 		page.Other.Held -= u.Held

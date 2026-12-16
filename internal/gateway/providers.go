@@ -97,7 +97,7 @@ func ListModels(ctx context.Context, credential string, spec Spec, key string) (
 		return nil, failure
 	}
 	body := map[string]string{"name": spec.Name, spec.Protocol: spec.URL, "key": key}
-	r, err := send(ctx, admin, "/magpie/admin/provider/list", credential, body, nil)
+	r, err := send(ctx, discovery, "/magpie/admin/provider/list", credential, body, nil)
 	if err != nil {
 		return nil, failure
 	}

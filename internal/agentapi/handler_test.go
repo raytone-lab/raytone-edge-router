@@ -98,7 +98,7 @@ func TestChatBoundaries(t *testing.T) {
 		if k != "internal" || id.Session != "trusted" || !strings.Contains(string(raw), `"include_usage":true`) {
 			t.Fatal("bad gateway request")
 		}
-		return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader("upstream-private"))}, nil
+		return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader("rate limited"))}, nil
 	}
 	for _, tc := range []struct {
 		path, body string
@@ -107,7 +107,7 @@ func TestChatBoundaries(t *testing.T) {
 		{"/v1/magpie/admin/gateway-keys", `{}`, 404}, {path + "?key=a", `{}`, 404}, {path, `{` + base + `,"model":"other"}`, 400}, {path, `{` + base + `,"provider":"x"}`, 400}, {path, `{` + base + `,"max_tokens":32001}`, 400}, {path, `{` + base + `,"n":2}`, 400}, {path, `{` + base + `} {}`, 400}, {path, strings.Repeat("x", (256<<10)+1), 413}, {path, `{` + base + `,"stream":true}`, 429},
 	} {
 		w := request(h, key, "POST", tc.path, tc.body)
-		if w.Code != tc.status || strings.Contains(w.Body.String(), "private") {
+		if w.Code != tc.status || tc.status == 429 && w.Body.String() != "rate limited" {
 			t.Fatalf("expected %d got %d %s", tc.status, w.Code, w.Body.String())
 		}
 	}
@@ -146,6 +146,53 @@ func TestChatBoundaries(t *testing.T) {
 			}
 		} else if w.Code != 200 || reserved != forwarded || !strings.Contains(forwarded, tc.want) || strings.Count(forwarded, `"max_`) != 1 {
 			t.Errorf("expected %s, got %d, reserved %q, sent %q", tc.want, w.Code, reserved, forwarded)
+		}
+	}
+}
+
+func TestUpstreamResponses(t *testing.T) {
+	key, _, err := IssueProbeToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := Binding{"acct", "wifi", "laptop"}
+	st := Station{Binding: b, Identity: gateway.Identity{Address: netip.MustParseAddr("192.168.8.10"), Session: "trusted"}, Active: true, Enabled: true, GatewayKey: "internal", Models: map[string]bool{"one/model": true}}
+	h := NewProbe(func(context.Context, netip.Addr, Digest) (Station, Grant) {
+		return st, Grant{Binding: b, Expires: time.Now().Add(time.Hour)}
+	})
+	for _, tc := range []struct {
+		code      int
+		typ, body string
+	}{
+		{201, "application/json; charset=utf-8", " { \"model\": \"source/model\", \"x\": 1.00 }\r\n"},
+		{204, "", ""},
+		{401, "application/problem+json", "{\"error\":{\"message\":\"denied\"}}\n"},
+		{422, "text/plain; charset=UTF-8", "参数无效\r\n"},
+		{429, "application/json", "{\"retry\": 30}"},
+		{502, "text/html", "<p>gateway timeout</p>"},
+		{529, "text/plain", "overloaded"},
+	} {
+		reply := func() *http.Response {
+			return &http.Response{StatusCode: tc.code, Header: http.Header{"Content-Type": {tc.typ}, "Retry-After": {"30"}, "X-Request-Id": {"req-17"}, "X-Ratelimit-Remaining-Tokens": {"0"}, "X-Magpie-Session": {"internal"}, "Set-Cookie": {"private"}, "Connection": {"close"}}, Body: io.NopCloser(strings.NewReader(tc.body))}
+		}
+		h.list = func(context.Context, string, gateway.Identity) (*http.Response, error) { return reply(), nil }
+		h.chat = func(context.Context, string, gateway.Identity, json.RawMessage) (*http.Response, error) {
+			return reply(), nil
+		}
+		check := func(w *httptest.ResponseRecorder) {
+			t.Helper()
+			if w.Code != tc.code || w.Body.String() != tc.body || w.Header().Get("Content-Type") != tc.typ || w.Header().Get("Retry-After") != "30" || w.Header().Get("X-Request-ID") != "req-17" || w.Header().Get("X-RateLimit-Remaining-Tokens") != "0" {
+				t.Errorf("unexpected relay of %d: %d %q %v", tc.code, w.Code, w.Body.String(), w.Header())
+			}
+			for _, header := range []string{"X-Magpie-Session", "Set-Cookie", "Connection"} {
+				if w.Header().Get(header) != "" {
+					t.Error("leaked header", header)
+				}
+			}
+		}
+		check(request(h, key, "POST", "/v1/chat/completions", "{\"model\":\"model\",\"messages\":[{\"role\":\"user\"}]}"))
+		if tc.code >= 400 {
+			check(request(h, key, "GET", "/v1/models", ""))
 		}
 	}
 }

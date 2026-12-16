@@ -23,6 +23,10 @@ func client(headerTimeout time.Duration) *http.Client {
 
 var admin, inference = client(10 * time.Second), client(10 * time.Second)
 
+// Magpie allows 20 seconds for a provider catalog lookup. Keep that wait
+// separate from the shorter policy and accounting requests.
+var discovery = client(22 * time.Second)
+
 // Non-streaming completions can send headers only after generation. The
 // caller's request context bounds the whole exchange, including the headers.
 var completions = client(0)
@@ -52,6 +56,7 @@ func send(ctx context.Context, c *http.Client, path, key string, payload any, wh
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
 	if who != nil {
+		req.Header.Set("Accept-Encoding", "identity")
 		if !who.Address.IsValid() || who.Address.IsLoopback() || who.Address.IsUnspecified() || who.Session == "" {
 			return nil, errors.New("missing verified identity")
 		}

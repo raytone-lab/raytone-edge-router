@@ -365,7 +365,8 @@ function providerForm(id='',variants=[]){
  const activeCount=()=>rows.filter(r=>!r.off).length;
  const title=node('strong','模型'),list=node('div',''),search=node('input',''),only=check('仅所选',false);
  list.className='modelList';search.type='search';search.placeholder='搜索模型 ID';search.setAttribute('aria-label','搜索模型 ID');
- const tools=group(search,only);tools.classList.add('modelTools');
+ const selectAll=button('全选',()=>selectModels(true)),selectNone=button('全不选',()=>selectModels(false));
+ const tools=group(search,only,selectAll,selectNone);tools.classList.add('modelTools');
  const save=button('保存',async()=>{
   const change=form();
   if(!previous&&!chosen.size)throw Error('请至少选择一个模型。');
@@ -373,21 +374,33 @@ function providerForm(id='',variants=[]){
  },'primary');
  const pull=button('拉取模型',()=>{});
  const status=node('p','');status.setAttribute('role','status');status.className='modelStatus';
- function summarize(){
+ function allModels(){return new Set([...(previous||[]),...(available||[]),...chosen])}
+ function visibleModels(all=allModels()){
+  const query=search.value.trim().toLowerCase();
+  return [...all].filter(id=>(!only.firstChild.checked||chosen.has(id))&&id.toLowerCase().includes(query));
+ }
+ function selectModels(select){
+  const visible=visibleModels();
+  if(select&&new Set([...chosen,...visible]).size>limit)throw Error(`每家最多选择 ${limit} 个模型，请先搜索缩小范围。`);
+  for(const id of visible){if(select)chosen.add(id);else chosen.delete(id)}
+  if(!select)only.firstChild.checked=false;
+  renderModels();
+ }
+ function summarize(visible=visibleModels()){
+  selectAll.disabled=!!pending||visible.every(id=>chosen.has(id));
+  selectNone.disabled=!!pending||!visible.some(id=>chosen.has(id));
   title.textContent=`模型 · 已选 ${chosen.size}`+(available?` / ${available.length}`:'');
   save.disabled=!!pending||(!previous&&!chosen.size);
   pull.disabled=!!pending;
   pull.textContent=pending?'拉取中…':available?'重新获取模型':'拉取模型';
  }
  function renderModels(){
-  summarize();list.replaceChildren();
-  const all=new Set([...(previous||[]),...(available||[]),...chosen]);
+  const all=allModels(),visible=visibleModels(all);
+  summarize(visible);list.replaceChildren();
   list.hidden=tools.hidden=!all.size;
-  const query=search.value.trim().toLowerCase();
   const rowsEnabled=activeCount();
   const rows=document.createDocumentFragment();
-  for(const id of all){
-   if((only.firstChild.checked&&!chosen.has(id))||!id.toLowerCase().includes(query))continue;
+  for(const id of visible){
    const option=check(id,chosen.has(id));
    if(available&&!available.includes(id))option.append(node('small','本次未返回'));
    else if(coverage[id]&&rowsEnabled>1)option.append(node('small',`${coverage[id]} 把密钥`));

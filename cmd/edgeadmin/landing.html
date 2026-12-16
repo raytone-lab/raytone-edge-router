@@ -71,11 +71,11 @@ button{padding:10px;font-size:12px}.key{grid-template-columns:minmax(0,1fr) auto
 </section>
 <section>
   <h2>可用模型<span class="count">{{len .Models}}</span></h2>
-  <div class="grid head"><span>模型名称 / ID</span><span>今日请求</span><span>今日已用 Token</span></div>
+  <div class="grid head"><span>模型 ID</span><span>今日请求</span><span>今日已用 Token</span></div>
   {{range $i,$m := .Models}}<div class="grid row">
-    <div>{{.Name}}<code id="model-{{$i}}">{{.ID}}</code></div>
+    <div><code id="model-{{$i}}">{{.ID}}</code></div>
     <span><small class="mobile">今日请求</small>{{number .Requests}}</span><span><small class="mobile">已用 Token</small>{{number .Used}}</span>
-    <button data-copy="model-{{$i}}" aria-label="复制 {{.Name}} 模型 ID">复制 ID</button>
+    <button data-copy="model-{{$i}}" aria-label="复制 {{.ID}} 模型 ID">复制 ID</button>
   </div>{{end}}
   {{if .Other.Requests}}<p class="note">今日合计还包含已取消授权的模型，共 {{number .Other.Requests}} 次请求，已用 {{number .Other.Used}} Token。</p>{{end}}
 </section>
