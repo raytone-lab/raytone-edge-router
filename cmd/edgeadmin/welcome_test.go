@@ -1,0 +1,73 @@
+package main
+
+import (
+	"context"
+	"net/http/httptest"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
+	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
+)
+
+func TestWelcomeLimitedToFreshAuthorizedSessions(t *testing.T) {
+	b := service{wirelessOK: true, gatewayOK: true, synced: map[string]bool{"a": true}, providerEnabled: map[string]bool{"p": true}}
+	b.Owners = []owner{{KeyID: "k", policy: policy{ID: "a", WiFi: true}}}
+	var events []bool
+	b.notify = func(_ string, on bool) bool { events = append(events, on); return true }
+	now := time.Now()
+	j := join{key: "k", session: "s"}
+	b.startWelcome("sta", j, now)
+	if len(events) != 0 {
+		t.Fatal("network-only account prompted")
+	}
+	b.Owners[0].Models = []string{"p/m"}
+	b.startWelcome("sta", j, now)
+	st := agentapi.Station{Binding: agentapi.Binding{Account: "a", Device: "device", CredentialVersion: "k"}, Identity: gateway.Identity{Session: "s"}, Active: true, Enabled: true, Models: map[string]bool{"p/m": true}}
+	if !b.pendingWelcome(st, now, false) || b.pendingWelcome(st, now.Add(welcomeWindow), false) {
+		t.Fatal("window")
+	}
+	other := st
+	other.Identity.Session = "other"
+	if b.pendingWelcome(other, now, true) {
+		t.Fatal("cross session")
+	}
+	if !b.pendingWelcome(st, now, true) || b.pendingWelcome(st, now, false) {
+		t.Fatal("page dismissal")
+	}
+	b.stopWelcome("sta", j, now)
+	b.startWelcome("sta", j, now.Add(time.Second))
+	if len(events) != 2 || !events[0] || events[1] {
+		t.Fatal("roam")
+	}
+	b.startWelcome("sta", j, now.Add(12*time.Second))
+	b.providerEnabled["p"] = false
+	b.sweepWelcomes(now.Add(13 * time.Second))
+	if len(events) != 4 || events[3] {
+		t.Fatal("revocation")
+	}
+}
+func TestProbeIsolation(t *testing.T) {
+	h := probeHandler(func(_ context.Context, ip netip.Addr, _ bool) bool { return ip.String() == "192.168.8.33" })
+	for _, tc := range []struct {
+		url     string
+		allowed bool
+	}{{"captive.apple.com/hotspot-detect.html", true}, {"www.msftconnecttest.com/connecttest.txt", true}, {"connectivitycheck.gstatic.com/generate_204", true}, {"example.org/generate_204", false}, {"captive.apple.com/", false}, {"captive.apple.com/hotspot-detect.html?redirect=bad", false}} {
+		for _, ip := range []string{"192.168.8.33", "192.168.8.34"} {
+			req := httptest.NewRequest("GET", "http://"+tc.url, nil)
+			req.URL.Scheme = ""
+			req.URL.Host = ""
+			req.RemoteAddr = ip + ":1290"
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if tc.allowed && ip == "192.168.8.33" {
+				if w.Code != 302 || w.Header().Get("Location") != lanURL {
+					t.Fatal(tc.url, w.Code)
+				}
+			} else if w.Code != 404 || w.Header().Get("Location") != "" {
+				t.Fatal("unexpected redirect")
+			}
+		}
+	}
+}

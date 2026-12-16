@@ -124,7 +124,7 @@ async function api(body,signal){
  if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('管理接口不可用，请刷新页面或检查后台服务。');
  const data=await r.json().catch(()=>null);
  if(!data||data.unavailable)throw Error('暂时无法连接路由器，请检查管理网线。');
- if(!r.ok||data.error)throw new Error(({discovery:'未能拉取模型，请检查密钥和地址。',credential:'无法读取凭据，请核对本机密钥和备份。',history:'已有接入或用量记录，请保留停用账号。',endpoint:'请检查协议、供应商名称、模型 ID、密钥及可解析的公网 HTTPS 地址。',invalid:'请检查账号、授权模型及额度',duplicate:'该名称已使用，请增加区分信息',conflict:'配置已变更，请刷新后再试',provider:'供应商设置未完成，请检查凭据并重新保存'})[data.error]||'无法确认操作结果，请刷新核对。');
+ if(!r.ok||data.error)throw new Error(({discovery:'请重新拉取模型并核对密钥和地址。',credential:'无法读取凭据，请核对本机密钥和备份。',history:'已有接入或用量记录，请保留停用账号。',endpoint:'请检查协议、供应商名称、模型 ID、密钥及可解析的公网 HTTPS 地址。',invalid:'请检查账号、授权模型及额度',duplicate:'该名称已使用，请增加区分信息',conflict:'配置已变更，请刷新后再试',provider:'供应商设置未完成，请检查凭据并重新保存'})[data.error]||'无法确认操作结果，请刷新核对。');
  return data;
 }
 async function act(fn){if(busy)return;busy=true;$('#alert').hidden=true;$('#warning').textContent='';try{await fn()}catch(e){const target=modal.open?$('#warning'):$('#alert');target.textContent=e.message;target.hidden=false}finally{busy=false}}
@@ -362,7 +362,8 @@ function providerForm(id='',variants=[]){
  $('#notice').textContent='';
  const p=state.catalog[id],previous=state.providers[id],fields=[],pool=state.keyPools?.[id];
  const name=node('input',''),url=node('input',''),input=node('input','');
- let rows=(pool?.rows||[]).map(k=>({...k})),expanded=false,editing=null,pending=null,available=null,coverage={},protocol='chat';
+ let rows=(pool?.rows||[]).map(k=>({...k,excluded:new Set((k.skip||[]).map(i=>k.offered[i]))}));
+ let expanded=false,editing=null,pending=null,scope=null,preview='',protocol='chat';
  const chosen=new Set(previous),limit=state.maxProviderModels;
  const panel=node('div',''),summary=node('strong',''),keyList=node('div',''),entry=node('div','');
  panel.className='storedKey';keyList.className='keyList';entry.className='keyEntry';
@@ -394,7 +395,7 @@ function providerForm(id='',variants=[]){
   if(editing&&keys.length!==1)throw Error('替换时请只粘贴一把密钥。');
   const other=rows.filter(r=>r!==editing);
   const fresh=keys.filter(key=>!other.some(r=>r.key===key)).map(key=>{
-   const n=key.length<16?2:4;return {key,off:false,mask:key.slice(0,n)+'••••••••'+key.slice(-n)};
+   const n=key.length<16?2:4;return {key,off:false,excluded:new Set(),mask:key.slice(0,n)+'••••••••'+key.slice(-n)};
   });
   if(!fresh.length)throw Error('密钥已添加。');
   if(other.length+fresh.length>64)throw Error('每家最多添加 64 把密钥。');
@@ -408,7 +409,6 @@ function providerForm(id='',variants=[]){
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();finish.click()}};
  function changedKeys(){
   const primary=rows.findIndex(k=>!k.off);if(primary>0)rows.unshift(...rows.splice(primary,1));
-  for(const row of rows)delete row.count;
   editKey(null);reset(false);renderKeys();
  }
  function renderKeys(){
@@ -431,8 +431,8 @@ function providerForm(id='',variants=[]){
     copied(copy);
    });copy.disabled=mask.disabled;
    const edit=iconButton('更换密钥','M4 16L17 3l4 4L8 20l-5 1z M14 6l4 4',()=>editKey(row));
-   const info=node('small',row.off?'已停用':row.count===-1?'拉取失败':row.count!=null?`${row.count} 个模型`:'');
-   if(row.count===-1)info.className='failed';
+   const info=button('',()=>showScope(scope===row?null:row),'keyCount');
+   row.info=info;updateCount(row);
    const toggle=button(row.off?'启用':'停用',()=>{row.off=!row.off;changedKeys()});toggle.disabled=!row.off&&active===1;
    const remove=button('移除',()=>{rows.splice(index,1);changedKeys()},'removeKey');remove.disabled=!row.off&&active===1;
    const prefer=index===0?node('span','首选'):button('设为首选',()=>{rows.unshift(...rows.splice(index,1));changedKeys()});
@@ -453,7 +453,7 @@ function providerForm(id='',variants=[]){
  function form(){
   if(!entry.hidden&&input.value.trim())commit();
   if(!rows.length||editing)throw Error('请先填写 API Key。');
-  const keys=rows.map(({ref,key,off})=>({ref,key,off}));
+  const keys=rows.map(({ref,key,off,offered,excluded})=>({ref,key,off,skip:(offered||[]).flatMap((m,i)=>excluded.has(m)?[i]:[])}));
   const change={id,keys,revision:pool?.revision};
   if(!id){
    if(!name.value.trim()||!url.value.startsWith('https://')||!url.checkValidity())throw Error('请填写名称和公网 HTTPS 地址。');
@@ -461,63 +461,85 @@ function providerForm(id='',variants=[]){
   }
   return change;
  }
- const activeCount=()=>rows.filter(r=>!r.off).length;
  const title=node('strong','模型'),list=node('div',''),search=node('input',''),only=check('仅所选',false);
- list.className='modelList';list.setAttribute('role','group');list.setAttribute('aria-label','供应商模型');search.type='search';search.placeholder='搜索模型 ID';search.setAttribute('aria-label','搜索模型 ID');
+ const back=button('全部密钥',()=>showScope(null),'scopeBack');
+ const header=group(title,back);header.classList.add('scopeHeading');
+ list.className='modelList';list.setAttribute('role','group');search.type='search';search.placeholder='搜索模型 ID';search.setAttribute('aria-label','搜索模型 ID');
  const selectAll=button('全选',()=>selectModels(true)),selectNone=button('全不选',()=>selectModels(false));
  const tools=group(search,only,selectAll,selectNone);tools.classList.add('modelTools');
+ const ready=()=>rows.length&&rows.every(r=>r.off||(r.offered?.length&&(!preview||r.preview===preview)));
+ const selected=m=>scope?!scope.excluded.has(m):chosen.has(m);
+ function updateCount(row){
+  if(!row.info)return;
+  const total=row.offered?.length,n=total-row.excluded.size;
+  row.info.textContent=row.failed?'拉取失败':preview&&!row.off&&row.preview!==preview?'待拉取':total?(n===total?n:n+'/'+total)+' 个模型':row.off?'已停用':'待拉取';
+  row.info.disabled=!total||!!pending||!!(preview&&!row.off&&row.preview!==preview);row.info.classList.toggle('failed',!!row.failed);
+  row.info.setAttribute('aria-pressed',String(row===scope));
+ }
+ function showScope(row){
+  hide();scope=row;search.value='';only.firstChild.checked=false;list.scrollTop=0;
+  renderModels();header.scrollIntoView({block:'nearest'});
+ }
+ function coverage(){
+  const counts=new Map();
+  for(const r of rows)if(!r.off)for(const m of r.offered||[]){
+   if(!r.excluded.has(m))counts.set(m,(counts.get(m)||0)+1);
+  }
+  return counts;
+ }
  const save=button('保存',async()=>{
   const change=form();
-  if(!previous&&!chosen.size)throw Error('请至少选择一个模型。');
-  await saveProvider({...change,previous,models:[...chosen]});
+  if(!ready())throw Error('请先拉取所有启用密钥的模型。');
+  if(rows.some(r=>!r.off&&r.excluded.size===r.offered.length))throw Error('请为每把启用的密钥保留至少一个模型，或停用该密钥。');
+  const counts=coverage(),models=[...chosen].filter(m=>counts.has(m));
+  if(!previous&&!models.length)throw Error('请至少选择一个模型。');
+  await saveProvider({...change,previous,models,preview});
  },'primary');
  const pull=button('拉取模型',()=>{});
  const status=node('p','');status.setAttribute('role','status');status.className='modelStatus';
- function allModels(){return new Set([...(previous||[]),...(available||[]),...chosen])}
- function visibleModels(all=allModels()){
-  const query=search.value.trim().toLowerCase();
-  return [...all].filter(id=>(!only.firstChild.checked||chosen.has(id))&&id.toLowerCase().includes(query));
- }
- function selectModels(select){
-  const visible=visibleModels();
-  if(select&&new Set([...chosen,...visible]).size>limit)throw Error(`每家最多选择 ${limit} 个模型，请先搜索缩小范围。`);
-  for(const id of visible){if(select)chosen.add(id);else chosen.delete(id)}
-  if(!select)only.firstChild.checked=false;
+ function selectModels(select,visible=shown){
+  if(scope){
+   for(const m of visible){if(select)scope.excluded.delete(m);else scope.excluded.add(m)}
+  }else{
+   if(select&&new Set([...chosen,...visible].filter(m=>coverageNow.has(m))).size>limit)throw Error(`每家最多选择 ${limit} 个模型，请先搜索缩小范围。`);
+   for(const m of visible){if(select)chosen.add(m);else chosen.delete(m)}
+  }
+  if(!select&&visible===shown)only.firstChild.checked=false;
   renderModels();
  }
- function summarize(all=allModels(),visible=visibleModels(all)){
-  selectAll.disabled=!!pending||visible.every(id=>chosen.has(id));
-  selectNone.disabled=!!pending||!visible.some(id=>chosen.has(id));
-  title.textContent=`模型 · 已选 ${chosen.size}`+(available?` / ${all.size}`:'');
+ let shown=[],coverageNow=new Map();
+ function renderModels(){
+  rows.forEach(updateCount);coverageNow=coverage();
+  const known=ready(),all=scope?scope.offered:known?[...coverageNow.keys()].sort():[...chosen];
+  const query=search.value.trim().toLowerCase();
+  shown=all.filter(m=>(!only.firstChild.checked||selected(m))&&m.toLowerCase().includes(query));
+  const count=all.filter(selected).length;
+  selectAll.disabled=!!pending||shown.every(selected);
+  selectNone.disabled=!!pending||!shown.some(selected);
+  title.textContent=(scope?scope.mask:'模型')+` · 已选 ${count} / ${all.length}`;
+  list.setAttribute('aria-label',scope?'密钥模型':'供应商模型');
+  back.hidden=!scope;pull.hidden=!!scope;
   save.disabled=!!pending||(!previous&&!chosen.size);
   pull.disabled=!!pending;
-  pull.textContent=pending?'拉取中…':available?'重新获取模型':'拉取模型';
- }
- function renderModels(){
-  const all=allModels(),visible=visibleModels(all);
-  summarize(all,visible);list.replaceChildren();
-  list.hidden=tools.hidden=!all.size;
-  const rowsEnabled=activeCount();
-  const rows=document.createDocumentFragment();
-  for(const id of visible){
-   const option=check(id,chosen.has(id));
-   if(available&&!available.includes(id)){option.classList.add('absent');option.append(node('small','本次未返回'))}
-   else if(coverage[id]&&coverage[id]<rowsEnabled)option.append(node('small',`${coverage[id]} 把密钥`));
+  pull.textContent=pending?'拉取中…':known||rows.some(r=>r.failed)?'重新获取模型':'拉取模型';
+  list.hidden=tools.hidden=!all.length;
+  const fragment=document.createDocumentFragment();
+  for(const m of shown){
+   const option=check(m,selected(m));
+   if(!scope&&known)option.append(node('small',`${coverageNow.get(m)} 把密钥`));
+   option.firstChild.disabled=!!pending;
    option.firstChild.onchange=()=>{
-    $('#warning').textContent='';
-    if(option.firstChild.checked&&chosen.size>=limit){option.firstChild.checked=false;$('#warning').textContent=`每家最多选择 ${limit} 个模型。`;return}
-    if(option.firstChild.checked)chosen.add(id);else chosen.delete(id);
-    if(only.firstChild.checked)renderModels();else summarize();
+    const checked=option.firstChild.checked;option.firstChild.checked=!checked;
+    act(()=>selectModels(checked,[m]));
    };
-   rows.append(option);
+   fragment.append(option);
   }
-  if(!rows.childNodes.length)rows.append(node('p','没有符合条件的模型'));
-  list.append(rows);
+  if(!shown.length)fragment.append(node('p','没有符合条件的模型'));
+  list.replaceChildren(fragment);
  }
  function reset(clearKey){
-  pending?.abort();pending=null;available=null;status.textContent='';$('#warning').textContent='';
-  coverage={};
-  if(clearKey){rows=[];editKey(null);renderKeys();chosen.clear()}
+  pending?.abort();pending=null;scope=null;status.textContent='';$('#warning').textContent='';
+  if(clearKey){preview='';rows=[];editKey(null);renderKeys();chosen.clear()}
   only.firstChild.checked=false;search.value='';renderModels();
  }
  url.oninput=()=>reset(true);
@@ -525,19 +547,24 @@ function providerForm(id='',variants=[]){
  pull.onclick=()=>act(async()=>{
   if(pending)return;
   const change=form();hide();status.textContent='';
-  const request=new AbortController();pending=request;summarize();
+  const request=new AbortController();pending=request;renderModels();
   try{
    const result=await api({action:'fetch-models',provider:change},request.signal);
    if(pending!==request||!pull.isConnected||!modal.open)return;
-   available=result.models;coverage=result.coverage||{};
-   rows.forEach((r,i)=>r.count=result.counts[i]);renderKeys();
+   rows.forEach((r,i)=>r.failed=result.counts[i]===-1);
+   const failed=rows.filter(r=>r.failed).length;
+   if(failed||!result.preview){status.textContent=`${failed} 把密钥拉取失败，已保留原选择。请重试或停用失败的密钥。`;return}
+   preview=result.preview;
+   rows.forEach((r,i)=>{
+    if(r.off)return;
+    r.preview=preview;r.offered=result.offers[i];r.excluded=new Set(r.offered.filter(m=>r.excluded.has(m)));
+   });
+   for(const m of chosen)if(!result.models.includes(m))chosen.delete(m);
    only.firstChild.checked=false;search.value='';
-   const failed=result.counts.filter(v=>v===-1).length;
-   status.textContent=failed?`${failed} 把密钥拉取失败，请检查密钥和地址。`:available.length?'':'未返回模型，请检查密钥和地址。';
   }catch(e){if(pending===request&&pull.isConnected&&modal.open)status.textContent=e.message}
   finally{if(pending===request){pending=null;renderModels()}}
  });
- editKey(null);renderKeys();fields.push(panel,group(title,pull),status,tools,list);
+ editKey(null);renderKeys();header.append(pull);fields.push(panel,header,status,tools,list);
  const actions=group();actions.classList.add('vendorActions');
  if(!p||variants.length)actions.append(button('返回厂商列表',()=>{pending?.abort();chooseProvider()}));
  if(previous)actions.append(button('移除供应商',async()=>{if(confirm('确认移除 '+p.name+' 和该供应商的密钥？')){pending?.abort();await saveProvider({id,previous,revision:pool?.revision,remove:true})}},'danger'));

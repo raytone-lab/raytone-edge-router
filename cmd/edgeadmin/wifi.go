@@ -51,6 +51,7 @@ func (m *monitor) command(text string) bool {
 }
 func (b *service) end(m *monitor, mac string) {
 	if j, ok := m.stations[mac]; ok {
+		b.stopWelcome(mac, j, time.Now())
 		delete(m.stations, mac)
 		b.db.Exec("UPDATE sessions SET ended=unixepoch() WHERE id=?", j.session)
 	}
@@ -82,7 +83,9 @@ func (b *service) event(m *monitor, line string) {
 		}
 	}
 	if strings.HasPrefix(key, "rb") {
-		m.stations[mac] = join{key, token(12), time.Now().Unix()}
+		now := time.Now()
+		m.stations[mac] = join{key, token(12), now.Unix()}
+		b.startWelcome(mac, m.stations[mac], now)
 	}
 }
 func (b *service) listen(m *monitor) {

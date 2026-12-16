@@ -196,6 +196,12 @@ func main() {
 	}
 	defer b.db.Close()
 	b.admin = strings.TrimSpace(string(raw))
+	// The optional prompt must not take the account service down on a port conflict.
+	if listener, err := net.Listen("tcp4", probeAddress); err == nil {
+		b.notify = notifyWelcome
+		probes := http.Server{Handler: probeHandler(b.welcomeRequest), ReadTimeout: 3 * time.Second, WriteTimeout: 4 * time.Second, MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0)}
+		go probes.Serve(listener)
+	}
 	for i, name := range []string{"phy0-ap0", "phy1-ap0"} {
 		b.aps[i] = &monitor{iface: name, stations: map[string]join{}}
 		go b.listen(b.aps[i])
@@ -220,6 +226,7 @@ func main() {
 			b.mu.Lock()
 			b.syncWiFi()
 			b.collect(nil)
+			b.sweepWelcomes(time.Now())
 			b.mu.Unlock()
 			time.Sleep(3 * time.Second)
 		}

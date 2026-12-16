@@ -147,6 +147,15 @@ main.addEventListener('click',async e=>{
   timer=setTimeout(()=>{feedback.textContent=''},1600);
 });
 if (location.protocol!=='file:') {
+  {{if .Welcome}}
+  function welcomeSeen(){
+    if(document.visibilityState!=='visible') return;
+    document.removeEventListener('visibilitychange',welcomeSeen);
+    fetch('/welcome/seen',{method:'POST',headers:{'X-Edge-Page':'visible'},redirect:'error',keepalive:true}).catch(()=>{});
+  }
+  document.addEventListener('visibilitychange',welcomeSeen);
+  requestAnimationFrame(welcomeSeen);
+  {{end}}
   let busy=false,content=main.innerHTML;
   async function update(){
     if(document.hidden || busy) return;

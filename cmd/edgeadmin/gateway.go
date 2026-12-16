@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -112,10 +113,12 @@ func (b *service) models() []string {
 }
 
 type keyChange struct {
+	Skip     []int
 	Ref, Key string
 	Off      bool
 }
 type providerChange struct {
+	Preview                      string
 	Enabled                      *bool
 	Ref, Revision                string
 	Keys                         []keyChange
@@ -164,7 +167,7 @@ func (b *service) resolvePool(c providerChange, spec gateway.Spec) (providerPool
 	invalid := errors.New("endpoint")
 	if c.Keys == nil {
 		if c.Key == "" && len(old) > 0 {
-			return old, old, nil
+			return old, slices.Clone(old), nil
 		}
 		if !gateway.ValidKey(c.Key) || strings.Contains(c.Key, ",") {
 			return nil, nil, invalid
@@ -177,19 +180,24 @@ func (b *service) resolvePool(c providerChange, spec gateway.Spec) (providerPool
 	if c.Revision != b.poolRevision(c.ID) {
 		return nil, nil, errors.New("conflict")
 	}
-	refs := map[string]string{}
+	refs := map[string]poolEntry{}
 	for _, k := range old {
-		refs[gateway.KeyRef(k.Key)] = k.Key
+		refs[gateway.KeyRef(k.Key)] = k
 	}
 	var next providerPool
 	for _, k := range c.Keys {
 		if k.Ref != "" {
-			if k.Key != "" || refs[k.Ref] == "" {
+			if k.Key != "" || refs[k.Ref].Key == "" {
 				return nil, nil, errors.New("conflict")
 			}
-			k.Key = refs[k.Ref]
+			k.Key = refs[k.Ref].Key
 		}
-		next = append(next, poolEntry{k.Key, k.Off})
+		entry := refs[gateway.KeyRef(k.Key)]
+		if entry.Key != "" && entry.Key != k.Key {
+			return nil, nil, invalid
+		}
+		entry.Key, entry.Off = k.Key, k.Off
+		next = append(next, entry)
 	}
 	if !next.valid() {
 		return nil, nil, invalid
@@ -215,29 +223,7 @@ func (b *service) fetchModels(ctx context.Context, c providerChange) (object, er
 	if (custom || c.ID == "") && !gateway.ValidCustom(ctx, spec) {
 		return nil, errors.New("endpoint")
 	}
-	// One request at a time avoids bursts against a shared provider endpoint.
-	seen := make(map[string]int)
-	counts := make([]int, len(pool))
-	for i, row := range pool {
-		if row.Off {
-			counts[i] = -2
-			continue
-		}
-		if ctx.Err() != nil {
-			counts[i] = -1
-			continue
-		}
-		models, err := gateway.ListModels(ctx, b.admin, spec, row.Key)
-		if err != nil {
-			counts[i] = -1
-			continue
-		}
-		counts[i] = len(models)
-		for _, m := range models {
-			seen[m]++
-		}
-	}
-	return object{"models": slices.Sorted(maps.Keys(seen)), "coverage": seen, "counts": counts}, nil
+	return b.discover(ctx, c, spec, pool, gateway.ListModels)
 }
 
 // Remove only the exact provider routes that are no longer selected. Never
@@ -360,14 +346,18 @@ func (b *service) provider(ctx context.Context, c providerChange) (object, error
 		if err != nil {
 			return nil, err
 		}
-		if !slices.Equal(old, next) {
+		scopes, err := b.applyScopes(c, spec, next)
+		if err != nil {
+			return nil, err
+		}
+		if !reflect.DeepEqual(old, next) {
 			if err := b.sealPool(&s, id, spec, next); err != nil {
 				return nil, err
 			}
 		}
 		spec.Models = slices.Clone(c.Models)
 		slices.Sort(spec.Models)
-		undo, err = gateway.ChangePool(ctx, b.admin, id, spec, current, old.enabled(), next.enabled())
+		undo, err = gateway.ChangePool(ctx, b.admin, id, spec, current, old.enabled(), next.enabled(), scopes)
 		if err != nil {
 			return nil, errors.New("provider")
 		}

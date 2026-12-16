@@ -119,8 +119,10 @@ func providerScope(id string, spec gateway.Spec) []byte {
 }
 
 type poolEntry struct {
-	Key string
-	Off bool
+	Offered []string `json:"Offered,omitempty"`
+	Skip    []int    `json:"Skip,omitempty"`
+	Key     string
+	Off     bool
 }
 type providerPool []poolEntry
 
@@ -210,7 +212,7 @@ func (b *service) poolViews() map[string]object {
 			if len(k.Key) < 16 {
 				n = 2
 			}
-			rows = append(rows, object{"ref": gateway.KeyRef(k.Key), "mask": k.Key[:n] + "••••••••" + k.Key[len(k.Key)-n:], "off": k.Off})
+			rows = append(rows, object{"ref": gateway.KeyRef(k.Key), "mask": k.Key[:n] + "••••••••" + k.Key[len(k.Key)-n:], "off": k.Off, "offered": k.Offered, "skip": k.Skip})
 		}
 		out[id] = object{"revision": b.poolRevision(id), "rows": rows}
 	}

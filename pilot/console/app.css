@@ -81,8 +81,11 @@ dialog:has(.vendors){width:min(680px,94vw)}
 .modelList label:has(:checked){background:#e4f5ef;border-color:#63ad99;color:#045949}
 .modelList label:has(:checked)::before{content:'';width:8px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg);flex:none}
 .modelList label:has(:focus-visible){outline:2px solid #bf810f;outline-offset:1px}
-.modelList label.absent{border-style:dashed}
-.modelList label.absent small{color:#854b0a}
+.keyRow .keyCount{justify-self:start;max-width:100%;border-radius:6px;background:#eaf5f2;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.keyRow .keyCount[aria-pressed=true]{background:var(--green);color:white}
+.keyRow .keyCount.failed{color:#a34422;background:#fff2e7}
+.scopeHeading strong{font-size:14px;overflow-wrap:anywhere}.scopeBack{white-space:nowrap}
+@media(max-width:610px){.keyRow .keyCount{grid-area:2/1}.scopeHeading strong{font-size:12px}}
 .modelList input[type=checkbox]{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%}
 .modelList small{color:var(--muted);white-space:nowrap;font-size:11px}
 .grants .modelList{overflow:visible;max-height:none;padding:0}

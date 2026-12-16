@@ -41,8 +41,9 @@ type userPage struct {
 	Name, URL, Nonce string
 	Limit, Left      int
 	usage
-	Models []modelRow
-	Other  usage
+	Welcome bool
+	Models  []modelRow
+	Other   usage
 }
 
 // Use the same accounting day and settled/reserved columns as the admin ledger.
@@ -103,6 +104,7 @@ func (b *service) overview(ctx context.Context, st agentapi.Station, base string
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
+	page.Welcome = b.pendingWelcome(st, time.Now(), false)
 	return page, nil
 }
 
@@ -131,6 +133,19 @@ func (b *service) public(api http.Handler) http.Handler {
 			return
 		}
 		switch r.URL.EscapedPath() {
+		case "/welcome/seen":
+			// Only a visible page can dismiss its own pending prompt. A connectivity
+			// check that follows the redirect in the background isn't a page view.
+			if r.Method != "POST" || r.URL.RawQuery != "" || r.URL.ForceQuery || r.Header.Get("Origin")+"/" != page || r.Header.Get("X-Edge-Page") != "visible" || r.ContentLength != 0 {
+				http.NotFound(w, r)
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			b.welcomeRequest(ctx, peer.Addr().Unmap(), true)
+			w.Header().Set("Cache-Control", "private, no-store")
+			w.WriteHeader(http.StatusNoContent)
+			return
 		case "/capport":
 			capport.ServeHTTP(w, r)
 			return

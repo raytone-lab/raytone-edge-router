@@ -102,8 +102,11 @@ func ListModels(ctx context.Context, credential string, spec Spec, key string) (
 		return nil, failure
 	}
 	defer r.Body.Close()
-	var list struct{ Models []struct{ ID string } }
-	if r.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&list) != nil {
+	var list struct {
+		Models             []struct{ ID string }
+		Truncated, HasMore bool
+	}
+	if r.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&list) != nil || list.Truncated || list.HasMore {
 		return nil, failure
 	}
 	ids := []string{}
@@ -113,10 +116,14 @@ func ListModels(ctx context.Context, credential string, spec Spec, key string) (
 		}
 	}
 	slices.Sort(ids)
-	return slices.Compact(ids), nil
+	ids = slices.Compact(ids)
+	if len(ids) == 0 || len(ids) > MaxProviderModels {
+		return nil, failure
+	}
+	return ids, nil
 }
 
-const MaxProviderModels = 64
+const MaxProviderModels = 256
 
 func ValidSelection(models []string) bool {
 	if models == nil || len(models) > MaxProviderModels {

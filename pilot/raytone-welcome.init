@@ -1,0 +1,78 @@
+#!/bin/sh /etc/rc.common
+# raytone-edge-router managed. No access to Wi-Fi credentials or the ledger.
+USE_PROCD=1
+START=97
+STOP=11
+welcome_dir=/var/run/raytone-welcome
+
+start_service() {
+    [ ! -L "$welcome_dir" ] || return 1
+    mkdir -p "$welcome_dir" || return 1
+    chown root:network "$welcome_dir" && chmod 710 "$welcome_dir" || return 1
+    rm -f "$welcome_dir/notify"
+    mkfifo -m 600 "$welcome_dir/notify" || return 1
+    chown root:network "$welcome_dir/notify" && chmod 620 "$welcome_dir/notify" || return 1
+    procd_open_instance
+    procd_set_param command /bin/sh /etc/init.d/raytone-welcome watch
+    procd_set_param respawn 3600 2 5
+    procd_close_instance
+}
+
+service_stopped() {
+    nft delete table ip raytone_welcome 2>/dev/null || true
+    rm -f "$welcome_dir/notify"
+}
+
+# Resolve only dedicated OS connectivity hosts through the router's resolver.
+# Never pass data from the event pipe to a resolver or a command interpreter.
+welcome_targets() {
+    nslookup "$1" 127.0.0.1 2>/dev/null | awk '
+        /^Name:/ { answer=1 }
+        answer && $1=="Address:" && NF==2 && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
+            split($2,v,".")
+            if (v[1]==0 || v[1]==10 || v[1]==127 || v[1]>=224 ||
+              (v[1]==100 && v[2]>=64 && v[2]<=127) || (v[1]==169 && v[2]==254) ||
+              (v[1]==172 && v[2]>=16 && v[2]<=31) || (v[1]==192 && v[2]==168) ||
+              (v[1]==198 && (v[2]==18 || v[2]==19))) next
+            print "add element ip raytone_welcome targets { " $2 " }"
+            if (++n>=16) exit
+        }' | nft -f -
+}
+
+welcome_watch() {
+    nft -f - <<'NFT' || exit 1
+add table ip raytone_welcome
+delete table ip raytone_welcome
+table ip raytone_welcome {
+    set visitors { type ether_addr; flags timeout; timeout 30s; size 512; }
+    set targets { type ipv4_addr; flags timeout; timeout 60s; size 256; }
+    chain detect {
+        type nat hook prerouting priority -101; policy accept;
+        iifname "br-lan" ip saddr 192.168.8.0/24 tcp dport 80 ether saddr @visitors ip daddr @targets counter redirect to :18886
+    }
+}
+NFT
+    last=0
+    while IFS= read -r event; do
+        [ "${#event}" = 18 ] || continue
+        mac=${event#?}
+        printf '%s\n' "$mac" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || continue
+        case "$event" in
+            +*)
+                nft add element ip raytone_welcome visitors "{ $mac }" || continue
+                read -r uptime rest < /proc/uptime
+                now=${uptime%.*}
+                if [ "$last" = 0 ] || [ $((now-last)) -ge 5 ]; then
+                    last=$now
+                    for host in captive.apple.com connectivitycheck.gstatic.com www.msftconnecttest.com connectivitycheck.platform.hicloud.com connect.rom.miui.com; do
+                        welcome_targets "$host" </dev/null &
+                    done
+                fi
+                ;;
+            -*) nft delete element ip raytone_welcome visitors "{ $mac }" 2>/dev/null || true ;;
+        esac
+    done <> "$welcome_dir/notify"
+}
+
+# rc.common sources this file for service control. procd executes it with sh.
+if [ "$1" = watch ]; then welcome_watch; exit 1; fi
