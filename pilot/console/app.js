@@ -132,6 +132,11 @@ let hideProviderKey=()=>{};
 function openDialog(title,...fields){hideProviderKey();hideProviderKey=()=>{};$('#heading').textContent=title;content.replaceChildren(...fields);$('#warning').textContent='';if(!modal.open)modal.showModal()}
 $('#close').onclick=()=>modal.close();modal.onclose=()=>{hideProviderKey();hideProviderKey=()=>{};content.replaceChildren()};
 const publicModel=m=>m.slice(m.indexOf('/')+1);
+function modelChips(models){
+ const list=node('div','');list.className='modelIds';
+ list.append(...models.map(id=>node('code',id)));
+ return list;
+}
 function showAccounts(){
  $('#endpoint').textContent=state.url;
  $('#health').textContent=`${state.accounts.length} 个账号${state.wireless?'':' · 无线设置未生效，请检查热点'}`;
@@ -144,8 +149,12 @@ function showAccounts(){
    const {pass}=await api({action:'reveal',id:a.id,revision:a.revision});
    if(location.hash==='#accounts'&&!document.hidden)showPassword(a.name,pass);
   },'reveal'));
-  const access=tag(!a.wifi?'已停用':!models.length?'仅上网':!synced||!state.wireless?'授权待同步':!left?'今日额度已用完':'允许模型',[...new Set(models.map(publicModel))].join('、'));
-  const quota=tag(`${amount(used)} / ${amount(a.limit)}`,`剩余 ${amount(left)} · 预留 ${amount(held)}`);
+  const names=[...new Set(models.map(publicModel))].sort();
+  const access=node('div','');
+  const status=!a.wifi?'已停用':!names.length?'仅上网':!synced||!state.wireless?'授权待同步':!left?'今日额度已用完':'';
+  if(names.length)access.append(button(names.length+' 个模型',()=>openDialog(a.name+' · 授权模型',modelChips(names)),'modelCount'));
+  if(status)access.append(node(names.length?'small':'strong',status));
+  const quota=tag(amount(used)+' / '+amount(a.limit),'剩余 '+amount(left)+(held?' · 预留 '+amount(held):''));
   return group(info,button(`${count} 台`,()=>sessions(a)),access,quota,button('用量',()=>auditFor(a.id)),button('设置',()=>edit(a)));
  });
  $('#people').replaceChildren(...(rows.length?rows:[node('p','暂无个人账号。新建账号后，将生成一份可在两种频段使用的密码。')]));
@@ -160,7 +169,7 @@ function edit(a){
   const id=route.split('/')[0];
   if(!byProvider.has(id)){
    const list=node('div','');list.className='modelList';
-   const name=state.catalog[id].name;
+   const name=state.catalog[id].name+(state.providerEnabled?.[id]===false?' · 已关闭':'');
    list.setAttribute('role','group');list.setAttribute('aria-label',name);
    grants.append(node('strong',name),list);byProvider.set(id,list);
   }
@@ -188,7 +197,28 @@ async function copyField(source,btn){
  catch{window.getSelection().selectAllChildren(source);btn.textContent='请手动复制'}
  btn.disabled=true;setTimeout(()=>{btn.disabled=false;btn.textContent=label},1800);
 }
-$('#copyUrl').onclick=e=>copyField($('#endpoint'),e.currentTarget);
+const copyPath='M8 8 H20 V21 H8 Z M5 16 H3 V3 H15 V5';
+function copied(btn){
+ const path=btn.querySelector('path'),label=btn.title;
+ if(!btn.classList.contains('copied')){
+  path.setAttribute('d','M4 12l5 5 11-11');btn.classList.add('copied');
+  btn.setAttribute('aria-label','已复制');
+ }
+ clearTimeout(btn.resetTimer);
+ btn.resetTimer=setTimeout(()=>{
+  path.setAttribute('d',copyPath);btn.classList.remove('copied');btn.setAttribute('aria-label',label);
+ },1400);
+}
+const copyUrl=iconButton('复制 Base URL',copyPath,async()=>{
+ const source=$('#endpoint');
+ try{await navigator.clipboard.writeText(source.textContent)}catch{
+  const selection=window.getSelection();selection.selectAllChildren(source);
+  if(!document.execCommand('copy'))throw Error('地址已选中，请手动复制。');
+  selection.removeAllRanges();
+ }
+ copied(copyUrl);
+});
+copyUrl.id='copyUrl';$('#endpoint').after(copyUrl);
 function showPassword(holder,pass){
  const code=node('code',pass);code.className='pass';
  const copy=button('复制密码',()=>copyField(code,copy),'primary');
@@ -211,9 +241,29 @@ async function sessions(a){const data=await api({action:'sessions',id:a.id});con
  const line=group(tag(`终端 ${s.device.slice(0,6).toUpperCase()} · ${s.band}`,`${stamp(s.start)} · ${s.end?'已断开 '+stamp(s.end):'在线'}`),button(`${amount(s.used)} Token`,()=>auditFor(a.id,s.id)));
  if(!s.end)line.append(button('断开',async()=>{if(confirm('断开本次连接？持有密码仍可重连。')){await api({action:'disconnect',session:s.id});await sessions(a)}}));return line});openDialog(a.name,node('p',list.length?'最近 100 次连接 · 点击用量查看明细':'暂无个人密码接入记录'),...list)}
 function auditFor(id,s=''){filter=id;session=s;modal.close();location.hash='audit'}
+function dailyUsage(){
+ $('#usageDay').textContent=state.day+' · 上海时间';
+ const labels=['Wi-Fi 账号','请求数','已用 Token','预留 Token','剩余 Token','每日额度'];
+ const head=node('div','');head.className='usageHead';
+ head.append(...labels.map(label=>node('span',label)));
+ const rows=state.accounts.map(({policy:a,requests,used,held})=>{
+  const row=button('',async()=>{
+   filter=a.id;session='';$('#filter').value=filter;
+   await bills();$('#scope').closest('section').scrollIntoView({block:'start'});
+  },'usageRow');
+  row.setAttribute('aria-pressed',String(filter===a.id));
+  row.append(node('strong',a.name));
+  [requests,used,held,Math.max(0,a.limit-used-held),a.limit].forEach((n,i)=>{
+   const cell=node('span',amount(n));cell.dataset.label=labels[i+1];row.append(cell);
+  });
+  return row;
+ });
+ $('#daily').replaceChildren(...(rows.length?[head,...rows]:[node('p','暂无 Wi-Fi 账号。')]));
+}
 async function bills(before=0){
  const d=await api({action:'audit',id:filter,session,before});
- $('#scope').textContent=session?'指定会话 · '+session:'按请求时间排序 · 上海时间';
+ if(!before)dailyUsage();
+ $('#scope').textContent=session?'指定会话 · '+session:'全部日期 · 上海时间';
  if(!before)$('#bills').replaceChildren();
  for(const r of d.calls){const a=state.accounts.find(x=>x.policy.id===r.account)?.policy;
  $('#bills').append(group(tag(a?.name||'未知账号',stamp(r.at)),tag(publicModel(r.model),`设备 ${r.device.slice(0,6).toUpperCase()} · ${r.session}`),tag(r.status==='pending'?`预留 ${r.held}`:`${amount(r.used)} Token · HTTP ${r.code}`,r.id)))}
@@ -222,16 +272,51 @@ async function bills(before=0){
 }
 const protocols={chat:'OpenAI Chat Completions',anthropic:'Anthropic Messages'};
 function providers(){
- const cards=Object.entries(state.providers).map(([id,models])=>{
-  const p=state.catalog[id], el=node('section','');
-  const title=group(node('h2',p.name),button('设置',()=>providerForm(id)));
-  const pool=state.keyPools?.[id]?.rows||[];
-  const ids=node('div','');ids.className='modelIds';
-  ids.append(...models.map(m=>node('code',m)));
-  el.append(title,node('p',protocols[p.protocol]+' · '+pool.filter(k=>!k.off).length+'/'+pool.length+' 把密钥启用'),node('code',p.url),node('p',`模型 ID · ${models.length}`),ids);
-  return el;
+ const rows=Object.entries(state.providers).map(([id,models])=>{
+  const p=state.catalog[id],pool=state.keyPools?.[id];
+  const row=node('article','');row.className='supplier';
+  const details=node('div','');details.id='details-'+id;details.className='supplierDetails';details.hidden=true;
+  const expand=button('',()=>{
+   details.hidden=!details.hidden;
+   expand.setAttribute('aria-expanded',String(!details.hidden));
+  },'supplierInfo');
+  expand.setAttribute('aria-controls',details.id);expand.setAttribute('aria-expanded','false');
+  const icon=node('span',Array.from(p.name)[0]);icon.className='vendorIcon';icon.setAttribute('aria-hidden','true');
+  const name=node('span','');name.className='supplierName';
+  const address=node('small',p.url);address.title=p.url;
+  name.append(node('strong',p.name),address);
+  const keys=node('span',pool?pool.rows.length+' 把密钥':'密钥不可用');
+  expand.append(icon,name,node('span',models.length+' 个模型'),keys);
+  const toggle=button('',async()=>{
+   toggle.disabled=true;
+   const enabled=!state.providerEnabled[id];
+   try{
+    const result=await api({action:'provider-switch',provider:{id,enabled,previous:models,revision:pool.revision}});
+    if(result.enabled!==enabled)throw Error('请刷新核对供应商状态。');
+    state.providerEnabled[id]=enabled;
+   }catch(e){
+    try{state=await api();providers()}catch{delete state.providerEnabled[id]}
+    throw e;
+   }finally{reflect()}
+  },'switch');
+  toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',p.name);
+  function reflect(){
+   const on=state.providerEnabled?.[id];
+   toggle.disabled=on==null||!pool;
+   toggle.setAttribute('aria-checked',String(!!on));
+   toggle.title=on==null?'无法读取供应商状态':on?'关闭供应商':'开启供应商';
+   row.classList.toggle('paused',on===false);
+  }
+  reflect();
+  const chevron=node('span','');chevron.className='chevron';chevron.setAttribute('aria-hidden','true');expand.append(chevron);
+  const header=node('div','');header.className='supplierHead';header.append(expand,toggle);
+  const active=pool?.rows.filter(k=>!k.off).length;
+  const meta=node('div','');meta.className='line';
+  meta.append(node('p',protocols[p.protocol]+(pool?' · '+active+'/'+pool.rows.length+' 把密钥启用':'')),button('设置',()=>providerForm(id)));
+  details.append(meta,models.length?modelChips(models):node('p','未选择模型'));
+  row.append(header,details);return row;
  });
- $('#upstreams').replaceChildren(...(cards.length?cards:[node('p','添加供应商后，可在 Wi-Fi 账号中授权模型。')]));
+ $('#upstreams').replaceChildren(...(rows.length?rows:[node('p','添加供应商后，可在 Wi-Fi 账号中授权模型。')]));
 }
 async function saveProvider(provider){
  await api({action:'providers',provider});modal.close();state=await api();providers();
@@ -340,10 +425,10 @@ function providerForm(id='',variants=[]){
     mask.textContent=value;mask.setAttribute('aria-pressed','true');showing={field:mask,mask:row.mask};hideTimer=setTimeout(hide,30000);
    },'keyMask');
    mask.title='点击查看完整密钥';mask.setAttribute('aria-pressed','false');mask.disabled=!direct&&!row.key;
-   const copy=iconButton('复制密钥','M8 8 H20 V21 H8 Z M5 16 H3 V3 H15 V5',async()=>{
+   const copy=iconButton('复制密钥',copyPath,async()=>{
     const value=await readKey(row);if(!value)return;
     try{await navigator.clipboard.writeText(value)}catch{throw Error('浏览器无法复制，请点击掩码后手动复制。')}
-    const path=copy.querySelector('path'),before=path.getAttribute('d');path.setAttribute('d','M4 12l5 5 11-11');setTimeout(()=>path.setAttribute('d',before),1400);
+    copied(copy);
    });copy.disabled=mask.disabled;
    const edit=iconButton('更换密钥','M4 16L17 3l4 4L8 20l-5 1z M14 6l4 4',()=>editKey(row));
    const info=node('small',row.off?'已停用':row.count===-1?'拉取失败':row.count!=null?`${row.count} 个模型`:'');

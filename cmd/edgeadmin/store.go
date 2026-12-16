@@ -106,6 +106,8 @@ type service struct {
 	resumes               map[string]resume
 	synced                map[string]bool
 	gatewayOK, wirelessOK bool
+	providerEnabled       map[string]bool
+	switchesRead          time.Time
 }
 
 func token(n int) string { b := make([]byte, n); rand.Read(b); return hex.EncodeToString(b) }
@@ -245,22 +247,27 @@ func (b *service) update(c command) (string, error) {
 	return pass, nil
 }
 func day(t time.Time) string { return t.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02") }
-func (b *service) totals(id string) (int, int, error) {
-	var used, held int
-	e := b.db.QueryRow(`SELECT coalesce(sum(used),0),coalesce(sum(reserved),0) FROM calls WHERE account=? AND day=?`, id, day(time.Now())).Scan(&used, &held)
-	return used, held, e
+
+type usage struct{ Requests, Used, Held int }
+
+func (b *service) totals(id, date string) (usage, error) {
+	var u usage
+	err := b.db.QueryRow(`SELECT count(*),coalesce(sum(used),0),coalesce(sum(reserved),0) FROM calls WHERE account=? AND day=?`, id, date).Scan(&u.Requests, &u.Used, &u.Held)
+	return u, err
 }
 
 // Reserve once under the same lock as policy changes. Incomplete responses
 // stay outstanding until the gateway reports the corresponding request.
-func canReserve(a *owner, st agentapi.Station, route string) bool {
+func (b *service) canReserve(a *owner, st agentapi.Station, route string) bool {
 	if !strings.HasPrefix(route, "auto/") {
-		return slices.Contains(a.Models, route)
+		return b.routeEnabled(route) && slices.Contains(a.Models, route)
 	}
 	// Recheck every group member against the policy held at reservation time.
 	current := map[string]bool{}
 	for _, m := range a.Models {
-		current[m] = true
+		if b.routeEnabled(m) {
+			current[m] = true
+		}
 	}
 	return maps.Equal(current, st.Models) && agentapi.Routes(current)[agentapi.PublicID(route)] == route
 }
@@ -269,7 +276,7 @@ func (b *service) reserve(_ context.Context, st agentapi.Station, model string, 
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	a := b.account(st.Account)
-	if a == nil || !a.WiFi || a.KeyID != st.CredentialVersion || !b.synced[a.ID] || !canReserve(a, st, model) || !b.wirelessOK || !b.gatewayOK {
+	if a == nil || !a.WiFi || a.KeyID != st.CredentialVersion || !b.synced[a.ID] || !b.canReserve(a, st, model) || !b.wirelessOK || !b.gatewayOK {
 		return "", 403
 	}
 	var live int

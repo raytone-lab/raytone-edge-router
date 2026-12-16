@@ -164,7 +164,7 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			respond(w, 200, result)
 			return
-		case "create", "edit", "rotate", "sessions", "disconnect", "providers", "fetch-models", "audit", "remove":
+		case "create", "edit", "rotate", "sessions", "disconnect", "providers", "provider-switch", "fetch-models", "audit", "remove":
 		default:
 			respond(w, 400, object{"error": "invalid"})
 			return

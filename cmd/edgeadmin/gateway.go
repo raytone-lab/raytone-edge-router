@@ -116,6 +116,7 @@ type keyChange struct {
 	Off      bool
 }
 type providerChange struct {
+	Enabled                      *bool
 	Ref, Revision                string
 	Keys                         []keyChange
 	ID, Name, URL, Protocol, Key string
@@ -260,6 +261,57 @@ func (s *state) pruneGrants(id string) []int {
 	return affected
 }
 
+// Magpie owns the switch. Never revoke a grant or rewrite a key pool to pause a provider.
+func (b *service) routeEnabled(route string) bool {
+	id, _, _ := strings.Cut(route, "/")
+	return b.providerEnabled == nil || b.providerEnabled[id]
+}
+
+func (b *service) refreshSwitches(ctx context.Context) error {
+	enabled, err := gateway.ProviderSwitches(ctx, b.admin)
+	if err != nil {
+		return err
+	}
+	managed := make(map[string]bool, len(b.Providers))
+	for id := range b.Providers {
+		if on, ok := enabled[id]; ok {
+			managed[id] = on
+		}
+	}
+	b.providerEnabled = managed
+	b.switchesRead = time.Now()
+	return nil
+}
+
+func (b *service) switchProvider(ctx context.Context, c providerChange) (object, error) {
+	models, exists := b.Providers[c.ID]
+	if !exists || c.Enabled == nil || c.Revision != b.poolRevision(c.ID) || c.Previous == nil || !slices.Equal(c.Previous, models) {
+		return nil, errors.New("conflict")
+	}
+	if err := b.refreshSwitches(ctx); err != nil {
+		return nil, err
+	}
+	on, known := b.providerEnabled[c.ID]
+	if !known {
+		return nil, errors.New("provider")
+	}
+	if on != *c.Enabled {
+		err := gateway.SetProviderEnabled(ctx, b.admin, c.ID, *c.Enabled)
+		// A lost reply can still mean the change was applied. Fail closed for
+		// this provider until the periodic read succeeds.
+		if b.refreshSwitches(ctx) != nil {
+			b.providerEnabled = maps.Clone(b.providerEnabled)
+			delete(b.providerEnabled, c.ID)
+			b.switchesRead = time.Time{}
+			return nil, errors.New("provider")
+		}
+		if actual, ok := b.providerEnabled[c.ID]; err != nil || !ok || actual != *c.Enabled {
+			return nil, errors.New("provider")
+		}
+	}
+	return object{"enabled": *c.Enabled}, nil
+}
+
 func (b *service) provider(ctx context.Context, c providerChange) (object, error) {
 	invalid := errors.New("endpoint")
 	id := c.ID
@@ -328,6 +380,8 @@ func (b *service) provider(ctx context.Context, c providerChange) (object, error
 		}
 		return nil, err
 	}
+	b.switchesRead = time.Time{}
+	_ = b.refreshSwitches(ctx)
 	// Block stale grants immediately. A failed gateway update is retried by reconcile.
 	for _, i := range affected {
 		delete(b.synced, b.Owners[i].ID)
@@ -416,6 +470,11 @@ func (b *service) reconcile() {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if ok && time.Since(b.switchesRead) >= time.Minute {
+		if err := b.refreshSwitches(ctx); err != nil && b.providerEnabled == nil {
+			ok = false
+		}
+	}
 	b.gatewayOK = ok
 	if ok {
 		for i := range b.Owners {

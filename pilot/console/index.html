@@ -24,11 +24,14 @@
     <section><div class="line"><h2>持有人与共享额度</h2><span class="badge">每日 00:00 · 上海</span></div>
       <div id="people"></div>
     </section>
-    <section><h2>Agent 接入</h2><div class="line"><code id="endpoint"></code><button id="copyUrl">复制 Base URL</button></div>
-      <p>API Key 填个人 Wi-Fi 密码。模型 ID 见上方账号。</p></section>
+    <section><h2>Agent 接入</h2><div class="agentUrl"><code id="endpoint"></code></div>
+      <p>API Key 填个人 Wi-Fi 密码。点击账号的模型数量查看 ID。</p></section>
   </div>
   <div id="audit" hidden><div class="line title"><h1>用量审计</h1></div>
-    <section><div class="line"><h2>模型请求</h2><select aria-label="按持有人筛选" id="filter"></select></div><p id="scope"></p><div id="bills"></div><button id="more" hidden>查看更多</button></section></div>
+    <section><div class="line"><h2>今日用量</h2><span class="badge" id="usageDay"></span></div>
+      <div id="daily"></div>
+    </section>
+    <section><div class="line"><h2>请求明细</h2><select aria-label="按持有人筛选" id="filter"></select></div><p id="scope"></p><div id="bills"></div><button id="more" hidden>查看更多</button></section></div>
   <div id="providers" hidden>
     <div class="line title"><h1>供应商与模型</h1><button class="primary" id="addProvider">添加供应商</button></div>
     <div id="upstreams"></div>

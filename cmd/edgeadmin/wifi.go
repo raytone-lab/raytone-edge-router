@@ -195,7 +195,9 @@ func (b *service) collect(ctx context.Context) (report, agentapi.Snapshot, error
 	for _, a := range b.Owners {
 		models := map[string]bool{}
 		for _, v := range a.Models {
-			models[v] = true
+			if b.routeEnabled(v) {
+				models[v] = true
+			}
 		}
 		s.Accounts = append(s.Accounts, agentapi.Account{ID: a.ID, KeyID: a.KeyID, PasswordDigest: a.Digest, WiFi: a.WiFi, ModelsEnabled: b.synced[a.ID] && b.wirelessOK && b.gatewayOK, GatewayKey: a.Secret, Models: models})
 	}

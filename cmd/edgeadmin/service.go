@@ -61,15 +61,16 @@ func (b *service) dispatch(c command) (any, error) {
 		if e != nil {
 			return nil, e
 		}
+		date := day(time.Now())
 		accounts := []object{}
 		for _, a := range b.Owners {
-			used, held, e := b.totals(a.ID)
+			u, e := b.totals(a.ID, date)
 			if e != nil {
 				return nil, e
 			}
-			accounts = append(accounts, object{"policy": a.policy, "used": used, "held": held, "synced": b.synced[a.ID] && (len(a.Models) == 0 || b.gatewayOK)})
+			accounts = append(accounts, object{"policy": a.policy, "requests": u.Requests, "used": u.Used, "held": u.Held, "synced": b.synced[a.ID] && (len(a.Models) == 0 || b.gatewayOK)})
 		}
-		return object{"defaultLimit": defaultDailyTokens, "maxProviderModels": gateway.MaxProviderModels, "accounts": accounts, "ap": r.AP, "catalog": b.catalog(), "presets": slices.Sorted(maps.Keys(gateway.Catalog())), "wireless": b.wirelessOK, "providers": b.Providers, "keyPools": b.poolViews(), "models": b.models(), "url": lanURL + "v1"}, nil
+		return object{"defaultLimit": defaultDailyTokens, "maxProviderModels": gateway.MaxProviderModels, "accounts": accounts, "ap": r.AP, "catalog": b.catalog(), "presets": slices.Sorted(maps.Keys(gateway.Catalog())), "wireless": b.wirelessOK, "day": date, "providerEnabled": b.providerEnabled, "providers": b.Providers, "keyPools": b.poolViews(), "models": b.models(), "url": lanURL + "v1"}, nil
 	case "create", "edit", "rotate":
 		pass, e := b.update(c)
 		if e != nil {
@@ -88,6 +89,8 @@ func (b *service) dispatch(c command) (any, error) {
 		return object{"ok": true}, b.restorePassword(c)
 	case "remove":
 		return object{"ok": true}, b.remove(c)
+	case "provider-switch":
+		return b.switchProvider(ctx, c.Provider)
 	case "providers":
 		return b.provider(ctx, c.Provider)
 	case "audit":

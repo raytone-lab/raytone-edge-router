@@ -211,3 +211,48 @@ func DeleteProvider(ctx context.Context, credential, id string) error {
 	}
 	return nil
 }
+
+// ProviderSwitches reads only routing state. Keys and model selections are
+// independent of this flag, including while a provider is paused.
+func ProviderSwitches(ctx context.Context, credential string) (map[string]bool, error) {
+	r, err := send(ctx, admin, "/magpie/admin/providers", credential, nil, nil)
+	if err != nil {
+		return nil, errPool
+	}
+	defer r.Body.Close()
+	var list struct {
+		Providers []struct {
+			ID  string
+			Off *bool
+		}
+	}
+	if r.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&list) != nil || list.Providers == nil {
+		return nil, errPool
+	}
+	enabled := map[string]bool{}
+	for _, p := range list.Providers {
+		if p.Off != nil && p.ID != "" {
+			enabled[p.ID] = !*p.Off
+		}
+	}
+	return enabled, nil
+}
+
+func SetProviderEnabled(ctx context.Context, credential, id string, enabled bool) error {
+	if credential == "" || id == "" {
+		return errPool
+	}
+	action := "off"
+	if enabled {
+		action = "on"
+	}
+	r, err := send(ctx, admin, "/magpie/admin/provider/"+action, credential, map[string]string{"id": id}, nil)
+	if err != nil {
+		return errPool
+	}
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		return errPool
+	}
+	return nil
+}

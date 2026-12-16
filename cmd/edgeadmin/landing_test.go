@@ -37,7 +37,7 @@ func TestAccountOverview(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.db.Close()
-	b.Owners = []owner{{policy: policy{ID: "private-account", Name: `<script>unsafe</script>`, WiFi: true, Limit: defaultDailyTokens, Models: []string{"up/visible", "up/unused"}}, KeyID: "internal-key", Secret: "private-key"}}
+	b.Owners = []owner{{policy: policy{ID: "private-account", Name: `<script>unsafe</script>`, WiFi: true, Limit: defaultDailyTokens, Models: []string{"up/unused", "up/visible", "second/visible"}}, KeyID: "internal-key", Secret: "private-key"}}
 	a := &b.Owners[0]
 	b.synced[a.ID] = true
 	b.gatewayOK = true

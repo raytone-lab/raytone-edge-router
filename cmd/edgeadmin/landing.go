@@ -6,7 +6,9 @@ import (
 	"html/template"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
@@ -31,7 +33,6 @@ func number(value int) string {
 	return s
 }
 
-type usage struct{ Requests, Used, Held int }
 type modelRow struct {
 	ID string
 	usage
@@ -82,7 +83,7 @@ func (b *service) overview(ctx context.Context, st agentapi.Station, base string
 	seen := map[string]bool{}
 	for _, route := range a.Models {
 		id := agentapi.PublicID(route)
-		if seen[id] {
+		if seen[id] || !b.routeEnabled(route) {
 			continue
 		}
 		seen[id] = true
@@ -92,6 +93,16 @@ func (b *service) overview(ctx context.Context, st agentapi.Station, base string
 		page.Other.Used -= u.Used
 		page.Other.Held -= u.Held
 	}
+	// Keep active models first and use the public ID as a stable tie-breaker.
+	slices.SortFunc(page.Models, func(a, b modelRow) int {
+		if (a.Requests > 0) != (b.Requests > 0) {
+			if a.Requests > 0 {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
 	return page, nil
 }
 

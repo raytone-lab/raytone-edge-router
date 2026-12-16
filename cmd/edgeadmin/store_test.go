@@ -67,7 +67,7 @@ func TestSharedBalance(t *testing.T) {
 		}
 	}
 	apply()
-	if u, r, _ := b.totals(a.ID); u != 0 || r == 0 {
+	if u, err := b.totals(a.ID, day(time.Now())); err != nil || u.Used != 0 || u.Held == 0 {
 		t.Fatal("wrong caller changed balance")
 	}
 	rec.CallerKeyID = "kid"
@@ -94,8 +94,8 @@ func TestSharedBalance(t *testing.T) {
 	if b.Owners[0].Digest == a.Digest || b.Owners[0].KeyID == a.KeyID || b.Owners[0].Version != 2 {
 		t.Fatal("rotation not durable")
 	}
-	if used, held, err := b.totals(a.ID); err != nil || used != 11 || held != 0 {
-		t.Fatal(used, held, err)
+	if u, err := b.totals(a.ID, day(time.Now())); err != nil || u.Used != 11 || u.Held != 0 {
+		t.Fatal(u, err)
 	}
 	b.Owners[0].WiFi = false
 	b.synced[a.ID] = true
@@ -127,8 +127,8 @@ func TestRateLimitAndLateUsage(t *testing.T) {
 		if err := b.db.QueryRow(`SELECT status,code FROM calls WHERE id='busy'`).Scan(&status, &actual); err != nil || actual != code || (code == 429 && status != "rejected") || (code == 200 && status != "settled") {
 			t.Fatal(err, actual, status)
 		}
-		if u, held, err := b.totals("a"); err != nil || u != used || held != 400 {
-			t.Fatal(err, u, held)
+		if u, err := b.totals("a", day(time.Now())); err != nil || u.Used != used || u.Held != 400 {
+			t.Fatal(err, u)
 		}
 	}
 	b.rateLimited("busy")
@@ -216,5 +216,49 @@ func TestProviderAccess(t *testing.T) {
 		if _, err = b.dispatch(command{Action: "fetch-models", Provider: change}); err == nil || err.Error() != "endpoint" {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestDailyUsageBeyondAuditPage(t *testing.T) {
+	b, err := openService(filepath.Join(t.TempDir(), "edge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.db.Close()
+	_, err = b.db.Exec(`WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<106)
+ INSERT INTO calls(id,account,device,session,model,at,day,reserved,used,status)
+ SELECT x,CASE WHEN x=105 THEN 'b' ELSE 'a' END,'device','session','up/text',1,
+ CASE WHEN x=106 THEN '2026-12-15' ELSE '2026-12-16' END,
+ CASE WHEN x=104 THEN 42 ELSE 0 END, CASE WHEN x IN (103,104) THEN 0 ELSE 5 END,
+ CASE x WHEN 103 THEN 'rejected' WHEN 104 THEN 'pending' ELSE 'settled' END FROM n`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := b.audit(command{policy: policy{ID: "a"}})
+	if err != nil || len(page["calls"].([]object)) != 100 {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]usage{"a": {104, 510, 42}, "b": {1, 5, 0}, "unused": {}} {
+		got, err := b.totals(id, "2026-12-16")
+		if err != nil || got != want {
+			t.Fatalf("%s: %v, %v", id, got, err)
+		}
+	}
+}
+
+func TestProviderSwitchPreservesGrantsAndBlocksStaleRoute(t *testing.T) {
+	b := service{providerEnabled: map[string]bool{"a": true, "b": true}}
+	a := &owner{policy: policy{Models: []string{"a/x", "b/x"}}}
+	st := agentapi.Station{Models: map[string]bool{"a/x": true, "b/x": true}}
+	if !b.canReserve(a, st, "auto/x") {
+		t.Fatal("missing shared model")
+	}
+	b.providerEnabled["a"] = false
+	if b.canReserve(a, st, "auto/x") || b.canReserve(a, st, "a/x") || !b.canReserve(a, st, "b/x") {
+		t.Fatal("paused route still reachable or alternate route lost")
+	}
+	b.providerEnabled["a"] = true
+	if !b.canReserve(a, st, "auto/x") || !b.canReserve(a, st, "a/x") {
+		t.Fatal("grant lost")
 	}
 }

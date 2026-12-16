@@ -78,3 +78,38 @@ func TestPreviewAndSave(t *testing.T) {
 		t.Fatal("missing selection cleared provider")
 	}
 }
+
+func TestNativeProviderSwitch(t *testing.T) {
+	prior := admin
+	defer func() { admin = prior }()
+	off := "false"
+	admin = &http.Client{Transport: providerTransport(func(r *http.Request) (*http.Response, error) {
+		var result string
+		switch r.URL.Path {
+		case "/v1/magpie/admin/providers":
+			result = `{"providers":[{"id":"first","off":` + off + `},{"id":"other","off":false},{"id":"unknown"}]}`
+		case "/v1/magpie/admin/provider/on", "/v1/magpie/admin/provider/off":
+			var data map[string]string
+			if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&data) != nil || len(data) != 1 || data["id"] != "first" {
+				t.Fatal("switch must only send the provider ID")
+			}
+			if strings.HasSuffix(r.URL.Path, "/off") {
+				off = "true"
+			} else {
+				off = "false"
+			}
+		default:
+			t.Fatal("unexpected provider write")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(result))}, nil
+	})}
+	for _, want := range []bool{false, true} {
+		if err := SetProviderEnabled(context.Background(), "test", "first", want); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ProviderSwitches(context.Background(), "test")
+		if err != nil || len(got) != 2 || got["first"] != want || !got["other"] {
+			t.Fatal(err, got)
+		}
+	}
+}
