@@ -19,7 +19,7 @@ start_service() {
 }
 
 service_stopped() {
-    nft delete table ip raytone_welcome 2>/dev/null || true
+    nft delete table inet raytone_welcome 2>/dev/null || true
     rm -f "$welcome_dir/notify"
 }
 
@@ -34,8 +34,8 @@ welcome_targets() {
               (v[1]==100 && v[2]>=64 && v[2]<=127) || (v[1]==169 && v[2]==254) ||
               (v[1]==172 && v[2]>=16 && v[2]<=31) || (v[1]==192 && v[2]==168) ||
               (v[1]==198 && (v[2]==18 || v[2]==19))) next
-            print "destroy element ip raytone_welcome targets { " $2 " }"
-            print "add element ip raytone_welcome targets { " $2 " timeout " ttl " }"
+            print "destroy element inet raytone_welcome targets { " $2 " }"
+            print "add element inet raytone_welcome targets { " $2 " timeout " ttl " }"
             if (++n>=16) exit
         }')
     [ -n "$rules" ] && printf '%s\n' "$rules" | nft -f -
@@ -48,6 +48,10 @@ welcome_follow() {
         apple) name=captive.apple.com ;;
         windows) name=www.msftconnecttest.com ;;
         legacy) name=www.msftncsi.com ;;
+        android) name=connectivitycheck.gstatic.com ;;
+        huawei) name=connectivitycheck.platform.hicloud.com ;;
+        xiaomi) name=connect.rom.miui.com ;;
+        vivo) name=wifi.vivo.com.cn ;;
         *) return 1 ;;
     esac
     [ "${#2}" = 16 ] || return 1
@@ -63,34 +67,96 @@ welcome_refresh() {
     welcome_targets www.msftconnecttest.com 120s </dev/null &
     welcome_targets www.msftncsi.com 120s </dev/null &
     if [ "$1" = all ]; then
-        for host in connectivitycheck.gstatic.com connectivitycheck.platform.hicloud.com connect.rom.miui.com; do
+        for host in connectivitycheck.gstatic.com connectivitycheck.platform.hicloud.com connect.rom.miui.com wifi.vivo.com.cn; do
             welcome_targets "$host" 60s </dev/null &
         done
     fi
 }
 
+# Only enable the per-packet relay for actual private listener addresses.
+# A missing socket, e.g. while booting, leaves the normal resolver in use.
+welcome_listeners() {
+    netstat -lnu | awk '
+        BEGIN {
+            print "flush set inet raytone_welcome dns4"
+            print "flush set inet raytone_welcome dns6"
+        }
+        $1=="udp" && $4=="192.168.8.1:18887" { print "add element inet raytone_welcome dns4 { 192.168.8.1 }" }
+        $1=="udp" && $4 ~ /^(f[cd]|fe[89ab])[0-9a-f:]+:18887$/ {
+            sub(/:18887$/, "", $4)
+            print "add element inet raytone_welcome dns6 { " $4 " }"
+        }' | nft -f -
+}
+
 welcome_watch() {
     nft -f - <<'NFT' || exit 1
-add table ip raytone_welcome
-delete table ip raytone_welcome
-table ip raytone_welcome {
+add table inet raytone_welcome
+delete table inet raytone_welcome
+table inet raytone_welcome {
     set visitors { type ether_addr; flags timeout; timeout 30s; size 512; }
     set targets { type ipv4_addr; flags timeout; timeout 60s; size 256; }
-    # Per-packet port changes avoid conntrack redirecting unrelated questions
-    # from the same client socket. Match a single IN A question, case folded.
+    set dns4 { type ipv4_addr; flags timeout; timeout 25s; size 1; }
+    set dns6 { type ipv6_addr; flags timeout; timeout 25s; size 16; }
     chain query {
         type filter hook prerouting priority -305; policy accept;
-        ip daddr 192.168.8.1 udp dport 18887 drop
-        iifname "br-lan" ip saddr 192.168.8.0/24 ip daddr 192.168.8.1 ether saddr @visitors udp sport >= 1024 udp dport 53 @th,80,16 & 0xfecf == 0 @th,96,64 & 0xfffffffffffffffe == 0x0001000000000000 jump question
+        udp dport 18887 fib daddr type local drop
+        iifname "br-lan" ether saddr @visitors jump joining
     }
+    # DHCP confirms a packet from a newly armed station reached this hook.
+    # Protocol counters carry no client identifiers or DNS names.
+    chain joining {
+        udp sport 68 udp dport 67 counter return comment "join-dhcp"
+        udp dport 53 counter jump dns comment "join-dns"
+        tcp dport 53 tcp flags & (syn | ack) == syn counter return comment "join-tcp-dns"
+        tcp dport 80 jump paths
+    }
+    chain dns {
+        udp sport >= 1024 @th,80,16 & 0xfecf == 0 @th,96,64 & 0xfffffffffffffffe == 0x0001000000000000 jump question
+    }
+    # Fixed connectivity names only, case insensitive, IN A. A DNS-only
+    # Windows test never registers a destination for a browser redirect.
     chain question {
-        @th,160,128 & 0xffdfdfdfdfdfdfdfffdfdfdfdfdfffdf == 0x0743415054495645054150504c450343 @th,288,56 & 0xdfdfffffffffff == 0x4f4d0000010001 limit rate 4/second burst 4 packets counter udp dport set 18887 return comment "captive.apple.com"
-        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfdfdfdf == 0x035757570f4d534654434f4e4e454354 @th,288,104 & 0xdfdfdfdfffdfdfdfffffffffff == 0x5445535403434f4d0000010001 limit rate 4/second burst 4 packets counter udp dport set 18887 return comment "www.msftconnecttest.com"
-        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfffdfdf == 0x03575757084d5346544e43534903434f @th,288,48 & 0xdfffffffffff == 0x4d0000010001 limit rate 4/second burst 4 packets counter udp dport set 18887 return comment "www.msftncsi.com"
+        @th,160,128 & 0xffdfdfdfdfdfdfdfffdfdfdfdfdfffdf == 0x0743415054495645054150504c450343 @th,288,56 & 0xdfdfffffffffff == 0x4f4d0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "captive.apple.com"
+        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfdfdfdf == 0x035757570f4d534654434f4e4e454354 @th,288,104 & 0xdfdfdfdfffdfdfdfffffffffff == 0x5445535403434f4d0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "www.msftconnecttest.com"
+        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfffdfdf == 0x03575757084d5346544e43534903434f @th,288,48 & 0xdfffffffffff == 0x4d0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "www.msftncsi.com"
+        @th,160,128 & 0xffdfdfdfdfdfdfdfdfdfdfdfdfdfdfdf == 0x11434f4e4e4543544956495459434845 @th,288,128 & 0xdfdfffdfdfdfdfdfdfdfffdfdfdfffff == 0x434b074753544154494303434f4d0000 @th,416,24 & 0xffffff == 0x010001 counter limit rate 4/second burst 4 packets goto resolver comment "connectivitycheck.gstatic.com"
+        @th,160,128 & 0xffdfdfdfdfdfdfdfdfdfdfdfdfdfdfdf == 0x11434f4e4e4543544956495459434845 @th,288,128 & 0xdfdfffdfdfdfdfdfdfdfdfffdfdfdfdf == 0x434b08504c4154464f524d074849434c @th,416,96 & 0xdfdfdfffdfdfdfffffffffff == 0x4f554403434f4d0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "connectivitycheck.platform.hicloud.com"
+        @th,160,128 & 0xffdfdfdfdfdfdfdfffdfdfdfffdfdfdf == 0x07434f4e4e45435403524f4d044d4955 @th,288,80 & 0xdfffdfdfdfffffffffff == 0x4903434f4d0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "connect.rom.miui.com"
+        @th,160,128 & 0xffdfdfdfdfffdfdfdfdfffdfdfdfffdf == 0x0457494649045649564f03434f4d0243 @th,288,48 & 0xdfffffffffff == 0x4e0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "wifi.vivo.com.cn"
+        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfffdfdf == 0x03444e53084d5346544e43534903434f @th,288,48 & 0xdfffffffffff == 0x4d0000010001 counter return comment "dns.msftncsi.com"
+        # DNS diagnostics only. Leave all AAAA questions on their original path.
+        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfdfdfdf == 0x035757570f4d534654434f4e4e454354 @th,288,104 & 0xdfdfdfdfffdfdfdfffffffffff == 0x5445535403434f4d00001c0001 counter return comment "www.msftconnecttest.com AAAA"
+        @th,160,128 & 0xffdfdfdfffffdfdfdfdfdfdfdfdfdfdf == 0x04495056360f4d534654434f4e4e4543 @th,288,112 & 0xdfdfdfdfdfffdfdfdfffffffffff == 0x545445535403434f4d00001c0001 counter return comment "ipv6.msftconnecttest.com AAAA"
+        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfffdfdf == 0x03575757084d5346544e43534903434f @th,288,48 & 0xdfffffffffff == 0x4d00001c0001 counter return comment "www.msftncsi.com AAAA"
+        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfffdfdf == 0x03444e53084d5346544e43534903434f @th,288,48 & 0xdfffffffffff == 0x4d00001c0001 counter return comment "dns.msftncsi.com AAAA"
+        @th,160,128 & 0xffdfdfdfffffdfdfdfdfdfdfdfdfffdf == 0x0449505636084d5346544e4353490343 @th,288,56 & 0xdfdfffffffffff == 0x4f4d00001c0001 counter return comment "ipv6.msftncsi.com AAAA"
+    }
+    # A port rewrite applies to one packet. Other questions sent from the
+    # same socket, including queries to external resolvers, keep their path.
+    chain resolver {
+        ip saddr 192.168.8.0/24 ip daddr @dns4 counter udp dport set 18887 return comment "lan4"
+        ip6 saddr {fc00::/7, fe80::/10} ip6 daddr @dns6 fib daddr type local counter udp dport set 18887 return comment "lan6"
+        fib daddr type local counter return comment "local-bypass"
+        counter comment "external"
+    }
+    # Count fixed request line prefixes, never store URLs or packet data.
+    chain paths {
+        @ih,0,128 == 0x474554202f636f6e6e65637474657374 @ih,128,80 == 0x2e74787420485454502f counter goto coverage comment "/connecttest.txt"
+        @ih,0,128 == 0x474554202f6e6373692e747874204854 @ih,128,24 == 0x54502f counter goto coverage comment "/ncsi.txt"
+        @ih,0,128 == 0x474554202f686f7473706f742d646574 @ih,128,112 == 0x6563742e68746d6c20485454502f counter goto coverage comment "/hotspot-detect.html"
+        @ih,0,128 == 0x474554202f67656e65726174655f3230 @ih,128,56 == 0x3420485454502f counter goto coverage comment "/generate_204"
+        @ih,0,128 == 0x474554202f67656e5f32303420485454 @ih,128,16 == 0x502f counter goto coverage comment "/gen_204"
+        @ih,0,128 == 0x474554202f7265646972656374204854 @ih,128,24 == 0x54502f counter goto coverage comment "/redirect"
+    }
+    chain coverage {
+        ip daddr @targets counter return comment "known-v4"
+        meta nfproto ipv4 counter return comment "other-v4"
+        meta nfproto ipv6 counter comment "ipv6"
     }
     chain reply {
         type filter hook postrouting priority 110; policy accept;
         oifname "br-lan" ip saddr 192.168.8.1 ip daddr 192.168.8.0/24 udp sport 18887 counter udp sport set 53
+        oifname "br-lan" ip6 saddr {fc00::/7, fe80::/10} ip6 daddr {fc00::/7, fe80::/10} fib saddr type local udp sport 18887 counter udp sport set 53
     }
     chain detect {
         type nat hook prerouting priority -101; policy accept;
@@ -105,22 +171,28 @@ NFT
         read -r uptime rest < /proc/uptime
         now=${uptime%.*}
         if [ "$now" -ge "$next_all" ]; then
+            welcome_listeners
             welcome_refresh all
             next_all=$((now+40))
             next_pc=$((now+10))
         elif [ "$now" -ge "$next_pc" ]; then
+            welcome_listeners
             welcome_refresh pc
             next_pc=$((now+10))
         fi
         IFS= read -r -t "$((next_pc-now))" event || continue
         case "$event" in
-            \?apple\ *|\?windows\ *|\?legacy\ *)
+            \?apple\ *|\?windows\ *|\?legacy\ *|\?android\ *|\?huawei\ *|\?xiaomi\ *|\?vivo\ *)
                 # Bound lookups even when dnsmasq is slow. Never wait for DNS
                 # in the thread handling station removal.
                 case "$event" in
                     \?apple\ *) job=$apple_job ;;
                     \?windows\ *) job=$windows_job ;;
                     \?legacy\ *) job=$legacy_job ;;
+                    \?android\ *) job=$android_job ;;
+                    \?huawei\ *) job=$huawei_job ;;
+                    \?xiaomi\ *) job=$xiaomi_job ;;
+                    \?vivo\ *) job=$vivo_job ;;
                 esac
                 if [ -n "$job" ] && kill -0 "$job" 2>/dev/null; then continue; fi
                 arg=${event#?}
@@ -129,6 +201,10 @@ NFT
                     \?apple\ *) apple_job=$! ;;
                     \?windows\ *) windows_job=$! ;;
                     \?legacy\ *) legacy_job=$! ;;
+                    \?android\ *) android_job=$! ;;
+                    \?huawei\ *) huawei_job=$! ;;
+                    \?xiaomi\ *) xiaomi_job=$! ;;
+                    \?vivo\ *) vivo_job=$! ;;
                 esac
                 continue ;;
         esac
@@ -138,8 +214,8 @@ NFT
         case "$event" in
             +*)
                 nft -f - <<NFT || continue
-destroy element ip raytone_welcome visitors { $mac }
-add element ip raytone_welcome visitors { $mac }
+destroy element inet raytone_welcome visitors { $mac }
+add element inet raytone_welcome visitors { $mac }
 NFT
                 read -r uptime rest < /proc/uptime
                 now=${uptime%.*}
@@ -148,7 +224,7 @@ NFT
                     welcome_refresh all
                 fi
                 ;;
-            -*) nft delete element ip raytone_welcome visitors "{ $mac }" 2>/dev/null || true ;;
+            -*) nft delete element inet raytone_welcome visitors "{ $mac }" 2>/dev/null || true ;;
         esac
     done <> "$welcome_dir/notify"
 }

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Only standard, single-question IN A requests for the three dedicated probe
+// Only standard, single-question IN A requests for the dedicated probe
 // names can reach this relay. No general DNS forwarding or client-supplied
 // names, IP addresses or rules on the privileged helper's control channel.
 type probeName struct {
@@ -30,6 +30,10 @@ var probeNames = []*probeName{
 	{name: "captive.apple.com", code: "apple"},
 	{name: "www.msftconnecttest.com", code: "windows"},
 	{name: "www.msftncsi.com", code: "legacy"},
+	{name: "connectivitycheck.gstatic.com", code: "android"},
+	{name: "connectivitycheck.platform.hicloud.com", code: "huawei"},
+	{name: "connect.rom.miui.com", code: "xiaomi"},
+	{name: "wifi.vivo.com.cn", code: "vivo"},
 }
 
 func probeQuestion(q []byte) *probeName {
@@ -138,17 +142,51 @@ func (b *service) probeEvent(ip netip.Addr, event string) {
 	}
 }
 
-func (b *service) serveProbeDNS(conn *net.UDPConn) {
+// Bind only the router's private LAN addresses. IPv6 here carries an IPv4 (A) question.
+func probeLAN(ip netip.Addr) bool {
+	return lanSubnet.Contains(ip) || ip.Is6() && !ip.Is4In6() && (ip.IsPrivate() || ip.IsLinkLocalUnicast())
+}
+
+func (b *service) startProbeDNS() {
+	slots := make(chan struct{}, 8)
+	listen := func(network string, addr *net.UDPAddr) {
+		if c, err := net.ListenUDP(network, addr); err == nil {
+			go b.serveProbeDNS(c, slots)
+		}
+	}
+	listen("udp4", &net.UDPAddr{IP: net.IPv4(192, 168, 8, 1), Port: 18887})
+	lan, err := net.InterfaceByName("br-lan")
+	if err != nil {
+		return
+	}
+	addrs, err := lan.Addrs()
+	if err != nil {
+		return
+	}
+	for _, addr := range addrs {
+		prefix, err := netip.ParsePrefix(addr.String())
+		ip := prefix.Addr()
+		if err != nil || !ip.Is6() || !probeLAN(ip) {
+			continue
+		}
+		a := &net.UDPAddr{IP: ip.AsSlice(), Port: 18887}
+		if ip.IsLinkLocalUnicast() {
+			a.Zone = lan.Name
+		}
+		listen("udp6", a)
+	}
+}
+
+func (b *service) serveProbeDNS(conn *net.UDPConn, slots chan struct{}) {
 	defer conn.Close()
 	resolver := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 53}
-	slots := make(chan struct{}, 8)
 	var buf [4097]byte
 	for {
 		n, peer, err := conn.ReadFromUDPAddrPort(buf[:])
 		if err != nil {
 			return
 		}
-		if n == len(buf) || !lanSubnet.Contains(peer.Addr()) || peer.Port() < 1024 {
+		if n == len(buf) || !probeLAN(peer.Addr()) || peer.Port() < 1024 {
 			continue
 		}
 		p := probeQuestion(buf[:n])
@@ -170,7 +208,9 @@ func (b *service) serveProbeDNS(conn *net.UDPConn) {
 			if len(out) > 0 {
 				conn.WriteToUDPAddrPort(out, peer)
 			}
-			b.probeEvent(peer.Addr(), event)
+			if peer.Addr().Is4() {
+				b.probeEvent(peer.Addr(), event)
+			}
 		}(bytes.Clone(buf[:n]))
 	}
 }

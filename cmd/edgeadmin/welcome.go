@@ -195,6 +195,10 @@ func systemProbe(r *http.Request) string {
 		if path == "/hotspot-detect.html" {
 			return "apple"
 		}
+	case "wifi.vivo.com.cn":
+		if path == "/generate_204" {
+			return "vivo"
+		}
 	case "connectivitycheck.gstatic.com", "connectivitycheck.platform.hicloud.com", "connect.rom.miui.com":
 		if path == "/generate_204" || path == "/gen_204" {
 			return "android"

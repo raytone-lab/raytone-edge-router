@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"net"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,9 @@ func dnsQuery(name string) []byte {
 }
 
 func TestProbeDNSNames(t *testing.T) {
-	for name, code := range map[string]string{"Captive.APPLE.com": "apple", "www.msftconnecttest.com": "windows", "www.msftncsi.com": "legacy"} {
+	for name, code := range map[string]string{"Captive.APPLE.com": "apple", "www.msftconnecttest.com": "windows", "www.msftncsi.com": "legacy",
+		"wifi.vivo.com.cn": "vivo", "connectivitycheck.gstatic.com": "android", "connectivitycheck.platform.hicloud.com": "huawei", "connect.rom.miui.com": "xiaomi",
+	} {
 		q := dnsQuery(name)
 		if p := probeQuestion(q); p == nil || p.code != code {
 			t.Fatal(name)
@@ -76,6 +79,14 @@ func TestProbeDNSKeepsResolverAnswer(t *testing.T) {
 		got, ok := probeReply(q, c.LocalAddr().(*net.UDPAddr), func() bool { called = true; return false })
 		if ok || called != (code == 0) || !bytes.Equal(got, answer) {
 			t.Fatal("resolver response changed or invalid refresh", code)
+		}
+	}
+}
+
+func TestProbeLAN(t *testing.T) {
+	for ip, ok := range map[string]bool{"192.168.8.2": true, "192.168.0.1": false, "fd00:1::1": true, "fe80::a%br-lan": true, "::ffff:10.0.0.1": false, "::1": false, "2001:db8::1": false, "ff02::1": false} {
+		if probeLAN(netip.MustParseAddr(ip)) != ok {
+			t.Error(ip)
 		}
 	}
 }

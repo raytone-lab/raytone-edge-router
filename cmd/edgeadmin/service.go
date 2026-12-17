@@ -203,9 +203,7 @@ func main() {
 		b.notify = notifyWelcome
 		probes := http.Server{Handler: probeHandler(b.welcomeRequest), ReadTimeout: 3 * time.Second, WriteTimeout: 4 * time.Second, MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0)}
 		go probes.Serve(listener)
-		if dns, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(192, 168, 8, 1), Port: 18887}); err == nil {
-			go b.serveProbeDNS(dns)
-		}
+		b.startProbeDNS()
 	}
 	for i, name := range []string{"phy0-ap0", "phy1-ap0"} {
 		b.aps[i] = &monitor{iface: name, stations: map[string]join{}}
