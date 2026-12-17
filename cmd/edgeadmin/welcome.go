@@ -19,6 +19,7 @@ const welcomeWindow = 30 * time.Second
 type welcome struct {
 	session, key string
 	until        time.Time
+	armed        bool
 }
 
 // One atomic, non-blocking write to a root-owned FIFO. The optional OpenWrt
@@ -38,8 +39,23 @@ func notifyWelcome(mac string, enable bool) bool {
 	return err == nil && n == len(line)
 }
 
-// All state changes below run under service.mu. Keep a short quiet period on
-// disconnect so a band handover does not generate another system prompt.
+// Only the local control socket can read these bounded diagnostics. Keep
+// no headers, URLs, credentials, raw station addresses or session identifiers.
+type welcomeEvent struct {
+	At     int64  `json:"at"`
+	Device string `json:"device"`
+	Event  string `json:"event"`
+}
+
+// All state changes below run under service.mu.
+func (b *service) recordWelcome(id, event string) {
+	if len(b.welcomeEvents) == 64 {
+		copy(b.welcomeEvents, b.welcomeEvents[1:])
+		b.welcomeEvents = b.welcomeEvents[:63]
+	}
+	b.welcomeEvents = append(b.welcomeEvents, welcomeEvent{time.Now().UnixMilli(), id, event})
+}
+
 func (b *service) canWelcome(key string) bool {
 	if !b.wirelessOK || !b.gatewayOK || b.providerEnabled == nil {
 		return false
@@ -56,37 +72,58 @@ func (b *service) canWelcome(key string) bool {
 	return false
 }
 func (b *service) startWelcome(mac string, j join, now time.Time) {
-	if b.notify == nil || !b.canWelcome(j.key) {
+	if b.notify == nil {
 		return
 	}
-	if b.welcomes == nil {
-		b.welcomes = map[string]welcome{}
-	}
-	if last, ok := b.welcomes[mac]; ok && last.key == j.key && now.Before(last.until) {
+	for _, a := range b.Owners {
+		if a.KeyID != j.key || !a.WiFi || len(a.Models) == 0 {
+			continue
+		}
+		if b.welcomes == nil {
+			b.welcomes = map[string]welcome{}
+		}
+		w := welcome{session: j.session, key: j.key, until: now.Add(welcomeWindow)}
+		b.armWelcome(mac, w)
 		return
-	}
-	if b.notify(mac, true) {
-		b.welcomes[mac] = welcome{j.session, j.key, now.Add(welcomeWindow)}
 	}
 }
+
+// Arm inline with authentication. If the helper or account sync is still
+// starting, retry only within the original event window.
+func (b *service) armWelcome(mac string, w welcome) {
+	event := "waiting-sync"
+	if b.canWelcome(w.key) {
+		w.armed = b.notify(mac, true)
+		event = "notify-failed"
+		if w.armed {
+			event = "notified"
+		}
+	}
+	if _, exists := b.welcomes[mac]; !exists || w.armed {
+		b.recordWelcome(deviceID(b.Salt, mac), event)
+	}
+	b.welcomes[mac] = w
+}
+
 func (b *service) stopWelcome(mac string, j join, now time.Time) {
 	if w, ok := b.welcomes[mac]; ok && w.session == j.session && w.key == j.key {
-		if now.Before(w.until) {
+		if w.armed {
 			b.notify(mac, false)
 		}
-		w.session = ""
-		w.until = now.Add(10 * time.Second)
-		b.welcomes[mac] = w
+		event := "stopped"
+		if !now.Before(w.until) {
+			event = "expired"
+		}
+		b.recordWelcome(deviceID(b.Salt, mac), event)
+		delete(b.welcomes, mac)
 	}
 }
 func (b *service) sweepWelcomes(now time.Time) {
 	for mac, w := range b.welcomes {
-		if !now.Before(w.until) {
-			delete(b.welcomes, mac)
-			continue
-		}
-		if w.session != "" && !b.canWelcome(w.key) {
+		if !now.Before(w.until) || (w.armed && !b.canWelcome(w.key)) {
 			b.stopWelcome(mac, join{session: w.session, key: w.key}, now)
+		} else if !w.armed && b.canWelcome(w.key) {
+			b.armWelcome(mac, w)
 		}
 	}
 }
@@ -95,13 +132,12 @@ func (b *service) pendingWelcome(st agentapi.Station, now time.Time, viewed bool
 		return false
 	}
 	for mac, w := range b.welcomes {
-		if w.session != st.Identity.Session || w.key != st.CredentialVersion || !now.Before(w.until) {
+		if !w.armed || w.session != st.Identity.Session || w.key != st.CredentialVersion || !now.Before(w.until) {
 			continue
 		}
 		if viewed {
 			b.notify(mac, false)
-			w.until = now
-			b.welcomes[mac] = w
+			delete(b.welcomes, mac)
 		}
 		return true
 	}
@@ -110,22 +146,35 @@ func (b *service) pendingWelcome(st agentapi.Station, now time.Time, viewed bool
 
 // Keep the probe origin isolated from the page and API. Return a constant
 // location only. The LAN page verifies the visitor independently on every GET.
-func systemProbe(r *http.Request) bool {
+func systemProbe(r *http.Request) string {
 	if r.TLS != nil || r.Method != "GET" || r.URL.IsAbs() || r.URL.RawQuery != "" || r.URL.ForceQuery || r.ContentLength != 0 || r.Header.Get("Authorization") != "" {
-		return false
+		return ""
 	}
 	path := r.URL.EscapedPath()
 	switch strings.ToLower(strings.TrimSuffix(r.Host, ":80")) {
 	case "captive.apple.com":
-		return path == "/hotspot-detect.html"
+		if path == "/hotspot-detect.html" {
+			return "apple"
+		}
 	case "connectivitycheck.gstatic.com", "connectivitycheck.platform.hicloud.com", "connect.rom.miui.com":
-		return path == "/generate_204" || path == "/gen_204"
+		if path == "/generate_204" || path == "/gen_204" {
+			return "android"
+		}
 	case "www.msftconnecttest.com":
-		return path == "/connecttest.txt" || path == "/redirect"
+		if path == "/connecttest.txt" {
+			return "windows"
+		}
+		if path == "/redirect" {
+			return "windows-redirect"
+		}
+	case "www.msftncsi.com":
+		if path == "/ncsi.txt" {
+			return "windows-legacy"
+		}
 	}
-	return false
+	return ""
 }
-func (b *service) welcomeRequest(ctx context.Context, ip netip.Addr, viewed bool) bool {
+func (b *service) welcomeRequest(ctx context.Context, ip netip.Addr, kind string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if len(b.welcomes) == 0 || ctx.Err() != nil {
@@ -135,20 +184,31 @@ func (b *service) welcomeRequest(ctx context.Context, ip netip.Addr, viewed bool
 	if err != nil || ctx.Err() != nil {
 		return false
 	}
-	return b.pendingWelcome(s.ForAddress(ip), time.Now(), viewed)
+	st := s.ForAddress(ip)
+	ok := b.pendingWelcome(st, time.Now(), kind == "visible")
+	if !ok {
+		kind += "-denied"
+	} else if kind != "visible" {
+		kind += "-302"
+	}
+	id := st.Device
+	if id == "" {
+		id = ip.String()
+	}
+	b.recordWelcome(id, kind)
+	return ok
 }
-func probeHandler(check func(context.Context, netip.Addr, bool) bool) http.Handler {
+func probeHandler(check func(context.Context, netip.Addr, string) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Connection", "close")
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		peer, err := netip.ParseAddrPort(r.RemoteAddr)
-		if err == nil && lanSubnet.Contains(peer.Addr()) && systemProbe(r) {
+		if kind := systemProbe(r); err == nil && lanSubnet.Contains(peer.Addr()) && kind != "" {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
-			if check(ctx, peer.Addr(), false) {
-				w.Header().Set("Location", lanURL)
-				w.WriteHeader(http.StatusFound)
+			if check(ctx, peer.Addr(), kind) {
+				http.Redirect(w, r, lanURL, http.StatusFound)
 				return
 			}
 		}

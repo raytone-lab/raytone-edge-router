@@ -141,6 +141,12 @@ func radio(ctx context.Context, iface string, query queryFunc) (accessPoint, []w
 	return ap, rows, e
 }
 
+func deviceID(key []byte, mac string) string {
+	h := hmac.New(sha256.New, key)
+	h.Write([]byte(mac))
+	return hex.EncodeToString(h.Sum(nil)[:5])
+}
+
 func collect(key []byte, hints map[string]lease, query queryFunc) (report, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -153,9 +159,7 @@ func collect(key []byte, hints map[string]lease, query queryFunc) (report, error
 			continue
 		}
 		for _, row := range rows {
-			h := hmac.New(sha256.New, key)
-			h.Write([]byte(row.MAC))
-			ap.Devices = append(ap.Devices, device{Station: row, lease: hints[row.MAC], ID: hex.EncodeToString(h.Sum(nil)[:5])})
+			ap.Devices = append(ap.Devices, device{Station: row, lease: hints[row.MAC], ID: deviceID(key, row.MAC)})
 			unique[row.MAC] = true
 		}
 		r.AP = append(r.AP, ap)

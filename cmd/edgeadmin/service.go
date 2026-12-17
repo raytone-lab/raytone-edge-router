@@ -47,6 +47,8 @@ func (b *service) dispatch(c command) (any, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch c.Action {
+	case "welcome-diagnostics":
+		return object{"events": slices.Clone(b.welcomeEvents)}, nil
 	case "snapshot":
 		r, _, e := b.collect(nil)
 		for _, ap := range r.AP {

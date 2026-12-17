@@ -97,10 +97,11 @@ func (c *command) UnmarshalJSON(raw []byte) error {
 }
 
 type service struct {
-	previews []modelPreview
-	welcomes map[string]welcome
-	notify   func(string, bool) bool
-	mu       sync.Mutex
+	previews      []modelPreview
+	welcomes      map[string]welcome
+	welcomeEvents []welcomeEvent
+	notify        func(string, bool) bool
+	mu            sync.Mutex
 	state
 	db                    *sql.DB
 	keyPath               string

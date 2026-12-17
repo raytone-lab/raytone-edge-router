@@ -20,8 +20,27 @@ var ssids = [2]string{ssid24, ssid5}
 
 type join struct {
 	key, session string
-	start        int64
+	start        int64 // Wall time is for the audit log only.
+	observed     time.Time
+	stamp        string // iw association time since boot
+
 }
+
+// Compare the first observation against monotonic elapsed time. Once bound,
+// even a rapid reconnect on the same MAC must have its own hostapd event.
+func (j *join) matches(d *device, now time.Time) bool {
+	if d.AssociatedBoot == "" || d.Seconds == nil || j.observed.IsZero() {
+		return false
+	}
+	if j.stamp == "" {
+		if now.Sub(j.observed) > time.Duration(*d.Seconds)*time.Second+2*time.Second {
+			return false
+		}
+		j.stamp = d.AssociatedBoot
+	}
+	return d.AssociatedBoot == j.stamp
+}
+
 type monitor struct {
 	iface     string
 	connected bool
@@ -84,7 +103,7 @@ func (b *service) event(m *monitor, line string) {
 	}
 	if strings.HasPrefix(key, "rb") {
 		now := time.Now()
-		m.stations[mac] = join{key, token(12), now.Unix()}
+		m.stations[mac] = join{key: key, session: token(12), start: now.Unix(), observed: now}
 		b.startWelcome(mac, m.stations[mac], now)
 	}
 }
@@ -189,6 +208,7 @@ func (b *service) syncWiFi() {
 	b.wirelessOK = ok
 }
 func (b *service) collect(ctx context.Context) (report, agentapi.Snapshot, error) {
+	now := time.Now()
 	r, e := snapshot(b.Salt)
 	var s agentapi.Snapshot
 	if e != nil {
@@ -229,10 +249,11 @@ func (b *service) collect(ctx context.Context) (report, agentapi.Snapshot, error
 			if !ok || seen[d.MAC] != 1 || d.Seconds == nil {
 				continue
 			}
-			if r.At-int64(*d.Seconds) > j.start+2 {
+			if !j.matches(d, now) {
 				b.end(m, d.MAC)
 				continue
 			}
+			m.stations[d.MAC] = j
 			for _, a := range b.Owners {
 				if !a.WiFi || a.KeyID != j.key {
 					continue
@@ -253,7 +274,7 @@ func (b *service) collect(ctx context.Context) (report, agentapi.Snapshot, error
 			}
 		}
 		for mac, j := range m.stations {
-			if !active[mac] && r.At-j.start > 3 {
+			if !active[mac] && now.Sub(j.observed) > 3*time.Second {
 				b.end(m, mac)
 			}
 		}

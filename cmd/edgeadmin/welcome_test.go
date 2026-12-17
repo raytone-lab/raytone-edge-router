@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,11 +39,16 @@ func TestWelcomeLimitedToFreshAuthorizedSessions(t *testing.T) {
 		t.Fatal("page dismissal")
 	}
 	b.stopWelcome("sta", j, now)
-	b.startWelcome("sta", j, now.Add(time.Second))
-	if len(events) != 2 || !events[0] || events[1] {
-		t.Fatal("roam")
+	j.session = "next"
+	b.startWelcome("sta", j, now.Add(time.Millisecond))
+	if len(events) != 3 || !events[0] || events[1] || !events[2] || b.pendingWelcome(st, now.Add(time.Millisecond), false) {
+		t.Fatal("rapid reconnect should immediately prompt only the new session")
 	}
-	b.startWelcome("sta", j, now.Add(12*time.Second))
+	st.Identity.Session = j.session
+	if !b.pendingWelcome(st, now.Add(time.Millisecond), false) {
+		t.Fatal("reconnect delayed")
+	}
+
 	b.providerEnabled["p"] = false
 	b.sweepWelcomes(now.Add(13 * time.Second))
 	if len(events) != 4 || events[3] {
@@ -49,11 +56,11 @@ func TestWelcomeLimitedToFreshAuthorizedSessions(t *testing.T) {
 	}
 }
 func TestProbeIsolation(t *testing.T) {
-	h := probeHandler(func(_ context.Context, ip netip.Addr, _ bool) bool { return ip.String() == "192.168.8.33" })
+	h := probeHandler(func(_ context.Context, ip netip.Addr, _ string) bool { return ip.String() == "192.168.8.33" })
 	for _, tc := range []struct {
 		url     string
 		allowed bool
-	}{{"captive.apple.com/hotspot-detect.html", true}, {"www.msftconnecttest.com/connecttest.txt", true}, {"connectivitycheck.gstatic.com/generate_204", true}, {"example.org/generate_204", false}, {"captive.apple.com/", false}, {"captive.apple.com/hotspot-detect.html?redirect=bad", false}} {
+	}{{"captive.apple.com/hotspot-detect.html", true}, {"www.msftconnecttest.com/connecttest.txt", true}, {"www.msftconnecttest.com/redirect", true}, {"www.msftncsi.com/ncsi.txt", true}, {"www.msftncsi.com/redirect", false}, {"www.msftconnecttest.com/connecttest.txt?target=example.org", false}, {"connectivitycheck.gstatic.com/generate_204", true}, {"example.org/generate_204", false}, {"captive.apple.com/", false}, {"captive.apple.com/hotspot-detect.html?redirect=bad", false}} {
 		for _, ip := range []string{"192.168.8.33", "192.168.8.34"} {
 			req := httptest.NewRequest("GET", "http://"+tc.url, nil)
 			req.URL.Scheme = ""
@@ -69,5 +76,38 @@ func TestProbeIsolation(t *testing.T) {
 				t.Fatal("unexpected redirect")
 			}
 		}
+	}
+}
+
+func TestWelcomeStartupAndDiagnosticScope(t *testing.T) {
+	b := service{wirelessOK: true, synced: map[string]bool{"a": true}, providerEnabled: map[string]bool{"p": true}}
+	b.Owners = []owner{{KeyID: "rbprivate", policy: policy{ID: "a", WiFi: true, Models: []string{"p/m"}}}}
+	var signals []bool
+	b.notify = func(_ string, on bool) bool { signals = append(signals, on); return true }
+	now := time.Now()
+	const mac = "02:00:00:00:00:01"
+	j := join{key: "rbprivate", session: "private-session"}
+	b.startWelcome(mac, j, now)
+	if len(signals) != 0 {
+		t.Fatal("unsynced prompt")
+	}
+	b.gatewayOK = true
+	b.sweepWelcomes(now.Add(time.Second))
+	b.sweepWelcomes(now.Add(2 * time.Second))
+	b.sweepWelcomes(now.Add(welcomeWindow))
+	b.sweepWelcomes(now.Add(welcomeWindow + time.Second))
+	if len(signals) != 2 || !signals[0] || signals[1] || len(b.welcomes) != 0 {
+		t.Fatal("missed or extended startup window")
+	}
+	out, err := b.dispatch(command{Action: "welcome-diagnostics"})
+	data, e := json.Marshal(out)
+	if err != nil || e != nil || strings.Contains(string(data), mac) || strings.Contains(string(data), "private") || !strings.Contains(string(data), "expired") {
+		t.Fatal("diagnostic scope")
+	}
+	for i := 0; i < 100; i++ {
+		b.recordWelcome("test", "page")
+	}
+	if len(b.welcomeEvents) != 64 {
+		t.Fatal("event history not bounded")
 	}
 }

@@ -26,7 +26,7 @@ service_stopped() {
 # Resolve only dedicated OS connectivity hosts through the router's resolver.
 # Never pass data from the event pipe to a resolver or a command interpreter.
 welcome_targets() {
-    nslookup "$1" 127.0.0.1 2>/dev/null | awk '
+    nslookup -type=A "$1" 127.0.0.1 2>/dev/null | awk -v ttl="$2" '
         /^Name:/ { answer=1 }
         answer && $1=="Address:" && NF==2 && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
             split($2,v,".")
@@ -34,9 +34,22 @@ welcome_targets() {
               (v[1]==100 && v[2]>=64 && v[2]<=127) || (v[1]==169 && v[2]==254) ||
               (v[1]==172 && v[2]>=16 && v[2]<=31) || (v[1]==192 && v[2]==168) ||
               (v[1]==198 && (v[2]==18 || v[2]==19))) next
-            print "add element ip raytone_welcome targets { " $2 " }"
+            print "destroy element ip raytone_welcome targets { " $2 " }"
+            print "add element ip raytone_welcome targets { " $2 " timeout " ttl " }"
             if (++n>=16) exit
         }' | nft -f -
+}
+
+# Windows probes rotate across short-lived CDN answers. Keep recent exact
+# answers for cached clients. DNS work never blocks the notification reader.
+welcome_refresh() {
+    welcome_targets www.msftconnecttest.com 120s </dev/null &
+    welcome_targets www.msftncsi.com 120s </dev/null &
+    if [ "$1" = all ]; then
+        for host in captive.apple.com connectivitycheck.gstatic.com connectivitycheck.platform.hicloud.com connect.rom.miui.com; do
+            welcome_targets "$host" 60s </dev/null &
+        done
+    fi
 }
 
 welcome_watch() {
@@ -52,21 +65,35 @@ table ip raytone_welcome {
     }
 }
 NFT
-    last=0
-    while IFS= read -r event; do
+    next_windows=0
+    next_all=0
+    next_join_refresh=0
+    while :; do
+        read -r uptime rest < /proc/uptime
+        now=${uptime%.*}
+        if [ "$now" -ge "$next_all" ]; then
+            welcome_refresh all
+            next_all=$((now+40))
+            next_windows=$((now+10))
+        elif [ "$now" -ge "$next_windows" ]; then
+            welcome_refresh windows
+            next_windows=$((now+10))
+        fi
+        IFS= read -r -t "$((next_windows-now))" event || continue
         [ "${#event}" = 18 ] || continue
         mac=${event#?}
         printf '%s\n' "$mac" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || continue
         case "$event" in
             +*)
-                nft add element ip raytone_welcome visitors "{ $mac }" || continue
+                nft -f - <<NFT || continue
+destroy element ip raytone_welcome visitors { $mac }
+add element ip raytone_welcome visitors { $mac }
+NFT
                 read -r uptime rest < /proc/uptime
                 now=${uptime%.*}
-                if [ "$last" = 0 ] || [ $((now-last)) -ge 5 ]; then
-                    last=$now
-                    for host in captive.apple.com connectivitycheck.gstatic.com www.msftconnecttest.com connectivitycheck.platform.hicloud.com connect.rom.miui.com; do
-                        welcome_targets "$host" </dev/null &
-                    done
+                if [ "$now" -ge "$next_join_refresh" ]; then
+                    next_join_refresh=$((now+5))
+                    welcome_refresh all
                 fi
                 ;;
             -*) nft delete element ip raytone_welcome visitors "{ $mac }" 2>/dev/null || true ;;

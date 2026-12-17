@@ -105,6 +105,9 @@ func (b *service) overview(ctx context.Context, st agentapi.Station, base string
 		return strings.Compare(a.ID, b.ID)
 	})
 	page.Welcome = b.pendingWelcome(st, time.Now(), false)
+	if page.Welcome {
+		b.recordWelcome(st.Device, "page")
+	}
 	return page, nil
 }
 
@@ -142,7 +145,7 @@ func (b *service) public(api http.Handler) http.Handler {
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
-			b.welcomeRequest(ctx, peer.Addr().Unmap(), true)
+			b.welcomeRequest(ctx, peer.Addr().Unmap(), "visible")
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.WriteHeader(http.StatusNoContent)
 			return

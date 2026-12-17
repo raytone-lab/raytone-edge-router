@@ -116,7 +116,34 @@ func TestLiveHandoffRequiresSameAssociation(t *testing.T) {
 		t.Fatal("unverified session restored")
 	}
 	b.resume(m, d, h, "5 GHz")
-	if m.stations[d.MAC].session != "id" {
+	if j := m.stations[d.MAC]; j.session != "id" || j.stamp != h.stamp || j.observed.IsZero() {
 		t.Fatal("unchanged session lost")
+	}
+}
+
+func TestAssociationSurvivesClockStepsButNotReconnect(t *testing.T) {
+	now := time.Now()
+	seconds := 3
+	d := &device{}
+	d.Seconds = &seconds
+	d.AssociatedBoot = "103.425s"
+	for _, skew := range []time.Duration{-39 * time.Minute, 39 * time.Minute} {
+		j := join{start: now.Add(skew).Unix(), observed: now.Add(-3 * time.Second)}
+		if !j.matches(d, now) || !j.matches(d, now.Add(4*time.Second)) {
+			t.Fatal("clock step discarded active association")
+		}
+		other := *d
+		other.AssociatedBoot = "103.426s"
+		if j.matches(&other, now) {
+			t.Fatal("reused association on rapid reconnect")
+		}
+		other.AssociatedBoot = ""
+		if j.matches(&other, now) {
+			t.Fatal("accepted missing boot stamp")
+		}
+	}
+	stale := join{observed: now.Add(-20 * time.Second)}
+	if stale.matches(d, now) {
+		t.Fatal("stale event matched new association")
 	}
 }

@@ -75,6 +75,6 @@ func (b *service) resume(m *monitor, d *device, h resume, band string) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
-		m.stations[d.MAC] = join{a.KeyID, h.id, h.start}
+		m.stations[d.MAC] = join{key: a.KeyID, session: h.id, start: h.start, observed: time.Now(), stamp: h.stamp}
 	}
 }
