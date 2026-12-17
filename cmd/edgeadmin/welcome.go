@@ -191,6 +191,14 @@ func systemProbe(r *http.Request) string {
 	}
 	path := r.URL.EscapedPath()
 	switch strings.ToLower(strings.TrimSuffix(r.Host, ":80")) {
+	case "ping.omacom.io":
+		if path == "/nm-check.txt" {
+			return "omarchy"
+		}
+	case "ping.archlinux.org":
+		if path == "/nm-check.txt" {
+			return "arch"
+		}
 	case "captive.apple.com":
 		if path == "/hotspot-detect.html" {
 			return "apple"

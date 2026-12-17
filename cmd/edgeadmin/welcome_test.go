@@ -60,7 +60,27 @@ func TestProbeIsolation(t *testing.T) {
 	for _, tc := range []struct {
 		url     string
 		allowed bool
-	}{{"captive.apple.com/hotspot-detect.html", true}, {"www.msftconnecttest.com/connecttest.txt", true}, {"www.msftconnecttest.com/redirect", true}, {"www.msftncsi.com/ncsi.txt", true}, {"www.msftncsi.com/redirect", false}, {"www.msftconnecttest.com/connecttest.txt?target=example.org", false}, {"connectivitycheck.gstatic.com/generate_204", true}, {"wifi.vivo.com.cn/generate_204", true}, {"wifi.vivo.com.cn/", false}, {"wifi.vivo.com.cn/generate_204?url=x", false}, {"example.org/generate_204", false}, {"captive.apple.com/", false}, {"captive.apple.com/hotspot-detect.html?redirect=bad", false}} {
+	}{
+		{"captive.apple.com/hotspot-detect.html", true},
+		{"www.msftconnecttest.com/connecttest.txt", true},
+		{"www.msftconnecttest.com/redirect", true},
+		{"www.msftncsi.com/ncsi.txt", true},
+		{"www.msftncsi.com/redirect", false},
+		{"www.msftconnecttest.com/connecttest.txt?target=example.org", false},
+		{"connectivitycheck.gstatic.com/generate_204", true},
+		{"wifi.vivo.com.cn/generate_204", true},
+		{"wifi.vivo.com.cn/", false},
+		{"wifi.vivo.com.cn/generate_204?url=x", false},
+		{"example.org/generate_204", false},
+		{"captive.apple.com/", false},
+		{"captive.apple.com/hotspot-detect.html?redirect=bad", false},
+		{"ping.omacom.io/nm-check.txt", true},
+		{"PING.ArchLinux.org:80/nm-check.txt", true},
+		{"ping.omacom.io/nm-check.txt?url=x", false},
+		{"ping.omacom.io/generate_204", false},
+		{"ping.archlinux.org/", false},
+		{"example.org/nm-check.txt", false},
+	} {
 		for _, ip := range []string{"192.168.8.33", "192.168.8.34"} {
 			req := httptest.NewRequest("GET", "http://"+tc.url, nil)
 			req.URL.Scheme = ""

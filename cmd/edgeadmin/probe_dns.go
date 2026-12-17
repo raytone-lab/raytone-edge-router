@@ -27,6 +27,8 @@ type probeRefresh struct {
 }
 
 var probeNames = []*probeName{
+	{name: "ping.omacom.io", code: "omarchy"},
+	{name: "ping.archlinux.org", code: "arch"},
 	{name: "captive.apple.com", code: "apple"},
 	{name: "www.msftconnecttest.com", code: "windows"},
 	{name: "www.msftncsi.com", code: "legacy"},

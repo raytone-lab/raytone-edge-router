@@ -52,6 +52,8 @@ welcome_follow() {
         huawei) name=connectivitycheck.platform.hicloud.com ;;
         xiaomi) name=connect.rom.miui.com ;;
         vivo) name=wifi.vivo.com.cn ;;
+        omarchy) name=ping.omacom.io ;;
+        arch) name=ping.archlinux.org ;;
         *) return 1 ;;
     esac
     [ "${#2}" = 16 ] || return 1
@@ -66,6 +68,8 @@ welcome_refresh() {
     welcome_targets captive.apple.com 120s </dev/null &
     welcome_targets www.msftconnecttest.com 120s </dev/null &
     welcome_targets www.msftncsi.com 120s </dev/null &
+    welcome_targets ping.omacom.io 120s </dev/null &
+    welcome_targets ping.archlinux.org 120s </dev/null &
     if [ "$1" = all ]; then
         for host in connectivitycheck.gstatic.com connectivitycheck.platform.hicloud.com connect.rom.miui.com wifi.vivo.com.cn; do
             welcome_targets "$host" 60s </dev/null &
@@ -116,6 +120,8 @@ table inet raytone_welcome {
     # Fixed connectivity names only, case insensitive, IN A. A DNS-only
     # Windows test never registers a destination for a browser redirect.
     chain question {
+        @th,160,128 & 0xffdfdfdfdfffdfdfdfdfdfdfffdfdfff == 0x0450494e47064f4d41434f4d02494f00 @th,288,32 & 0xffffffff == 0x00010001 counter limit rate 4/second burst 4 packets goto resolver comment "ping.omacom.io"
+        @th,160,128 & 0xffdfdfdfdfffdfdfdfdfdfdfdfdfdfff == 0x0450494e4709415243484c494e555803 @th,288,64 & 0xdfdfdfffffffffff == 0x4f52470000010001 counter limit rate 4/second burst 4 packets goto resolver comment "ping.archlinux.org"
         @th,160,128 & 0xffdfdfdfdfdfdfdfffdfdfdfdfdfffdf == 0x0743415054495645054150504c450343 @th,288,56 & 0xdfdfffffffffff == 0x4f4d0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "captive.apple.com"
         @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfdfdfdf == 0x035757570f4d534654434f4e4e454354 @th,288,104 & 0xdfdfdfdfffdfdfdfffffffffff == 0x5445535403434f4d0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "www.msftconnecttest.com"
         @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfffdfdf == 0x03575757084d5346544e43534903434f @th,288,48 & 0xdfffffffffff == 0x4d0000010001 counter limit rate 4/second burst 4 packets goto resolver comment "www.msftncsi.com"
@@ -141,6 +147,7 @@ table inet raytone_welcome {
     }
     # Count fixed request line prefixes, never store URLs or packet data.
     chain paths {
+        @ih,0,128 == 0x474554202f6e6d2d636865636b2e7478 @ih,128,56 == 0x7420485454502f counter goto coverage comment "/nm-check.txt"
         @ih,0,128 == 0x474554202f636f6e6e65637474657374 @ih,128,80 == 0x2e74787420485454502f counter goto coverage comment "/connecttest.txt"
         @ih,0,128 == 0x474554202f6e6373692e747874204854 @ih,128,24 == 0x54502f counter goto coverage comment "/ncsi.txt"
         @ih,0,128 == 0x474554202f686f7473706f742d646574 @ih,128,112 == 0x6563742e68746d6c20485454502f counter goto coverage comment "/hotspot-detect.html"
@@ -182,7 +189,7 @@ NFT
         fi
         IFS= read -r -t "$((next_pc-now))" event || continue
         case "$event" in
-            \?apple\ *|\?windows\ *|\?legacy\ *|\?android\ *|\?huawei\ *|\?xiaomi\ *|\?vivo\ *)
+            \?apple\ *|\?windows\ *|\?legacy\ *|\?android\ *|\?huawei\ *|\?xiaomi\ *|\?vivo\ *|\?omarchy\ *|\?arch\ *)
                 # Bound lookups even when dnsmasq is slow. Never wait for DNS
                 # in the thread handling station removal.
                 case "$event" in
@@ -193,6 +200,8 @@ NFT
                     \?huawei\ *) job=$huawei_job ;;
                     \?xiaomi\ *) job=$xiaomi_job ;;
                     \?vivo\ *) job=$vivo_job ;;
+                    \?omarchy\ *) job=$omarchy_job ;;
+                    \?arch\ *) job=$arch_job ;;
                 esac
                 if [ -n "$job" ] && kill -0 "$job" 2>/dev/null; then continue; fi
                 arg=${event#?}
@@ -205,6 +214,8 @@ NFT
                     \?huawei\ *) huawei_job=$! ;;
                     \?xiaomi\ *) xiaomi_job=$! ;;
                     \?vivo\ *) vivo_job=$! ;;
+                    \?omarchy\ *) omarchy_job=$! ;;
+                    \?arch\ *) arch_job=$! ;;
                 esac
                 continue ;;
         esac

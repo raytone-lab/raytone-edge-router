@@ -20,6 +20,7 @@ func dnsQuery(name string) []byte {
 
 func TestProbeDNSNames(t *testing.T) {
 	for name, code := range map[string]string{"Captive.APPLE.com": "apple", "www.msftconnecttest.com": "windows", "www.msftncsi.com": "legacy",
+		"ping.Omacom.io": "omarchy", "ping.ArchLinux.org": "arch",
 		"wifi.vivo.com.cn": "vivo", "connectivitycheck.gstatic.com": "android", "connectivitycheck.platform.hicloud.com": "huawei", "connect.rom.miui.com": "xiaomi",
 	} {
 		q := dnsQuery(name)
@@ -45,7 +46,7 @@ func TestProbeDNSNames(t *testing.T) {
 			t.Fatal("malformed or unrelated query", pos)
 		}
 	}
-	for _, name := range []string{"apple.com", "captive.apple.com.net", "www.msftncsi.net", "example.com"} {
+	for _, name := range []string{"omacom.io", "ping.omacom.io.example", "archlinux.org", "apple.com", "captive.apple.com.net", "www.msftncsi.net", "example.com"} {
 		if probeQuestion(dnsQuery(name)) != nil {
 			t.Fatal(name)
 		}
