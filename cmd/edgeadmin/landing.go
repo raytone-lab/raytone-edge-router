@@ -48,7 +48,7 @@ type userPage struct {
 
 // Use the same accounting day and settled/reserved columns as the admin ledger.
 // A removed model still contributes to the shared budget, but its ID stays private.
-func (b *service) overview(ctx context.Context, st agentapi.Station, base string) (userPage, error) {
+func (b *service) overview(ctx context.Context, st agentapi.Station, base string, navigation bool) (userPage, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	a := b.account(st.Account)
@@ -104,9 +104,13 @@ func (b *service) overview(ctx context.Context, st agentapi.Station, base string
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	page.Welcome = b.pendingWelcome(st, time.Now(), false)
+	now := time.Now()
+	page.Welcome = b.pendingWelcome(st, now, probeStep)
 	if page.Welcome {
 		b.recordWelcome(st.Device, "page")
+		if navigation && ctx.Err() == nil {
+			b.pendingWelcome(st, now, navigationStep)
+		}
 	}
 	return page, nil
 }
@@ -137,8 +141,7 @@ func (b *service) public(api http.Handler) http.Handler {
 		}
 		switch r.URL.EscapedPath() {
 		case "/welcome/seen":
-			// Only a visible page can dismiss its own pending prompt. A connectivity
-			// check that follows the redirect in the background isn't a page view.
+			// Confirm visibility and release browsers without navigation headers.
 			if r.Method != "POST" || r.URL.RawQuery != "" || r.URL.ForceQuery || r.Header.Get("Origin")+"/" != page || r.Header.Get("X-Edge-Page") != "visible" || r.ContentLength != 0 {
 				http.NotFound(w, r)
 				return
@@ -171,7 +174,7 @@ func (b *service) public(api http.Handler) http.Handler {
 		st, e := b.resolve(ctx, peer.Addr().Unmap())
 		var data userPage
 		if e == nil {
-			data, e = b.overview(ctx, st, page)
+			data, e = b.overview(ctx, st, page, documentNavigation(r))
 		}
 		data.Nonce = token(16)
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'nonce-"+data.Nonce+"'; script-src 'nonce-"+data.Nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

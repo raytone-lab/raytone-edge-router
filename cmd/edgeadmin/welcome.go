@@ -20,23 +20,28 @@ type welcome struct {
 	session, key string
 	until        time.Time
 	armed        bool
+	released     bool
 }
 
 // One atomic, non-blocking write to a root-owned FIFO. The optional OpenWrt
-// helper accepts only +/- and a canonical station MAC, never a URL or rule.
-func notifyWelcome(mac string, enable bool) bool {
+// helper accepts station changes and fixed resolver signals only.
+func signalWelcome(event string) bool {
 	fd, err := syscall.Open("/var/run/raytone-welcome/notify", syscall.O_WRONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return false
 	}
 	defer syscall.Close(fd)
+	line := []byte(event + "\n")
+	n, err := syscall.Write(fd, line)
+	return err == nil && n == len(line)
+}
+
+func notifyWelcome(mac string, enable bool) bool {
 	op := "-"
 	if enable {
 		op = "+"
 	}
-	line := []byte(op + mac + "\n")
-	n, err := syscall.Write(fd, line)
-	return err == nil && n == len(line)
+	return signalWelcome(op + mac)
 }
 
 // Only the local control socket can read these bounded diagnostics. Keep
@@ -107,11 +112,13 @@ func (b *service) armWelcome(mac string, w welcome) {
 
 func (b *service) stopWelcome(mac string, j join, now time.Time) {
 	if w, ok := b.welcomes[mac]; ok && w.session == j.session && w.key == j.key {
-		if w.armed {
+		if w.armed && !w.released {
 			b.notify(mac, false)
 		}
 		event := "stopped"
-		if !now.Before(w.until) {
+		if w.released {
+			event = "no-visible-report"
+		} else if !now.Before(w.until) {
 			event = "expired"
 		}
 		b.recordWelcome(deviceID(b.Salt, mac), event)
@@ -127,7 +134,28 @@ func (b *service) sweepWelcomes(now time.Time) {
 		}
 	}
 }
-func (b *service) pendingWelcome(st agentapi.Station, now time.Time, viewed bool) bool {
+
+type welcomeStep int
+
+const (
+	probeStep welcomeStep = iota
+	navigationStep
+	visibleStep
+)
+
+// Background checks may follow redirects before the OS opens a browser.
+// A document navigation can release the station before the first render.
+func documentNavigation(r *http.Request) bool {
+	if r.Header.Get("Purpose") != "" || r.Header.Get("Sec-Purpose") != "" {
+		return false
+	}
+	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
+		return mode == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
+	}
+	return strings.Contains(r.UserAgent(), "AppleWebKit/") && strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+func (b *service) pendingWelcome(st agentapi.Station, now time.Time, step welcomeStep) bool {
 	if !st.Active || !st.Enabled || st.Device == "" || st.Account == "" || st.Identity.Session == "" || len(st.Models) == 0 || !b.canWelcome(st.CredentialVersion) {
 		return false
 	}
@@ -135,8 +163,19 @@ func (b *service) pendingWelcome(st agentapi.Station, now time.Time, viewed bool
 		if !w.armed || w.session != st.Identity.Session || w.key != st.CredentialVersion || !now.Before(w.until) {
 			continue
 		}
-		if viewed {
-			b.notify(mac, false)
+		if step == probeStep {
+			return !w.released
+		}
+		if !w.released {
+			if !b.notify(mac, false) {
+				b.recordWelcome(st.Device, "release-failed")
+				return true
+			}
+			b.recordWelcome(st.Device, "release-sent")
+			w.released = true
+			b.welcomes[mac] = w
+		}
+		if step == visibleStep {
 			delete(b.welcomes, mac)
 		}
 		return true
@@ -185,7 +224,11 @@ func (b *service) welcomeRequest(ctx context.Context, ip netip.Addr, kind string
 		return false
 	}
 	st := s.ForAddress(ip)
-	ok := b.pendingWelcome(st, time.Now(), kind == "visible")
+	step := probeStep
+	if kind == "visible" {
+		step = visibleStep
+	}
+	ok := b.pendingWelcome(st, time.Now(), step)
 	if !ok {
 		kind += "-denied"
 	} else if kind != "visible" {
@@ -193,7 +236,7 @@ func (b *service) welcomeRequest(ctx context.Context, ip netip.Addr, kind string
 	}
 	id := st.Device
 	if id == "" {
-		id = ip.String()
+		id = "unverified"
 	}
 	b.recordWelcome(id, kind)
 	return ok

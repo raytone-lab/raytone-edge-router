@@ -27,25 +27,25 @@ func TestWelcomeLimitedToFreshAuthorizedSessions(t *testing.T) {
 	b.Owners[0].Models = []string{"p/m"}
 	b.startWelcome("sta", j, now)
 	st := agentapi.Station{Binding: agentapi.Binding{Account: "a", Device: "device", CredentialVersion: "k"}, Identity: gateway.Identity{Session: "s"}, Active: true, Enabled: true, Models: map[string]bool{"p/m": true}}
-	if !b.pendingWelcome(st, now, false) || b.pendingWelcome(st, now.Add(welcomeWindow), false) {
+	if !b.pendingWelcome(st, now, probeStep) || b.pendingWelcome(st, now.Add(welcomeWindow), probeStep) {
 		t.Fatal("window")
 	}
 	other := st
 	other.Identity.Session = "other"
-	if b.pendingWelcome(other, now, true) {
+	if b.pendingWelcome(other, now, visibleStep) {
 		t.Fatal("cross session")
 	}
-	if !b.pendingWelcome(st, now, true) || b.pendingWelcome(st, now, false) {
+	if !b.pendingWelcome(st, now, visibleStep) || b.pendingWelcome(st, now, probeStep) {
 		t.Fatal("page dismissal")
 	}
 	b.stopWelcome("sta", j, now)
 	j.session = "next"
 	b.startWelcome("sta", j, now.Add(time.Millisecond))
-	if len(events) != 3 || !events[0] || events[1] || !events[2] || b.pendingWelcome(st, now.Add(time.Millisecond), false) {
+	if len(events) != 3 || !events[0] || events[1] || !events[2] || b.pendingWelcome(st, now.Add(time.Millisecond), probeStep) {
 		t.Fatal("rapid reconnect should immediately prompt only the new session")
 	}
 	st.Identity.Session = j.session
-	if !b.pendingWelcome(st, now.Add(time.Millisecond), false) {
+	if !b.pendingWelcome(st, now.Add(time.Millisecond), probeStep) {
 		t.Fatal("reconnect delayed")
 	}
 
@@ -109,5 +109,62 @@ func TestWelcomeStartupAndDiagnosticScope(t *testing.T) {
 	}
 	if len(b.welcomeEvents) != 64 {
 		t.Fatal("event history not bounded")
+	}
+}
+
+func TestDocumentReleasesOnlyItsStationBeforeVisible(t *testing.T) {
+	r := httptest.NewRequest("GET", lanURL, nil)
+	r.Header.Set("Accept", "*/*")
+	if documentNavigation(r) {
+		t.Fatal("background probe")
+	}
+	r.Header.Set("Accept", "text/html,application/xhtml+xml")
+	r.Header.Set("User-Agent", "Mozilla/5.0 AppleWebKit/605.1.15")
+	if !documentNavigation(r) {
+		t.Fatal("WebKit navigation missed")
+	}
+	r.Header.Set("Sec-Fetch-Mode", "cors")
+	if documentNavigation(r) {
+		t.Fatal("background fetch")
+	}
+	r.Header.Set("Sec-Fetch-Mode", "navigate")
+	r.Header.Set("Sec-Fetch-Dest", "document")
+	if !documentNavigation(r) {
+		t.Fatal("browser navigation missed")
+	}
+	r.Header.Set("Sec-Purpose", "prefetch")
+	if documentNavigation(r) {
+		t.Fatal("prefetch")
+	}
+	b := service{wirelessOK: true, gatewayOK: true, synced: map[string]bool{"a": true}, providerEnabled: map[string]bool{"p": true}}
+	b.Owners = []owner{{KeyID: "k", policy: policy{ID: "a", WiFi: true, Models: []string{"p/m"}}}}
+	var events []string
+	b.notify = func(mac string, on bool) bool {
+		if on {
+			mac = "+" + mac
+		}
+		events = append(events, mac)
+		return true
+	}
+	now := time.Now()
+	b.startWelcome("mac", join{key: "k", session: "s"}, now)
+	b.startWelcome("pc", join{key: "k", session: "t"}, now)
+	st := agentapi.Station{Binding: agentapi.Binding{Account: "a", Device: "device", CredentialVersion: "k"}, Identity: gateway.Identity{Session: "s"}, Active: true, Enabled: true, Models: map[string]bool{"p/m": true}}
+	if !b.pendingWelcome(st, now, navigationStep) || b.pendingWelcome(st, now, probeStep) {
+		t.Fatal("repeat redirect")
+	}
+	b.sweepWelcomes(now.Add(time.Second))
+	if b.pendingWelcome(st, now, probeStep) || !b.pendingWelcome(st, now, visibleStep) {
+		t.Fatal("rearmed or lost visibility report")
+	}
+	st.Identity.Session = "t"
+	if !b.pendingWelcome(st, now, probeStep) || strings.Join(events, ",") != "+mac,+pc,mac" {
+		t.Fatal(events)
+	}
+	b.notify = func(string, bool) bool { return false }
+	b.pendingWelcome(st, now, navigationStep)
+	b.notify = func(string, bool) bool { return true }
+	if !b.pendingWelcome(st, now, visibleStep) || len(b.welcomes) != 0 {
+		t.Fatal("missed release retry")
 	}
 }

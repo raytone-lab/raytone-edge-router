@@ -26,7 +26,7 @@ service_stopped() {
 # Resolve only dedicated OS connectivity hosts through the router's resolver.
 # Never pass data from the event pipe to a resolver or a command interpreter.
 welcome_targets() {
-    nslookup -type=A "$1" 127.0.0.1 2>/dev/null | awk -v ttl="$2" '
+    rules=$(nslookup -type=A "$1" 127.0.0.1 2>/dev/null | awk -v ttl="$2" '
         /^Name:/ { answer=1 }
         answer && $1=="Address:" && NF==2 && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
             split($2,v,".")
@@ -37,16 +37,33 @@ welcome_targets() {
             print "destroy element ip raytone_welcome targets { " $2 " }"
             print "add element ip raytone_welcome targets { " $2 " timeout " ttl " }"
             if (++n>=16) exit
-        }' | nft -f -
+        }')
+    [ -n "$rules" ] && printf '%s\n' "$rules" | nft -f -
 }
 
-# Windows probes rotate across short-lived CDN answers. Keep recent exact
-# answers for cached clients. DNS work never blocks the notification reader.
+# The unprivileged service can only select a fixed DNS name. Recheck via
+# dnsmasq after its cache fills. Acknowledge the nft transaction in tmpfs.
+welcome_follow() {
+    case "$1" in
+        apple) name=captive.apple.com ;;
+        windows) name=www.msftconnecttest.com ;;
+        legacy) name=www.msftncsi.com ;;
+        *) return 1 ;;
+    esac
+    [ "${#2}" = 16 ] || return 1
+    case "$2" in *[!0-9a-f]*) return 1 ;; esac
+    welcome_targets "$name" 120s || return 1
+    umask 022
+    printf '%s' "$2" > "$welcome_dir/$1"
+}
+
+# Preload recent addresses for clients with cached answers.
 welcome_refresh() {
+    welcome_targets captive.apple.com 120s </dev/null &
     welcome_targets www.msftconnecttest.com 120s </dev/null &
     welcome_targets www.msftncsi.com 120s </dev/null &
     if [ "$1" = all ]; then
-        for host in captive.apple.com connectivitycheck.gstatic.com connectivitycheck.platform.hicloud.com connect.rom.miui.com; do
+        for host in connectivitycheck.gstatic.com connectivitycheck.platform.hicloud.com connect.rom.miui.com; do
             welcome_targets "$host" 60s </dev/null &
         done
     fi
@@ -59,13 +76,29 @@ delete table ip raytone_welcome
 table ip raytone_welcome {
     set visitors { type ether_addr; flags timeout; timeout 30s; size 512; }
     set targets { type ipv4_addr; flags timeout; timeout 60s; size 256; }
+    # Per-packet port changes avoid conntrack redirecting unrelated questions
+    # from the same client socket. Match a single IN A question, case folded.
+    chain query {
+        type filter hook prerouting priority -305; policy accept;
+        ip daddr 192.168.8.1 udp dport 18887 drop
+        iifname "br-lan" ip saddr 192.168.8.0/24 ip daddr 192.168.8.1 ether saddr @visitors udp sport >= 1024 udp dport 53 @th,80,16 & 0xfecf == 0 @th,96,64 & 0xfffffffffffffffe == 0x0001000000000000 jump question
+    }
+    chain question {
+        @th,160,128 & 0xffdfdfdfdfdfdfdfffdfdfdfdfdfffdf == 0x0743415054495645054150504c450343 @th,288,56 & 0xdfdfffffffffff == 0x4f4d0000010001 limit rate 4/second burst 4 packets counter udp dport set 18887 return comment "captive.apple.com"
+        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfdfdfdf == 0x035757570f4d534654434f4e4e454354 @th,288,104 & 0xdfdfdfdfffdfdfdfffffffffff == 0x5445535403434f4d0000010001 limit rate 4/second burst 4 packets counter udp dport set 18887 return comment "www.msftconnecttest.com"
+        @th,160,128 & 0xffdfdfdfffdfdfdfdfdfdfdfdfffdfdf == 0x03575757084d5346544e43534903434f @th,288,48 & 0xdfffffffffff == 0x4d0000010001 limit rate 4/second burst 4 packets counter udp dport set 18887 return comment "www.msftncsi.com"
+    }
+    chain reply {
+        type filter hook postrouting priority 110; policy accept;
+        oifname "br-lan" ip saddr 192.168.8.1 ip daddr 192.168.8.0/24 udp sport 18887 counter udp sport set 53
+    }
     chain detect {
         type nat hook prerouting priority -101; policy accept;
         iifname "br-lan" ip saddr 192.168.8.0/24 tcp dport 80 ether saddr @visitors ip daddr @targets counter redirect to :18886
     }
 }
 NFT
-    next_windows=0
+    next_pc=0
     next_all=0
     next_join_refresh=0
     while :; do
@@ -74,12 +107,31 @@ NFT
         if [ "$now" -ge "$next_all" ]; then
             welcome_refresh all
             next_all=$((now+40))
-            next_windows=$((now+10))
-        elif [ "$now" -ge "$next_windows" ]; then
-            welcome_refresh windows
-            next_windows=$((now+10))
+            next_pc=$((now+10))
+        elif [ "$now" -ge "$next_pc" ]; then
+            welcome_refresh pc
+            next_pc=$((now+10))
         fi
-        IFS= read -r -t "$((next_windows-now))" event || continue
+        IFS= read -r -t "$((next_pc-now))" event || continue
+        case "$event" in
+            \?apple\ *|\?windows\ *|\?legacy\ *)
+                # Bound lookups even when dnsmasq is slow. Never wait for DNS
+                # in the thread handling station removal.
+                case "$event" in
+                    \?apple\ *) job=$apple_job ;;
+                    \?windows\ *) job=$windows_job ;;
+                    \?legacy\ *) job=$legacy_job ;;
+                esac
+                if [ -n "$job" ] && kill -0 "$job" 2>/dev/null; then continue; fi
+                arg=${event#?}
+                welcome_follow "${arg%% *}" "${arg#* }" </dev/null &
+                case "$event" in
+                    \?apple\ *) apple_job=$! ;;
+                    \?windows\ *) windows_job=$! ;;
+                    \?legacy\ *) legacy_job=$! ;;
+                esac
+                continue ;;
+        esac
         [ "${#event}" = 18 ] || continue
         mac=${event#?}
         printf '%s\n' "$mac" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || continue
