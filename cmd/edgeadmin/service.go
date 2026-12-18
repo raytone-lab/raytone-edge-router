@@ -40,6 +40,22 @@ func (b *service) dispatch(c command) (any, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch c.Action {
+	case "windows-302-once":
+		// Only the local control socket exposes this experiment. Resolve an
+		// existing session; never accept a target address or URL from callers.
+		if c.Session == "" {
+			b.nextWindows = nil
+			return object{"armed": false}, nil
+		}
+		var account, device string
+		var version int
+		err := b.db.QueryRowContext(ctx, `SELECT account,version,device FROM sessions WHERE id=? AND (ended IS NULL OR ended >= unixepoch()-86400)`, c.Session).Scan(&account, &version, &device)
+		a := b.account(account)
+		if err != nil || a == nil || a.Version != version || device == "" || !b.canWelcome(a.KeyID) {
+			return nil, errors.New("invalid")
+		}
+		b.nextWindows = &windowsTrial{device, a.KeyID, time.Now().Add(10 * time.Minute)}
+		return object{"armed": true}, nil
 	case "welcome-diagnostics":
 		return object{"events": slices.Clone(b.welcomeEvents)}, nil
 	case "snapshot":

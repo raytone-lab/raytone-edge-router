@@ -16,6 +16,13 @@ import (
 const probeAddress = "192.168.8.1:18886"
 const welcomeWindow = 30 * time.Second
 
+// A private, in-memory comparison of NCSI responses for one fresh
+// association. It never starts a prompt or changes the prompt deadline.
+type windowsTrial struct {
+	device, key string
+	until       time.Time
+}
+
 // Only a fresh hostapd event can arm a prompt. Never persist the association,
 // re-arm from a DHCP renewal, or restore it from the service handoff.
 type welcome struct {
@@ -24,6 +31,7 @@ type welcome struct {
 	armed        bool
 	released     bool
 	windows      bool
+	redirectNCSI bool
 	seen         bool
 	drainUntil   time.Time
 }
@@ -93,6 +101,10 @@ func (b *service) startWelcome(mac string, j join, now time.Time) {
 			b.welcomes = map[string]welcome{}
 		}
 		w := welcome{session: j.session, key: j.key, until: now.Add(welcomeWindow)}
+		if x := b.nextWindows; x != nil && x.device == deviceID(b.Salt, mac) {
+			w.redirectNCSI = x.key == j.key && now.Before(x.until)
+			b.nextWindows = nil
+		}
 		b.armWelcome(mac, w)
 		return
 	}
@@ -134,6 +146,9 @@ func (b *service) stopWelcome(mac string, j join, now time.Time) {
 	}
 }
 func (b *service) sweepWelcomes(now time.Time) {
+	if x := b.nextWindows; x != nil && !now.Before(x.until) {
+		b.nextWindows = nil
+	}
 	for mac, w := range b.welcomes {
 		if !now.Before(w.until) || (w.seen && !now.Before(w.drainUntil)) || (w.armed && !b.canWelcome(w.key)) {
 			b.stopWelcome(mac, join{session: w.session, key: w.key}, now)
@@ -265,6 +280,7 @@ const (
 	probeDenied probeAction = iota
 	probeAccepted
 	probeDraining
+	probeWindowsRedirect
 )
 
 func (b *service) welcomeRequest(ctx context.Context, ip netip.Addr, kind string) probeAction {
@@ -299,6 +315,14 @@ func (b *service) classifyWelcome(st agentapi.Station, now time.Time, kind strin
 		b.recordWelcome(id, kind+"-denied")
 		return probeDenied
 	}
+	if step == windowsStep {
+		for _, w := range b.welcomes {
+			if w.redirectNCSI && w.session == st.Identity.Session && w.key == st.CredentialVersion {
+				b.recordWelcome(id, "windows-302")
+				return probeWindowsRedirect
+			}
+		}
+	}
 	if kind != "visible" && !strings.HasSuffix(kind, "-dns-local") {
 		kind += "-" + strconv.Itoa(probeStatus(kind))
 	}
@@ -327,6 +351,11 @@ func probeHandler(check func(context.Context, netip.Addr, string) probeAction) h
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
 			switch check(ctx, peer.Addr(), kind) {
+			case probeWindowsRedirect:
+				if kind == "windows" {
+					http.Redirect(w, r, lanURL, http.StatusFound)
+					return
+				}
 			case probeDraining:
 				replyNCSI(ctx, w, ncsiTransport)
 				return

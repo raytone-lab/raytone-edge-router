@@ -100,6 +100,7 @@ type service struct {
 	previews      []modelPreview
 	welcomes      map[string]welcome
 	welcomeEvents []welcomeEvent
+	nextWindows   *windowsTrial
 	notify        func(string, bool) bool
 	mu            sync.Mutex
 	state

@@ -312,3 +312,84 @@ func TestDocumentReleasesOnlyItsStationBeforeVisible(t *testing.T) {
 		t.Fatal("missed release retry")
 	}
 }
+
+func TestWindowsOneShotComparison(t *testing.T) {
+	b, err := openService(t.TempDir() + "/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.db.Close()
+	b.wirelessOK, b.gatewayOK = true, true
+	b.synced["a"] = true
+	b.providerEnabled = map[string]bool{"p": true}
+	b.notify = func(string, bool) bool { return true }
+	b.Owners = []owner{{KeyID: "k", Version: 1, policy: policy{ID: "a", WiFi: true, Models: []string{"p/m"}}}}
+	prior := join{key: "k", session: "before"}
+	if _, err = b.db.Exec(`INSERT INTO sessions VALUES ('before','a',1,?,'5 GHz',unixepoch()-60,unixepoch()),('stale','a',1,?,'5 GHz',unixepoch()-95000,unixepoch()-94000),('rotated','a',0,?,'5 GHz',unixepoch()-200,unixepoch()-150)`, deviceID(b.Salt, "target"), deviceID(b.Salt, "target"), deviceID(b.Salt, "target")); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	arm := func(session string) error {
+		_, err := b.dispatch(command{Action: "windows-302-once", Session: session})
+		return err
+	}
+	st := agentapi.Station{Binding: agentapi.Binding{Account: "a", Device: deviceID(b.Salt, "target"), CredentialVersion: "k"}, Identity: gateway.Identity{Session: "before"}, Active: true, Enabled: true, Models: map[string]bool{"p/m": true}}
+	check := func(path string, want int, event string) {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = "www.msftconnecttest.com"
+		r.RemoteAddr = "192.168.8.33:38000"
+		out := httptest.NewRecorder()
+		probeHandler(func(_ context.Context, _ netip.Addr, kind string) probeAction {
+			return b.classifyWelcome(st, now, kind)
+		}).ServeHTTP(out, r)
+		if out.Code != want || b.welcomeEvents[len(b.welcomeEvents)-1].Event != event {
+			t.Fatal(out.Code, event)
+		}
+		if want/100 == 3 && out.Header().Get("Location") != lanURL {
+			t.Fatal("incorrect redirect")
+		}
+	}
+	b.startWelcome("target", prior, now)
+	if arm("unknown") == nil || arm("stale") == nil || arm("rotated") == nil || arm("before") != nil || b.nextWindows == nil {
+		t.Fatal("session selection")
+	}
+	check("/connecttest.txt", 200, "windows-200")
+	b.startWelcome("other", join{key: "k", session: "other"}, now)
+	st.Identity.Session = "other"
+	st.Device = deviceID(b.Salt, "other")
+	check("/connecttest.txt", 200, "windows-200")
+	st.Identity.Session = "next"
+	st.Device = deviceID(b.Salt, "target")
+	b.startWelcome("target", join{key: "k", session: "next"}, now)
+	if b.nextWindows != nil {
+		t.Fatal("comparison not consumed")
+	}
+	for range 2 {
+		check("/connecttest.txt", 302, "windows-302")
+	}
+	check("/redirect", 307, "windows-redirect-307")
+	st.Enabled = false
+	check("/connecttest.txt", 404, "windows-denied")
+	st.Enabled = true
+	if !b.pendingWelcome(st, now, navigationStep) || b.classifyWelcome(st, now, "windows") != probeDraining {
+		t.Fatal("release/recheck")
+	}
+	st.Identity.Session = "later"
+	b.startWelcome("target", join{key: "k", session: "later"}, now)
+	check("/connecttest.txt", 200, "windows-200")
+	if arm("before") != nil || arm("") != nil || b.nextWindows != nil {
+		t.Fatal("cancel")
+	}
+	if arm("before") != nil {
+		t.Fatal("setup")
+	}
+	b.sweepWelcomes(now.Add(11 * time.Minute))
+	if b.nextWindows != nil {
+		t.Fatal("expired")
+	}
+	b.providerEnabled["p"] = false
+	if arm("before") == nil {
+		t.Fatal("revoked")
+	}
+}
