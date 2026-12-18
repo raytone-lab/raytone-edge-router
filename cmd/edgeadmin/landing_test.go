@@ -56,7 +56,7 @@ func TestAccountOverview(t *testing.T) {
 		}
 	}
 	read := func() userPage {
-		page, err := b.overview(context.Background(), st, lanURL, false)
+		page, err := b.overview(context.Background(), st, false)
 		if err != nil {
 			t.Fatal(err)
 		}

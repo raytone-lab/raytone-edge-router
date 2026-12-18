@@ -71,6 +71,41 @@ func (p Peer) onPort(table []byte, port int) bool {
 	return n == 1
 }
 
+// The console uses a static IPv4 address, so it has no DHCP lease. Check the
+// live neighbour and bridge tables on each request, including keep-alives.
+func OnManagementPort(ip string) bool {
+	arp, err := os.ReadFile("/proc/net/arp")
+	if err != nil {
+		return false
+	}
+	port, err := os.ReadFile("/sys/class/net/lan2/brport/port_no")
+	if err != nil {
+		return false
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(string(port)), 0, 32)
+	if err != nil {
+		return false
+	}
+	table, err := os.ReadFile("/sys/class/net/br-lan/brforward")
+	return err == nil && wiredPeer(ip, string(arp), table, int(n))
+}
+
+func wiredPeer(ip, arp string, table []byte, port int) bool {
+	var peer Peer
+	for _, line := range strings.Split(arp, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 6 || fields[0] != ip || fields[5] != "br-lan" {
+			continue
+		}
+		mac, err := net.ParseMAC(fields[3])
+		if peer.MAC != "" || fields[1] != "0x1" || fields[2] != "0x2" || err != nil || len(mac) != 6 || mac[0]&1 != 0 || mac.String() == "00:00:00:00:00:00" {
+			return false
+		}
+		peer.MAC = mac.String()
+	}
+	return peer.MAC != "" && peer.onPort(table, port)
+}
+
 func (p Peer) AccessPoint(ctx context.Context, remote netip.Addr) string {
 	if remote != p.IP {
 		return ""

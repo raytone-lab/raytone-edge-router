@@ -3,21 +3,11 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
-	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
-	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
 	"io"
 	"log"
 	"maps"
-	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -25,12 +15,15 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
+	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
+	"github.com/raytone-lab/raytone-edge-router/internal/wireless"
 )
 
 const root = "/srv/raytone-edge-router/edge/work/"
 const socket = root + "control.sock"
 const lanAddress = "192.168.8.1:18885"
-const address = "192.168.8.1:18884"
 
 func (b *service) dispatch(c command) (any, error) {
 	timeout := 10 * time.Second
@@ -142,32 +135,6 @@ func (b *service) control(conn net.Conn) {
 		}
 	}
 }
-func cert() error {
-	if _, e := os.Stat(root + "edge.pem"); e == nil {
-		return nil
-	}
-	key, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if e != nil {
-		return e
-	}
-	n, e := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if e != nil {
-		return e
-	}
-	leaf := x509.Certificate{SerialNumber: n, Subject: pkix.Name{CommonName: "Raytone Edge Router"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(1, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IPAddresses: []net.IP{net.ParseIP("192.168.8.1")}, BasicConstraintsValid: true}
-	der, e := x509.CreateCertificate(rand.Reader, &leaf, &leaf, &key.PublicKey, key)
-	if e != nil {
-		return e
-	}
-	raw, e := x509.MarshalECPrivateKey(key)
-	if e != nil {
-		return e
-	}
-	if e = os.WriteFile(root+"edge.key", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: raw}), 0600); e != nil {
-		return e
-	}
-	return os.WriteFile(root+"edge.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600)
-}
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "ctl" {
 		c, e := net.Dial("unix", socket)
@@ -189,7 +156,7 @@ func main() {
 	}
 	syscall.Umask(0077)
 	raw, e := os.ReadFile(root + "admin")
-	if e != nil || len(raw) < 10 || cert() != nil {
+	if e != nil || len(raw) < 10 {
 		os.Exit(3)
 	}
 	b, e := openService(root + "edge.db")
@@ -249,19 +216,11 @@ func main() {
 	api.Reserve = b.reserve
 	api.RateLimited = b.rateLimited
 	serve := func(addr string, handler http.Handler) {
-		srv := http.Server{Addr: addr, Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
-		if addr == lanAddress {
-			if srv.ListenAndServe() != nil {
-				os.Exit(6)
-			}
-			return
-		}
-		if srv.ListenAndServeTLS(root+"edge.pem", root+"edge.key") != nil {
+		srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+		if srv.ListenAndServe() != nil {
 			os.Exit(6)
 		}
 	}
-	go serve(management, &consoleHandler{service: b, sessions: map[string]time.Time{}, verify: checkAdmin})
-	public := b.public(api)
-	go serve(address, public)
-	serve(lanAddress, public)
+	go serve(management, &consoleHandler{service: b, sessions: map[string]time.Time{}, verify: checkAdmin, wired: wireless.OnManagementPort})
+	serve(lanAddress, b.public(api))
 }

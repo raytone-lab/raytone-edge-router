@@ -71,41 +71,39 @@ func TestSharedWiFiPassword(t *testing.T) {
 	}
 	count("lin", 2)
 	count("zhou", 1)
-	check(0, a, "https", 200)
-	check(1, a, "https", 200)
-	check(0, a, "http", 401)
 	check(0, a, "lan", 200)
+	check(1, a, "lan", 200)
+	check(0, a, "http", 401)
+	check(0, a, "https", 401)
 	check(0, a, "wrong", 401)
-	check(2, a, "lan", 403)
 	check(2, b, "lan", 403)
-	check(2, b, "https", 403)
-	check(2, a, "https", 403)
-	check(0, b, "https", 403)
+	check(2, a, "lan", 403)
+	check(0, b, "lan", 403)
 	snap.Accounts[0].ModelsEnabled = false
-	check(0, a, "https", 403)
+	check(0, a, "lan", 403)
 	count("lin", 2)
 	snap.Accounts[0].ModelsEnabled = true
 	snap.Online[0].SourceVerified = false
-	check(0, a, "https", 403)
+	check(0, a, "lan", 403)
 	snap.Online[0].SourceVerified = true
 	c, dc := issue()
 	snap.Accounts[0].PasswordDigest = dc
 	snap.Accounts[0].KeyID = "wa4"
 	count("lin", 0)
 	count("zhou", 1)
-	check(0, a, "https", 401)
-	check(0, c, "https", 403)
+	check(0, a, "lan", 401)
+	check(0, c, "lan", 403)
 	snap.Online[0].KeyID = "wa4"
-	check(0, c, "https", 200)
+	check(0, c, "lan", 200)
 	snap.Online[1].Address = snap.Online[0].Address
-	check(0, c, "https", 401)
+	check(0, c, "lan", 401)
 	if _, e := snap.Devices("lin"); e == nil {
 		t.Fatal("ambiguous address accepted")
 	}
 	snap.Online = snap.Online[:1]
 	snap.ValidUntil = time.Now().Add(-time.Second)
-	check(0, c, "https", 401)
-	if calls != 4 {
+	check(0, c, "lan", 401)
+	if calls != 3 {
 		t.Fatal("rejected request reached gateway")
 	}
 }

@@ -159,3 +159,4 @@ span.prefer{background:#e3f5ed;color:#086655;font-weight:600;padding:2px 9px;bor
  #people .item{grid-template-columns:auto minmax(0,1fr)}#people .item>button{padding-inline:10px}
  #bills .item{display:grid;gap:4px}
 }
+.copyBuffer{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none}

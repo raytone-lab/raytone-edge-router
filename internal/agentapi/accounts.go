@@ -100,7 +100,7 @@ func (s Snapshot) Devices(accountID string) ([]Connection, error) {
 	return nil, errUnverified
 }
 
-// Cleartext is opt-in for the specific LAN listener. Never trust a Host
+// Accept only the configured LAN listener. Never trust a Host
 // header alone or use forwarded headers to infer the local socket.
 func NewAccounts(current func(context.Context) (Snapshot, error), lan string) *Handler {
 	return newHandler(func(ctx context.Context, peer netip.Addr, d Digest) (Station, Grant) {
@@ -121,11 +121,9 @@ func NewAccounts(current func(context.Context) (Snapshot, error), lan string) *H
 		}
 		return Station{}, Grant{}
 	}, func(r *http.Request, token string) bool {
-		if r.TLS == nil {
-			addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
-			if lan == "" || !ok || addr == nil || !addr.IP.IsPrivate() || addr.String() != lan || r.Host != lan {
-				return false
-			}
+		addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+		if r.TLS != nil || lan == "" || !ok || addr == nil || !addr.IP.IsPrivate() || addr.String() != lan || r.Host != lan {
+			return false
 		}
 		if len(token) != 24 {
 			return false

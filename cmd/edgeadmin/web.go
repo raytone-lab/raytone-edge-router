@@ -14,6 +14,7 @@ import (
 )
 
 const management = "192.168.8.1:18882"
+const managementOrigin = "http://" + management
 const managementIP = "192.168.8.2"
 
 type consoleHandler struct {
@@ -21,6 +22,7 @@ type consoleHandler struct {
 	mu       sync.Mutex
 	sessions map[string]time.Time
 	attempt  time.Time
+	wired    func(string) bool
 	verify   func(context.Context, string) bool
 }
 
@@ -88,7 +90,7 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	origin := r.Header.Get("Origin")
-	if ip != managementIP || r.TLS == nil || r.Host != management || r.URL.RawQuery != "" || (origin != "" && origin != "https://"+management) {
+	if ip != managementIP || r.TLS != nil || r.Host != management || r.URL.IsAbs() || r.URL.RawQuery != "" || r.URL.ForceQuery || (origin != "" && origin != managementOrigin) || h.wired == nil || !h.wired(ip) {
 		respond(w, 403, object{"error": "denied"})
 		return
 	}
@@ -107,7 +109,7 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw []byte
 	if r.Method == "POST" {
-		if origin != "https://"+management || r.Header.Get("Content-Type") != "application/json" {
+		if origin != managementOrigin || r.Header.Get("Content-Type") != "application/json" {
 			respond(w, 403, object{"error": "denied"})
 			return
 		}

@@ -1,7 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const cards = [...document.querySelectorAll('.cards button')];
-const direct = location.protocol==='https:';
+const direct = location.hostname!=='127.0.0.1';
 let auth = direct ? sessionStorage.getItem('edgeSession') : '';
 async function request(path,options={}) {
  const r=await fetch(path,{...options,headers:{...options.headers,'X-Edge-Console':'1','X-Edge-Session':auth||''},cache:'no-store'});
@@ -191,9 +191,24 @@ function edit(a){
  if(a&&!a.wifi)actions.append(button('删除未使用账号',async()=>{if(confirm('删除这个从未接入过的停用账号？')){await api({action:'remove',id:a.id,revision:a.revision});modal.close();await loadPage()}},'danger'));
  openDialog(a?'账号设置':'新建账号',field('持有人',name),wifi,allow,options,actions);name.focus();
 }
+async function copyText(value){
+ if(navigator.clipboard?.writeText){
+  try{await navigator.clipboard.writeText(value);return}catch{}
+ }
+ const focus=document.activeElement;
+ const buffer=node('textarea','');
+ buffer.readOnly=true;buffer.className='copyBuffer';buffer.value=value;
+ (modal.open?modal:document.body).append(buffer);
+ try{
+  buffer.focus({preventScroll:true});buffer.select();
+  if(!document.execCommand('copy'))throw Error('copy');
+ }finally{
+  buffer.value='';buffer.remove();focus?.focus({preventScroll:true});
+ }
+}
 async function copyField(source,btn){
  const label=btn.textContent;
- try{await navigator.clipboard.writeText(source.textContent);btn.textContent='已复制'}
+ try{await copyText(source.textContent);btn.textContent='已复制'}
  catch{window.getSelection().selectAllChildren(source);btn.textContent='请手动复制'}
  btn.disabled=true;setTimeout(()=>{btn.disabled=false;btn.textContent=label},1800);
 }
@@ -211,10 +226,9 @@ function copied(btn){
 }
 const copyUrl=iconButton('复制 Base URL',copyPath,async()=>{
  const source=$('#endpoint');
- try{await navigator.clipboard.writeText(source.textContent)}catch{
+ try{await copyText(source.textContent)}catch{
   const selection=window.getSelection();selection.selectAllChildren(source);
-  if(!document.execCommand('copy'))throw Error('地址已选中，请手动复制。');
-  selection.removeAllRanges();
+  throw Error('地址已选中，请手动复制。');
  }
  copied(copyUrl);
 });
@@ -427,7 +441,7 @@ function providerForm(id='',variants=[]){
    mask.title='点击查看完整密钥';mask.setAttribute('aria-pressed','false');mask.disabled=!direct&&!row.key;
    const copy=iconButton('复制密钥',copyPath,async()=>{
     const value=await readKey(row);if(!value)return;
-    try{await navigator.clipboard.writeText(value)}catch{throw Error('浏览器无法复制，请点击掩码后手动复制。')}
+    try{await copyText(value)}catch{throw Error('浏览器无法复制，请点击掩码后手动复制。')}
     copied(copy);
    });copy.disabled=mask.disabled;
    const edit=iconButton('更换密钥','M4 16L17 3l4 4L8 20l-5 1z M14 6l4 4',()=>editKey(row));

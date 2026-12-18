@@ -31,14 +31,15 @@ func TestCurrentPassword(t *testing.T) {
 	}
 	kid := a.KeyID
 	c := command{Action: "reveal", policy: a.policy}
-	h := consoleHandler{service: b, sessions: map[string]time.Time{"active": time.Now().Add(time.Minute)}}
+	h := consoleHandler{wired: func(string) bool { return true }, service: b, sessions: map[string]time.Time{"active": time.Now().Add(time.Minute)}}
 	post := func(session string, cmd command) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(cmd)
-		r := httptest.NewRequest("POST", "https://"+management+"/api/accounts", bytes.NewReader(body))
+		r := httptest.NewRequest("POST", "/api/accounts", bytes.NewReader(body))
+		r.Host = management
 		r.RemoteAddr = managementIP + ":3333"
 		r.Header.Set("X-Edge-Console", "1")
 		r.Header.Set("X-Edge-Session", session)
-		r.Header.Set("Origin", "https://"+management)
+		r.Header.Set("Origin", managementOrigin)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -53,7 +54,7 @@ func TestCurrentPassword(t *testing.T) {
 		t.Fatal("admin access")
 	}
 	if _, err = b.dispatch(c); err == nil {
-		t.Fatal("reveal must require HTTPS console")
+		t.Fatal("reveal must require an authenticated wired console")
 	}
 	b.Owners[0].Sealed = nil
 	c.Action = "restore-pass"
@@ -101,7 +102,7 @@ func TestPublicListenerBoundary(t *testing.T) {
 	}{
 		{"192.168.8.7", lanAddress, "/v1/models", "", 204},
 		{"192.168.8.7", lanAddress, "/capport", "", 404},
-		{"192.168.8.7", address, "/v1/models", "", 404},
+		{"192.168.8.7", management, "/v1/models", "", 404},
 		{"192.168.8.7", lanAddress, "/v1/models", "https://example.com", 404},
 		{"192.168.9.2", lanAddress, "/v1/models", "", 404},
 	} {
@@ -138,11 +139,12 @@ func TestProviderVault(t *testing.T) {
 	if _, err := b.dispatch(command{Action: "reveal-provider", Provider: change}); err == nil {
 		t.Fatal("private socket revealed key")
 	}
-	h := consoleHandler{service: b, sessions: map[string]time.Time{"active": time.Now().Add(time.Minute)}}
+	h := consoleHandler{wired: func(string) bool { return true }, service: b, sessions: map[string]time.Time{"active": time.Now().Add(time.Minute)}}
 	for _, session := range []string{"", "active"} {
-		r := httptest.NewRequest("POST", "https://"+management+"/api/accounts", strings.NewReader(`{"action":"reveal-provider","provider":{"id":"rb-kimi"}}`))
+		r := httptest.NewRequest("POST", "/api/accounts", strings.NewReader(`{"action":"reveal-provider","provider":{"id":"rb-kimi"}}`))
+		r.Host = management
 		r.RemoteAddr = managementIP + ":7777"
-		r.Header.Set("Origin", "https://"+management)
+		r.Header.Set("Origin", managementOrigin)
 		r.Header.Set("X-Edge-Console", "1")
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-Edge-Session", session)

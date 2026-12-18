@@ -144,9 +144,11 @@ func TestRateLimitAndLateUsage(t *testing.T) {
 }
 
 func TestConsoleAuthentication(t *testing.T) {
-	h := consoleHandler{sessions: map[string]time.Time{}, verify: func(ctx context.Context, p string) bool { return p == "unit" }}
+	wired := true
+	h := consoleHandler{wired: func(ip string) bool { return wired && ip == managementIP }, sessions: map[string]time.Time{}, verify: func(ctx context.Context, p string) bool { return p == "unit" }}
 	req := func(path, key, origin, addr string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "https://"+management+path, strings.NewReader(`{"pass":"unit"}`))
+		r := httptest.NewRequest("POST", path, strings.NewReader(`{"pass":"unit"}`))
+		r.Host = management
 		r.RemoteAddr = addr + ":50000"
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", origin)
@@ -156,14 +158,22 @@ func TestConsoleAuthentication(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	origin := "https://" + management
+	origin := managementOrigin
 	if req("/api/login", "", origin, "192.168.8.60").Code != 403 || req("/api/login", "", "https://example.net", managementIP).Code != 403 || req("/api/accounts", "", origin, managementIP).Code != 401 {
 		t.Fatal("admin access")
+	}
+	if req("/api/login", "", "https://"+management, managementIP).Code != 403 || req("/api/login", "", "", managementIP).Code != 403 {
+		t.Fatal("wrong or missing Origin")
 	}
 	var reply struct{ Session string }
 	if json.Unmarshal(req("/api/login", "", origin, managementIP).Body.Bytes(), &reply) != nil || reply.Session == "" {
 		t.Fatal("admin login")
 	}
+	wired = false
+	if req("/api/accounts", reply.Session, origin, managementIP).Code != 403 {
+		t.Fatal("session persisted across change of port")
+	}
+	wired = true
 	if req("/api/logout", reply.Session, origin, managementIP).Code != 200 || req("/api/accounts", reply.Session, origin, managementIP).Code != 401 {
 		t.Fatal("admin logout")
 	}

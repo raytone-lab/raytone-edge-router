@@ -12,11 +12,9 @@ import (
 	"time"
 
 	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
-	"github.com/raytone-lab/raytone-edge-router/internal/portal"
 )
 
 const lanURL = "http://" + lanAddress + "/"
-const userURL = "https://" + address + "/"
 
 var lanSubnet = netip.MustParsePrefix("192.168.8.0/24")
 
@@ -48,7 +46,7 @@ type userPage struct {
 
 // Use the same accounting day and settled/reserved columns as the admin ledger.
 // A removed model still contributes to the shared budget, but its ID stays private.
-func (b *service) overview(ctx context.Context, st agentapi.Station, base string, navigation bool) (userPage, error) {
+func (b *service) overview(ctx context.Context, st agentapi.Station, navigation bool) (userPage, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	a := b.account(st.Account)
@@ -61,7 +59,7 @@ func (b *service) overview(ctx context.Context, st agentapi.Station, base string
 		return userPage{}, err
 	}
 	defer rows.Close()
-	page := userPage{Name: a.Name, URL: base + "v1", Limit: a.Limit}
+	page := userPage{Name: a.Name, URL: lanURL + "v1", Limit: a.Limit}
 	byModel := map[string]usage{}
 	for rows.Next() {
 		var id string
@@ -125,24 +123,16 @@ func (b *service) resolve(ctx context.Context, ip netip.Addr) (agentapi.Station,
 	return s.ForAddress(ip), nil
 }
 func (b *service) public(api http.Handler) http.Handler {
-	capport, err := portal.New(userURL, b.resolve)
-	if err != nil {
-		panic(err)
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		page, host := userURL, address
-		if r.TLS == nil {
-			page, host = lanURL, lanAddress
-		}
 		peer, err := netip.ParseAddrPort(r.RemoteAddr)
-		if err != nil || !lanSubnet.Contains(peer.Addr().Unmap()) || r.Host != host || r.URL.IsAbs() || (r.Header.Get("Origin") != "" && r.Header.Get("Origin")+"/" != page) {
+		if err != nil || !lanSubnet.Contains(peer.Addr().Unmap()) || r.TLS != nil || r.Host != lanAddress || r.URL.IsAbs() || (r.Header.Get("Origin") != "" && r.Header.Get("Origin")+"/" != lanURL) {
 			http.NotFound(w, r)
 			return
 		}
 		switch r.URL.EscapedPath() {
 		case "/welcome/seen":
 			// Confirm visibility and release browsers without navigation headers.
-			if r.Method != "POST" || r.URL.RawQuery != "" || r.URL.ForceQuery || r.Header.Get("Origin")+"/" != page || r.Header.Get("X-Edge-Page") != "visible" || r.ContentLength != 0 {
+			if r.Method != "POST" || r.URL.RawQuery != "" || r.URL.ForceQuery || r.Header.Get("Origin")+"/" != lanURL || r.Header.Get("X-Edge-Page") != "visible" || r.ContentLength != 0 {
 				http.NotFound(w, r)
 				return
 			}
@@ -153,7 +143,7 @@ func (b *service) public(api http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case "/capport":
-			capport.ServeHTTP(w, r)
+			http.NotFound(w, r)
 			return
 		case "/":
 			if r.Method != "GET" || r.URL.RawQuery != "" {
@@ -174,7 +164,7 @@ func (b *service) public(api http.Handler) http.Handler {
 		st, e := b.resolve(ctx, peer.Addr().Unmap())
 		var data userPage
 		if e == nil {
-			data, e = b.overview(ctx, st, page, documentNavigation(r))
+			data, e = b.overview(ctx, st, documentNavigation(r))
 		}
 		data.Nonce = token(16)
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'nonce-"+data.Nonce+"'; script-src 'nonce-"+data.Nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
