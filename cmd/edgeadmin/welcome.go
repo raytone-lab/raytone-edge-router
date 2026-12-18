@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +23,9 @@ type welcome struct {
 	until        time.Time
 	armed        bool
 	released     bool
+	windows      bool
+	seen         bool
+	drainUntil   time.Time
 }
 
 // One atomic, non-blocking write to a root-owned FIFO. The optional OpenWrt
@@ -112,6 +117,10 @@ func (b *service) armWelcome(mac string, w welcome) {
 
 func (b *service) stopWelcome(mac string, j join, now time.Time) {
 	if w, ok := b.welcomes[mac]; ok && w.session == j.session && w.key == j.key {
+		delete(b.welcomes, mac)
+		if w.seen {
+			return
+		}
 		if w.armed && !w.released {
 			b.notify(mac, false)
 		}
@@ -122,12 +131,11 @@ func (b *service) stopWelcome(mac string, j join, now time.Time) {
 			event = "expired"
 		}
 		b.recordWelcome(deviceID(b.Salt, mac), event)
-		delete(b.welcomes, mac)
 	}
 }
 func (b *service) sweepWelcomes(now time.Time) {
 	for mac, w := range b.welcomes {
-		if !now.Before(w.until) || (w.armed && !b.canWelcome(w.key)) {
+		if !now.Before(w.until) || (w.seen && !now.Before(w.drainUntil)) || (w.armed && !b.canWelcome(w.key)) {
 			b.stopWelcome(mac, join{session: w.session, key: w.key}, now)
 		} else if !w.armed && b.canWelcome(w.key) {
 			b.armWelcome(mac, w)
@@ -139,6 +147,8 @@ type welcomeStep int
 
 const (
 	probeStep welcomeStep = iota
+	windowsStep
+	drainStep
 	navigationStep
 	visibleStep
 )
@@ -163,7 +173,19 @@ func (b *service) pendingWelcome(st agentapi.Station, now time.Time, step welcom
 		if !w.armed || w.session != st.Identity.Session || w.key != st.CredentialVersion || !now.Before(w.until) {
 			continue
 		}
-		if step == probeStep {
+		// An NCSI connection can already be redirected in conntrack when
+		// the browser opens the page. Never rearm a released station.
+		if step == drainStep {
+			return w.released && now.Before(w.drainUntil)
+		}
+		if w.seen {
+			return false
+		}
+		if step == windowsStep && !w.released {
+			w.windows = true
+			b.welcomes[mac] = w
+		}
+		if step == probeStep || step == windowsStep {
 			return !w.released
 		}
 		if !w.released {
@@ -173,10 +195,18 @@ func (b *service) pendingWelcome(st agentapi.Station, now time.Time, step welcom
 			}
 			b.recordWelcome(st.Device, "release-sent")
 			w.released = true
+			if w.windows {
+				w.drainUntil = now.Add(2 * time.Second)
+			}
 			b.welcomes[mac] = w
 		}
 		if step == visibleStep {
-			delete(b.welcomes, mac)
+			if now.Before(w.drainUntil) {
+				w.seen = true
+				b.welcomes[mac] = w
+			} else {
+				delete(b.welcomes, mac)
+			}
 		}
 		return true
 	}
@@ -213,6 +243,9 @@ func systemProbe(r *http.Request) string {
 		}
 	case "www.msftconnecttest.com":
 		if path == "/connecttest.txt" {
+			if documentNavigation(r) {
+				return "windows-browser"
+			}
 			return "windows"
 		}
 		if path == "/redirect" {
@@ -225,35 +258,66 @@ func systemProbe(r *http.Request) string {
 	}
 	return ""
 }
-func (b *service) welcomeRequest(ctx context.Context, ip netip.Addr, kind string) bool {
+
+type probeAction int
+
+const (
+	probeDenied probeAction = iota
+	probeAccepted
+	probeDraining
+)
+
+func (b *service) welcomeRequest(ctx context.Context, ip netip.Addr, kind string) probeAction {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if len(b.welcomes) == 0 || ctx.Err() != nil {
-		return false
+		return probeDenied
 	}
 	_, s, err := b.collect(ctx)
 	if err != nil || ctx.Err() != nil {
-		return false
+		return probeDenied
 	}
-	st := s.ForAddress(ip)
+	return b.classifyWelcome(s.ForAddress(ip), time.Now(), kind)
+}
+
+func (b *service) classifyWelcome(st agentapi.Station, now time.Time, kind string) probeAction {
 	step := probeStep
 	if kind == "visible" {
 		step = visibleStep
-	}
-	ok := b.pendingWelcome(st, time.Now(), step)
-	if !ok {
-		kind += "-denied"
-	} else if kind != "visible" {
-		kind += "-302"
+	} else if kind == "windows" {
+		step = windowsStep
 	}
 	id := st.Device
 	if id == "" {
 		id = "unverified"
 	}
+	if !b.pendingWelcome(st, now, step) {
+		if step == windowsStep && b.pendingWelcome(st, now, drainStep) {
+			b.recordWelcome(id, "windows-recheck")
+			return probeDraining
+		}
+		b.recordWelcome(id, kind+"-denied")
+		return probeDenied
+	}
+	if kind != "visible" {
+		kind += "-" + strconv.Itoa(probeStatus(kind))
+	}
 	b.recordWelcome(id, kind)
-	return ok
+	return probeAccepted
 }
-func probeHandler(check func(context.Context, netip.Addr, string) bool) http.Handler {
+
+func probeStatus(kind string) int {
+	switch kind {
+	case "windows":
+		return http.StatusOK
+	case "windows-redirect", "windows-browser":
+		return http.StatusTemporaryRedirect
+	default:
+		return http.StatusFound
+	}
+}
+
+func probeHandler(check func(context.Context, netip.Addr, string) probeAction) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Connection", "close")
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -262,8 +326,18 @@ func probeHandler(check func(context.Context, netip.Addr, string) bool) http.Han
 		if kind := systemProbe(r); err == nil && lanSubnet.Contains(peer.Addr()) && kind != "" {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
-			if check(ctx, peer.Addr(), kind) {
-				http.Redirect(w, r, lanURL, http.StatusFound)
+			switch check(ctx, peer.Addr(), kind) {
+			case probeDraining:
+				replyNCSI(ctx, w, ncsiTransport)
+				return
+			case probeAccepted:
+				if kind == "windows" {
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+					io.WriteString(w, windowsNotice)
+					return
+				}
+				http.Redirect(w, r, lanURL, probeStatus(kind))
 				return
 			}
 		}

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"strings"
@@ -56,14 +58,19 @@ func TestWelcomeLimitedToFreshAuthorizedSessions(t *testing.T) {
 	}
 }
 func TestProbeIsolation(t *testing.T) {
-	h := probeHandler(func(_ context.Context, ip netip.Addr, _ string) bool { return ip.String() == "192.168.8.33" })
+	h := probeHandler(func(_ context.Context, ip netip.Addr, _ string) probeAction {
+		if ip.String() == "192.168.8.33" {
+			return probeAccepted
+		}
+		return probeDenied
+	})
 	for _, tc := range []struct {
 		url     string
 		allowed bool
 	}{
 		{"captive.apple.com/hotspot-detect.html", true},
-		{"www.msftconnecttest.com/connecttest.txt", true},
-		{"www.msftconnecttest.com/redirect", true},
+		{"www.msftconnecttest.com/redirect?next=example.org", false},
+		{"www.msftconnecttest.com.evil/redirect", false},
 		{"www.msftncsi.com/ncsi.txt", true},
 		{"www.msftncsi.com/redirect", false},
 		{"www.msftconnecttest.com/connecttest.txt?target=example.org", false},
@@ -95,6 +102,112 @@ func TestProbeIsolation(t *testing.T) {
 			} else if w.Code != 404 || w.Header().Get("Location") != "" {
 				t.Fatal("unexpected redirect")
 			}
+		}
+	}
+}
+
+func TestWindowsProbeThenBrowser(t *testing.T) {
+	for _, tc := range []struct {
+		path       string
+		navigation bool
+		want       int
+	}{
+		{"/connecttest.txt", false, 200},
+		{"/connecttest.txt", true, 307},
+		{"/redirect", false, 307},
+		{"/redirect", true, 307},
+	} {
+		for _, allowed := range []bool{false, true} {
+			req := httptest.NewRequest("GET", tc.path, nil)
+			req.Host = "WWW.MSFTCONNECTTEST.COM:80"
+			req.RemoteAddr = "192.168.8.33:1234"
+			if tc.navigation {
+				req.Header.Set("Sec-Fetch-Mode", "navigate")
+				req.Header.Set("Sec-Fetch-Dest", "document")
+			}
+			w := httptest.NewRecorder()
+			probeHandler(func(context.Context, netip.Addr, string) probeAction {
+				if allowed {
+					return probeAccepted
+				}
+				return probeDenied
+			}).ServeHTTP(w, req)
+			location := w.Header().Get("Location")
+			if !allowed {
+				if w.Code != 404 || location != "" || w.Body.Len() != 0 {
+					t.Fatal("unverified station received portal")
+				}
+				continue
+			}
+			if w.Code != tc.want || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+				t.Fatal(tc, w.Code)
+			}
+			if tc.want == 307 && location != lanURL {
+				t.Fatal("wrong portal target")
+			}
+			if tc.want == 200 && (location != "" || !strings.Contains(w.Body.String(), lanURL) || strings.Contains(w.Body.String(), "Microsoft Connect Test")) {
+				t.Fatal("unexpected probe body")
+			}
+		}
+	}
+}
+
+func TestWindowsConcurrentProbeDuringRelease(t *testing.T) {
+	b := service{wirelessOK: true, gatewayOK: true, synced: map[string]bool{"a": true}, providerEnabled: map[string]bool{"p": true}}
+	b.Owners = []owner{{KeyID: "k", policy: policy{ID: "a", WiFi: true, Models: []string{"p/m"}}}}
+	st := agentapi.Station{Binding: agentapi.Binding{Account: "a", Device: "device", CredentialVersion: "k"}, Identity: gateway.Identity{Session: "s"}, Active: true, Enabled: true, Models: map[string]bool{"p/m": true}}
+	var signals []bool
+	b.notify = func(_ string, on bool) bool { signals = append(signals, on); return true }
+	t0 := time.Now()
+	b.startWelcome("sta", join{key: "k", session: "s"}, t0)
+	if b.classifyWelcome(st, t0, "windows") != probeAccepted || b.classifyWelcome(st, t0, "windows-redirect") != probeAccepted || len(signals) != 1 {
+		t.Fatal("background probe released the station")
+	}
+	if !b.pendingWelcome(st, t0, navigationStep) || b.classifyWelcome(st, t0.Add(70*time.Millisecond), "windows") != probeDraining {
+		t.Fatal("late NCSI probe did not pass through")
+	}
+	if b.classifyWelcome(st, t0.Add(140*time.Millisecond), "visible") != probeAccepted || b.classifyWelcome(st, t0.Add(200*time.Millisecond), "windows") != probeDraining {
+		t.Fatal("late probe after visibility")
+	}
+	other := st
+	other.Identity.Session = "different"
+	if b.classifyWelcome(other, t0, "windows") != probeDenied || b.classifyWelcome(st, t0, "windows-redirect") != probeDenied || b.classifyWelcome(st, t0.Add(2*time.Second), "windows") != probeDenied {
+		t.Fatal("session scope")
+	}
+	b.sweepWelcomes(t0.Add(3 * time.Second))
+	if len(b.welcomes) != 0 || len(signals) != 2 || !signals[0] || signals[1] {
+		t.Fatal("incorrect cleanup")
+	}
+}
+
+type probeTransport func(*http.Request) (*http.Response, error)
+
+func (f probeTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestNCSIRequiresRealResponse(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		body string
+		want int
+	}{
+		{200, "Microsoft Connect Test", 200},
+		{200, "Microsoft Connect Test extra", 502},
+		{302, "Microsoft Connect Test", 502},
+		{200, "upstream portal", 502},
+		{0, "", 502},
+	} {
+		w := httptest.NewRecorder()
+		replyNCSI(context.Background(), w, probeTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() != "http://www.msftconnecttest.com/connecttest.txt" || len(r.Header) != 0 {
+				t.Fatal("unexpected upstream request")
+			}
+			if tc.code == 0 {
+				return nil, context.DeadlineExceeded
+			}
+			return &http.Response{StatusCode: tc.code, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+		}))
+		if w.Code != tc.want || (w.Code == 200 && w.Body.String() != tc.body) || (w.Code != 200 && w.Body.Len() != 0) {
+			t.Fatal("incorrect NCSI response", tc, w.Code)
 		}
 	}
 }
