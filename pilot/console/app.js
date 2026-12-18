@@ -124,7 +124,7 @@ async function api(body,signal){
  if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('管理接口不可用，请刷新页面或检查后台服务。');
  const data=await r.json().catch(()=>null);
  if(!data||data.unavailable)throw Error('暂时无法连接路由器，请检查管理网线。');
- if(!r.ok||data.error)throw new Error(({discovery:'请重新拉取模型并核对密钥和地址。',credential:'无法读取凭据，请核对本机密钥和备份。',history:'已有接入或用量记录，请保留停用账号。',endpoint:'请检查协议、供应商名称、模型 ID、密钥及可解析的公网 HTTPS 地址。',invalid:'请检查账号、授权模型及额度',duplicate:'该名称已使用，请增加区分信息',conflict:'配置已变更，请刷新后再试',provider:'供应商设置未完成，请检查凭据并重新保存'})[data.error]||'无法确认操作结果，请刷新核对。');
+ if(!r.ok||data.error)throw new Error(({discovery:'请重新拉取模型并核对密钥和地址。',credential:'无法读取凭据，请核对本机密钥和备份。',history:'已有接入或用量记录，请保留停用账号。',endpoint:'请核对协议、供应商、密钥和模型。地址须使用公网 HTTPS 域名或内网固定 IPv4。',invalid:'请检查账号、授权模型及额度',duplicate:'该名称已使用，请增加区分信息',conflict:'配置已变更，请刷新后再试',provider:'供应商设置未完成，请检查凭据并重新保存'})[data.error]||'无法确认操作结果，请刷新核对。');
  return data;
 }
 async function act(fn){if(busy)return;busy=true;$('#alert').hidden=true;$('#warning').textContent='';try{await fn()}catch(e){const target=modal.open?$('#warning'):$('#alert');target.textContent=e.message;target.hidden=false}finally{busy=false}}
@@ -448,7 +448,7 @@ function providerForm(id='',variants=[]){
   fields.push(field('名称',name),optionsRow('上游协议',Object.entries(protocols),protocol,v=>{
    if(v===protocol)return;
    protocol=v;url.value='';url.placeholder=v==='chat'?'https://api.example.com/v1':'https://api.example.com';reset(true);
-  }),field('Base URL',url));
+  }),field('Base URL',url),node('small','公网使用 HTTPS 域名。可信内网可填固定地址，如 http://192.168.8.20:11434/v1。'));
  }
  function form(){
   if(!entry.hidden&&input.value.trim())commit();
@@ -456,7 +456,7 @@ function providerForm(id='',variants=[]){
   const keys=rows.map(({ref,key,off,offered,excluded})=>({ref,key,off,skip:(offered||[]).flatMap((m,i)=>excluded.has(m)?[i]:[])}));
   const change={id,keys,revision:pool?.revision};
   if(!id){
-   if(!name.value.trim()||!url.value.startsWith('https://')||!url.checkValidity())throw Error('请填写名称和公网 HTTPS 地址。');
+   if(!name.value.trim()||!/^https?:\/\//.test(url.value)||!url.checkValidity())throw Error('请填写名称和完整的服务地址。');
    Object.assign(change,{name:name.value.trim(),protocol,url:url.value.trim()});
   }
   return change;

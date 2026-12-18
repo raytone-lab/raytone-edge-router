@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -48,7 +49,13 @@ func ValidCustom(ctx context.Context, s Spec) bool {
 		return false
 	}
 	u, e := url.Parse(s.URL)
-	if e != nil || u.Scheme != "https" || u.User != nil || !hostName.MatchString(u.Host) || !basePath.MatchString(u.Path) || s.URL != "https://"+u.Host+u.Path {
+	if e != nil || u.User != nil || !basePath.MatchString(u.Path) || s.URL != u.Scheme+"://"+u.Host+u.Path {
+		return false
+	}
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil {
+		return validLANEndpoint(u, ip)
+	}
+	if u.Scheme != "https" || !hostName.MatchString(u.Host) {
 		return false
 	}
 	ips, e := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Host)
@@ -63,6 +70,41 @@ func ValidCustom(ctx context.Context, s Spec) bool {
 	}
 	return true
 }
+
+// An administrator can explicitly select a private model server. Never
+// resolve a hostname into this exception, even when upstream DNS is down.
+func validLANEndpoint(u *url.URL, ip netip.Addr) bool {
+	if !ip.Is4() || !ip.IsPrivate() || ip.String() == "192.168.8.1" || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	if u.Host != ip.String() {
+		port, err := strconv.ParseUint(u.Port(), 10, 16)
+		if err != nil || u.Host != ip.String()+":"+strconv.FormatUint(port, 10) || (port < 1024 && port != 80 && port != 443) {
+			return false
+		}
+	}
+	local, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, addr := range local {
+		prefix, err := netip.ParsePrefix(addr.String())
+		if err != nil || !prefix.Contains(ip) {
+			continue
+		}
+		if prefix.Addr() == ip {
+			return false
+		}
+		if prefix.Bits() < 31 {
+			network := prefix.Masked().Addr()
+			if ip == network || !prefix.Contains(ip.Next()) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func ValidKey(key string) bool {
 	return len(key) >= 10 && len(key) <= 1024 && strings.IndexFunc(key, func(c rune) bool { return c < 33 || c > 126 }) < 0
 }

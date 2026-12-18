@@ -10,6 +10,28 @@ import (
 	"testing"
 )
 
+func TestPrivateModelEndpoint(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // Offline LAN endpoints must not depend on DNS.
+	for _, endpoint := range []string{"http://192.168.8.20:11434/v1", "https://172.16.33.5:8443", "http://10.21.23.200", "https://192.168.8.22:443/api/v1"} {
+		if !ValidCustom(ctx, Spec{Name: "LAN", Protocol: "chat", URL: endpoint}) {
+			t.Error("rejected LAN endpoint", endpoint)
+		}
+	}
+	for _, endpoint := range []string{
+		"http://192.168.8.1:8080/v1", "https://127.0.0.1", "http://169.254.169.254",
+		"http://224.0.0.1", "http://100.64.0.1", "http://8.8.8.8", "http://example.org",
+		"http://[::ffff:10.2.3.4]", "http://[10.2.3.4]", "http://10.0.001.5", "http://10.1.2.3:",
+		"http://10.1.2.3:0", "http://10.1.2.3:22", "http://10.1.2.3:65536", "http://10.1.2.3:080",
+		"http://user@10.1.2.3", "http://10.1.2.3?q", "http://10.1.2.3#x", "http://10.1.2.3/../api",
+		"http://10.1.2.3/%2fadmin", "ftp://10.1.2.3",
+	} {
+		if ValidCustom(ctx, Spec{Name: "LAN", Protocol: "anthropic", URL: endpoint}) {
+			t.Error("accepted invalid endpoint", endpoint)
+		}
+	}
+}
+
 type providerTransport func(*http.Request) (*http.Response, error)
 
 func (f providerTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
