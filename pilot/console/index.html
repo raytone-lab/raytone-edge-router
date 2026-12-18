@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>在线设备 · Raytone Edge Router</title>
   <link rel="stylesheet" href="/app.css">
+  <script defer src="/uplinks.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -16,8 +17,17 @@
 <label>OpenWrt 管理员密码<input type="password" autocomplete="current-password" required maxlength="512"></label>
 <button class="primary">登录</button><p role="alert"></p></form></section>
 <main class="wrap" hidden>
-  <nav><a href="#devices">在线设备</a><a href="#accounts">Wi-Fi 账号</a><a href="#audit">用量审计</a><a href="#providers">供应商与模型</a></nav>
+  <nav><a href="#devices">在线设备</a><a href="#accounts">Wi-Fi 账号</a><a href="#audit">用量审计</a><a href="#providers">供应商与模型</a><a href="#uplinks">上游 Wi-Fi</a></nav>
   <p id="alert" role="alert" hidden></p>
+  <div id="uplinks" hidden>
+    <div class="line title"><h1>上游 Wi-Fi</h1><button class="primary" id="addUplink" disabled>添加 Wi-Fi</button></div>
+    <section class="relayPanel">
+      <div class="line"><h2>连接优先级</h2><div class="relayAuto">断网自动切换<button id="relayAuto" role="switch" aria-label="断网自动切换" class="switch" aria-checked="false" disabled></button></div></div>
+      <p>断网后从上往下尝试，当前网络正常时保持连接。</p>
+      <div id="relays"></div>
+    </section>
+    <p id="relayNote" role="status"></p>
+  </div>
   <div id="accounts" hidden>
     <div class="line title"><h1>Wi-Fi 账号</h1><button class="primary" id="create">新建账号</button></div>
     <div class="line"><span id="health"></span></div>

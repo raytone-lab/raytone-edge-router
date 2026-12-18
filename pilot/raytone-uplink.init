@@ -3,8 +3,18 @@
 START=99
 STOP=9
 USE_PROCD=1
+relay_dir=/var/run/raytone-uplink
 
 start_service() {
+    [ ! -L "$relay_dir" ] || return 1
+    mkdir -p "$relay_dir" || return 1
+    chown root:network "$relay_dir" && chmod 710 "$relay_dir" || return 1
+    rm -f "$relay_dir/request" "$relay_dir/reply" "$relay_dir/next"
+    mkfifo -m 600 "$relay_dir/request" || return 1
+    chown root:network "$relay_dir/request" && chmod 620 "$relay_dir/request" || return 1
+    if [ ! -e /etc/config/raytone_uplink ]; then
+        (umask 077; set -C; echo "config relay 'main'" > /etc/config/raytone_uplink) || return 1
+    fi
     procd_open_instance
     procd_set_param command /bin/sh /etc/init.d/raytone-uplink watch
     procd_set_param respawn 3600 4 5
@@ -149,6 +159,10 @@ relay_recover() {
 
 relay_tick() {
     local selected
+    if [ "$(uci -q get raytone_uplink.main.enabled)" = 0 ]; then
+        failures=0
+        return 0
+    fi
     selected=$(relay_active)
     if [ -z "$selected" ] || ! relay_wireless_route || [ -n "$(uci changes)" ]; then
         failures=0
@@ -165,16 +179,39 @@ relay_tick() {
     relay_recover "$selected"
 }
 
+# A single reader serializes console changes with automatic recovery. The pipe
+# carries one bounded JSON line. Credentials never enter command arguments.
+relay_console() {
+    local input="$1"
+    printf '%s\n' "$input" | /usr/bin/ucode /usr/libexec/raytone-uplink.uc > "$relay_dir/next" 2>/dev/null || return 1
+    chown root:network "$relay_dir/next" && chmod 640 "$relay_dir/next" &&
+        mv -f "$relay_dir/next" "$relay_dir/reply"
+}
+
 relay_watch() {
     umask 077
     exec 9>/var/run/raytone-uplink.lock
     flock -n 9 || exit 1
+    exec 7<>"$relay_dir/request"
     last=''
     failures=0
+    local next now delay line rc
+    read -r now _ < /proc/uptime
+    next=$((${now%%.*}+20))
     while :; do
-        sleep 20 9>&-
-        relay_tick 9>&-
-        [ "$?" != 2 ] || sleep 880 9>&-
+        read -r now _ < /proc/uptime
+        delay=$((next-${now%%.*}))
+        if [ "$delay" -le 0 ]; then
+            relay_tick 9>&- 7>&-
+            rc=$?
+            read -r now _ < /proc/uptime
+            delay=20
+            [ "$rc" != 2 ] || delay=900
+            next=$((${now%%.*}+delay))
+        elif IFS= read -r -t "$delay" line <&7; then
+            relay_console "$line" 9>&- 7>&-
+            unset line
+        fi
     done
 }
 

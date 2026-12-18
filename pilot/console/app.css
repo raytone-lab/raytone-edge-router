@@ -160,3 +160,44 @@ span.prefer{background:#e3f5ed;color:#086655;font-weight:600;padding:2px 9px;bor
  #bills .item{display:grid;gap:4px}
 }
 .copyBuffer{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none}
+
+.relayPanel>p{margin-top:0}
+.relayAuto,.relayTools,.relayMoves,.relayRow,.relayChoice{display:flex;align-items:center;gap:12px}
+.relayAuto{font-size:14px;font-weight:550}
+.relayAuto .switch{position:relative;right:auto}
+.relayRow{display:grid;grid-template-columns:34px minmax(0,1fr) auto 80px 156px;gap:18px;padding:18px 0;border-top:1px solid var(--edge)}
+#relays{margin-top:16px}
+.relayRow:last-child{padding-bottom:0}
+.relayRank{height:32px;width:32px;display:grid;place-items:center;background:#f1f5f6;border-radius:9px;font-weight:600;color:#45646a}
+.relayRow .actions{justify-content:flex-end}
+.relayName,.relayChoice strong{overflow-wrap:anywhere;white-space:pre-wrap}
+.relayPanel small,.relayChoice small{display:block;color:var(--muted);font-size:13px;margin-top:4px;font-weight:400}
+.relayMoves{gap:4px}
+.relayMoves button{width:35px;height:35px;padding:6px}
+.relayMoves button:disabled,.relayChoice:disabled,.relayTools button:disabled,#uplinks button:disabled{opacity:.45;cursor:default}
+.relayTools{margin:20px 0 14px 0}
+.relayTools button,.relayChoice span{flex:none}
+.relayTools select{margin:0;flex:1;min-width:0}
+.relayResults{margin-top:12px;max-height:min(54vh,540px);overflow:auto;color:var(--muted)}
+.relayChoice{justify-content:space-between;text-align:left;width:100%;padding:12px 10px;border:none;border-radius:0;border-bottom:1px solid var(--edge);color:inherit}
+.relayChoice strong{color:#173239;font-size:15px}
+.relayEmpty{padding:28px 0;text-align:center}
+@media(max-width:760px){
+ nav{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;gap:18px;white-space:nowrap}
+ .relayRow{grid-template-columns:30px 1fr auto;gap:10px}
+ .relayRow .actions{grid-column:2/4;grid-row:2;justify-content:start;gap:7px}
+ .relayMoves{grid-row:2;grid-column:3;z-index:1}
+ .relayRow .actions{padding-right:72px}
+ .relayTools{gap:6px}
+ .relayTools select{padding:6px}
+ .relayPanel>p{font-size:13px}
+ .relayRow .badge{padding:4px 7px}
+ .relayRank{height:28px;width:28px}
+}
+.relayPicked{padding:14px;background:#eff7f5;border-radius:10px;margin-top:16px;white-space:pre-wrap}
+.relayPicked small{display:block;color:var(--muted);margin-top:4px}
+.relayFooter.item{padding:17px 0 0}
+@media(max-width:430px){
+ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:0 4px}
+ nav a{padding:10px 1px 8px;text-align:center}
+}

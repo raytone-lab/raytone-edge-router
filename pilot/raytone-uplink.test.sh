@@ -7,12 +7,14 @@ usable=other
 last=''
 failures=0
 manual=0
+automatic=1
 missing=
 wired=0
 changed=''
 transitions=''
 logger() { :; }
 uci() {
+    if [ "${3:-}" = raytone_uplink.main.enabled ]; then printf "%s" "$automatic"; return 0; fi
     if [ "$1" = changes ]; then printf '%s' "$changed"; else echo 'main other third fallback'; fi
 }
 relay_active() { if [ "$manual" = 0 ]; then printf '%s' "$current_link"; fi; }
@@ -43,6 +45,7 @@ rc=0; three_checks || rc=$?
 assert_is 2 "$rc"
 assert_is ' main other third fallback' "$transitions"
 transitions=''
+automatic=0; three_checks; assert_is '' "$transitions"; automatic=1
 wired=1; three_checks
 wired=0; changed=yes; three_checks
 changed=''; manual=1; three_checks

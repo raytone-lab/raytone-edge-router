@@ -19,6 +19,7 @@ const managementIP = "192.168.8.2"
 
 type consoleHandler struct {
 	service  *service
+	relayMu  sync.Mutex
 	mu       sync.Mutex
 	sessions map[string]time.Time
 	attempt  time.Time
@@ -95,10 +96,10 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" {
-		name := map[string]string{"/": "index.html", "/app.css": "app.css", "/app.js": "app.js"}[r.URL.Path]
+		name := map[string]string{"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/uplinks.js": "uplinks.js"}[r.URL.Path]
 		if name != "" {
 			data, _ := console.Assets.ReadFile(name)
-			w.Header().Set("Content-Type", map[string]string{"index.html": "text/html", "app.css": "text/css", "app.js": "text/javascript"}[name]+"; charset=utf-8")
+			w.Header().Set("Content-Type", map[string]string{"index.html": "text/html", "app.css": "text/css", "app.js": "text/javascript", "uplinks.js": "text/javascript"}[name]+"; charset=utf-8")
 			w.Write(data)
 			return
 		}
@@ -138,6 +139,10 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if logout {
 		respond(w, 200, object{})
+		return
+	}
+	if r.URL.Path == "/api/uplinks" {
+		h.uplinks(w, r, raw)
 		return
 	}
 	var c command

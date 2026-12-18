@@ -588,8 +588,10 @@ function providerForm(id='',variants=[]){
 $('#addProvider').onclick=()=>act(async()=>{state=await api();chooseProvider()});
 $('#create').onclick=()=>act(async()=>{state=await api();edit()});
 $('#filter').onchange=e=>{filter=e.target.value;session='';act(()=>bills())};
+const uplinkPage=createUplinkPage();
 async function loadPage(){
  const tab=location.hash;
+ if(tab==='#uplinks')return uplinkPage.load();
  const data=await api();if(tab!==location.hash)return;state=data;
  if(tab==='#accounts')showAccounts();else if(tab==='#providers')providers();else if(tab==='#audit'){
  $('#filter').replaceChildren(new Option('全部账号',''),...state.accounts.map(({policy:a})=>new Option(a.name,a.id)));$('#filter').value=filter;await bills();}
