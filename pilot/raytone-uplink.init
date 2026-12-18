@@ -1,0 +1,181 @@
+#!/bin/sh /etc/rc.common
+# Raytone Edge Router. One DHCP client, ordered recovery, no routine failback.
+START=99
+STOP=9
+USE_PROCD=1
+
+start_service() {
+    procd_open_instance
+    procd_set_param command /bin/sh /etc/init.d/raytone-uplink watch
+    procd_set_param respawn 3600 4 5
+    procd_close_instance
+}
+
+# An empty result also covers manual selections, ambiguous clients and
+# uncommitted settings. Do not take ownership of those configurations.
+relay_active() {
+    ucode -e '
+        import { cursor } from "uci";
+        let c = cursor(), active = [], profiles = c.get("raytone_uplink","main","priority");
+        if (type(profiles) != "array" || c.get("network","wwan","proto") != "dhcp") exit(1);
+        c.foreach("wireless", "wifi-iface", function(s) {
+            if (s.mode == "sta" && s.disabled != "1" && s.network == "wwan")
+                push(active, s[".name"]);
+        });
+        if (length(active) == 1 && index(profiles,active[0]) >= 0) print(active[0]);
+    '
+}
+
+# Only swap two known clients; never rewrite a PSK, AP or another network.
+# Re-read the current selection before committing, including during retries.
+relay_select() {
+    local reset=''
+    # netifd may retain a stale AP when only the STA changes on the same channel.
+    if [ "$(uci -q get "wireless.$1.device")" = radio1 ] &&
+        [ "$(uci -q get "wireless.$2.device")" = radio1 ] &&
+        [ "$(uci -q get "raytone_uplink.main.$2")" = "$(uci -q get wireless.radio1.channel)" ]; then
+        reset=radio1
+    fi
+    [ -z "$(uci changes)" ] || return 1
+    [ "$(relay_active)" = "$1" ] || return 1
+    [ "$1" != "$2" ] || return 0
+    ucode -e '
+        import { cursor } from "uci";
+        let c = cursor(), old = ARGV[0], next = ARGV[1];
+        let profiles = c.get("raytone_uplink","main","priority");
+        for (let id in [old,next]) {
+            if (index(profiles,id) < 0 || c.get("wireless",id,"mode") != "sta"
+                || c.get("wireless",id,"network") != "wwan") exit(1);
+        }
+        if (c.get("wireless",old,"disabled") == "1" ||
+            c.get("wireless",next,"disabled") != "1") exit(1);
+        let radio = c.get("wireless",next,"device");
+        let ch = c.get("raytone_uplink","main",next);
+        if (radio == "radio1" && index(["36","40","44","48","149","157","161","auto"],ch) < 0) exit(1);
+        if (radio == "radio0" && ch != "auto") exit(1);
+        if (radio != "radio0" && radio != "radio1") exit(1);
+        // On this board 80 MHz on the upper band includes a NO-IR
+        // secondary channel. Keep the local AP usable on legal primaries.
+        let width = index(["149","157","161"], ch) >= 0 ? "HE20" : "HE80";
+        if (!c.set("wireless",old,"disabled","1") ||
+            !c.set("wireless",next,"disabled","0") ||
+            !c.set("wireless","radio1","channel",radio == "radio1" ? ch : "36") ||
+            !c.set("wireless","radio1","htmode",width) ||
+            !c.commit("wireless")) exit(1);
+    ' -- "$1" "$2" || return 1
+    logger -t raytone-uplink "selected $2"
+    if [ -n "$reset" ]; then
+        /sbin/wifi up "$reset"
+    else
+        /sbin/wifi reload
+    fi
+}
+
+relay_route() {
+    ip -4 route get 1.1.1.1 2>/dev/null | awk 'NR==1{for(i=1;i<NF;i++)if($i=="dev"){print $(i+1);exit}}'
+}
+
+relay_wireless_route() {
+    case "$(relay_route)" in ''|phy*-sta*) return 0;; *) return 1;; esac
+}
+
+relay_link() {
+    local dev
+    dev=$(relay_route)
+    case "$dev" in phy*-sta*) ;; *) return 1;; esac
+    [ "$(ifstatus wwan | jsonfilter -e '@.l3_device')" = "$dev" ] &&
+        [ "$(iw dev "$dev" link 2>/dev/null | sed -n 's/^[[:space:]]*SSID: //p')" = "$(uci -q get "wireless.$1.ssid")" ] &&
+        [ "$(cat /sys/class/net/phy1-ap0/carrier 2>/dev/null)" = 1 ] &&
+        [ "$(cat /sys/class/net/phy0-ap0/carrier 2>/dev/null)" = 1 ]
+}
+
+relay_internet() {
+    # A lease or a successful TCP handshake cannot detect an upstream portal.
+    local url result
+    for url in https://connectivitycheck.platform.hicloud.com/generate_204 https://connect.rom.miui.com/generate_204; do
+        result=$(wget -4 --no-proxy -T 4 -O /dev/null "$url" 2>&1) || continue
+        case "$result" in *'Download completed (0 bytes)'*) return 0;; esac
+    done
+    [ "$(wget -4 --no-proxy -T 4 -q -O - http://www.msftconnecttest.com/connecttest.txt 2>/dev/null | head -c 64)" = 'Microsoft Connect Test' ]
+}
+
+relay_wait() {
+    local left=25 ap
+    while [ "$left" -gt 0 ]; do
+        sleep 1
+        left=$((left-1))
+        if [ "$left" = 19 ]; then
+            for ap in phy0-ap0 phy1-ap0; do
+                if [ "$(cat /sys/class/net/$ap/carrier 2>/dev/null)" = 0 ]; then
+                    ubus call "hostapd.$ap" update_beacon >/dev/null 2>&1 || :
+                fi
+            done
+        fi
+        relay_link "$1" || continue
+        relay_internet && return 0
+        sleep 2
+        relay_link "$1" && relay_internet && return 0
+        return 1
+    done
+    return 1
+}
+
+# LuCI can remove a saved profile without editing our priority list.
+# Skip stale entries, but still abort on a concurrent selection or commit failure.
+relay_candidate() {
+    [ "$(uci -q get "wireless.$1.mode")" = sta ] &&
+        [ "$(uci -q get "wireless.$1.network")" = wwan ] &&
+        [ -n "$(uci -q get "raytone_uplink.main.$1")" ]
+}
+
+relay_recover() {
+    local initial="$1" active="$1" next
+    for next in $(uci -q get raytone_uplink.main.priority); do
+        [ "$next" != "$initial" ] || continue
+        relay_wireless_route || return 1
+        relay_candidate "$next" || continue
+        relay_select "$active" "$next" || return 1
+        active="$next"
+        if relay_wait "$active"; then
+            logger -t raytone-uplink "verified $active"
+            return 0
+        fi
+    done
+    # Retain the original LAN path if none of the candidates has Internet.
+    relay_wireless_route && relay_select "$active" "$initial" || return 1
+    logger -t raytone-uplink 'no usable alternative, hold for 15 minutes'
+    return 2
+}
+
+relay_tick() {
+    local selected
+    selected=$(relay_active)
+    if [ -z "$selected" ] || ! relay_wireless_route || [ -n "$(uci changes)" ]; then
+        failures=0
+        return 0
+    fi
+    if [ "$selected" != "$last" ]; then failures=0; last="$selected"; fi
+    if relay_link "$selected" && relay_internet; then
+        failures=0
+        return 0
+    fi
+    failures=$((failures+1))
+    [ "$failures" -ge 3 ] || return 0
+    failures=0
+    relay_recover "$selected"
+}
+
+relay_watch() {
+    umask 077
+    exec 9>/var/run/raytone-uplink.lock
+    flock -n 9 || exit 1
+    last=''
+    failures=0
+    while :; do
+        sleep 20 9>&-
+        relay_tick 9>&-
+        [ "$?" != 2 ] || sleep 880 9>&-
+    done
+}
+
+if [ "${1:-}" = watch ]; then relay_watch; exit 1; fi
