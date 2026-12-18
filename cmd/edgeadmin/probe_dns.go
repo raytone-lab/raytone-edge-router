@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"net"
 	"net/netip"
@@ -102,20 +103,57 @@ func (p *probeName) signalRefresh() bool {
 	return false
 }
 
+// Only a Windows A lookup on an authorized new Wi-Fi session may use the
+// local HTTP listener when the resolver cannot supply an address. Never
+// replace actual records, truncated answers or signed DNS. The test-net
+// address is only routed inside the visitor rule. LuCI keeps its own IP.
+func windowsLocalAnswer(q, answer []byte) []byte {
+	p := probeQuestion(q)
+	if p == nil || (p.code != "windows" && p.code != "legacy") || q[2] != 1 || q[3] != 0 {
+		return nil
+	}
+	end := 12 + len(p.name) + 6
+	if len(q) != end && (len(q) != end+11 || binary.BigEndian.Uint32(q[end+5:]) != 0) {
+		return nil
+	}
+	if answer != nil {
+		if len(answer) < end || !bytes.Equal(answer[:2], q[:2]) || answer[2]&0xfa != 0x80 ||
+			answer[3]&0x70 != 0 || binary.BigEndian.Uint32(answer[4:]) != 1<<16 ||
+			!bytes.Equal(answer[12:end], q[12:end]) {
+			return nil
+		}
+		switch answer[3] & 15 {
+		case 0, 2, 5: // No data, SERVFAIL, or dnsmasq without an upstream.
+		default:
+			return nil
+		}
+	}
+	out := bytes.Clone(q[:end])
+	out[2], out[3], out[7], out[11] = 0x81, 0x80, 1, 0
+	return append(out, 0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4, 192, 0, 2, 1)
+}
+
 func probeReply(q []byte, resolver *net.UDPAddr, refresh func() bool) ([]byte, bool) {
 	c, err := net.DialUDP("udp4", nil, resolver)
 	if err != nil {
 		return nil, false
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(3 * time.Second))
+	wait := 3 * time.Second
+	if p := probeQuestion(q); p != nil && (p.code == "windows" || p.code == "legacy") {
+		wait = 900 * time.Millisecond
+	}
+	c.SetDeadline(time.Now().Add(wait))
 	if _, err = c.Write(q); err != nil {
 		return nil, false
 	}
 	var buf [4097]byte
 	n, err := c.Read(buf[:])
-	if err != nil || n < 12 || n == len(buf) || !bytes.Equal(q[:2], buf[:2]) || buf[2]&0x80 == 0 {
+	if err != nil {
 		return nil, false
+	}
+	if n < 12 || n == len(buf) || !bytes.Equal(q[:2], buf[:2]) || buf[2]&0x80 == 0 {
+		return []byte{}, false
 	}
 	if buf[3]&15 != 0 || buf[2]&2 != 0 || binary.BigEndian.Uint16(buf[6:]) == 0 {
 		return buf[:n], false
@@ -206,6 +244,17 @@ func (b *service) serveProbeDNS(conn *net.UDPConn, slots chan struct{}) {
 			event := p.code + "-dns"
 			if !ok {
 				event += "-unconfirmed"
+				if peer.Addr().Is4() {
+					if local := windowsLocalAnswer(q, out); local != nil {
+						ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+						active := b.welcomeRequest(ctx, peer.Addr(), p.code+"-dns-local") == probeAccepted
+						cancel()
+						if active {
+							conn.WriteToUDPAddrPort(local, peer)
+							return
+						}
+					}
+				}
 			}
 			if len(out) > 0 {
 				conn.WriteToUDPAddrPort(out, peer)

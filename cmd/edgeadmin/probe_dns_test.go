@@ -18,6 +18,53 @@ func dnsQuery(name string) []byte {
 	return append(q, 0, 0, 1, 0, 1)
 }
 
+func TestWindowsLocalAnswer(t *testing.T) {
+	for _, name := range []string{"WWW.msftconnecttest.com", "www.msftncsi.com"} {
+		q := dnsQuery(name)
+		original := bytes.Clone(q)
+		want := bytes.Clone(q)
+		want[2], want[3], want[7] = 129, 128, 1
+		want = append(want, 192, 12, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4, 192, 0, 2, 1)
+		if !bytes.Equal(windowsLocalAnswer(q, nil), want) || !bytes.Equal(q, original) {
+			t.Fatal("timeout must preserve the question and use TTL zero")
+		}
+		for _, code := range []byte{0, 2, 5} {
+			reply := bytes.Clone(q)
+			reply[2], reply[3] = 129, 128|code
+			if !bytes.Equal(windowsLocalAnswer(q, reply), want) {
+				t.Fatal(name, code)
+			}
+		}
+		empty := bytes.Clone(q)
+		empty[2], empty[3] = 129, 128
+		for pos, v := range map[int]byte{0: 10, 2: 131, 3: 160, 5: 2, 7: 1, 13: 'f'} {
+			bad := bytes.Clone(empty)
+			bad[pos] = v
+			if windowsLocalAnswer(q, bad) != nil {
+				t.Fatal("overwrote response", pos)
+			}
+		}
+		if windowsLocalAnswer(q, want) != nil || windowsLocalAnswer(q, []byte{}) != nil {
+			t.Fatal("replacement of an existing or malformed answer")
+		}
+		edns := append(bytes.Clone(q), 0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 0)
+		edns[11] = 1
+		if !bytes.Equal(windowsLocalAnswer(edns, nil), want) {
+			t.Fatal("plain EDNS")
+		}
+		edns[len(q)+7] = 128
+		q[len(q)-3] = 28
+		if windowsLocalAnswer(edns, nil) != nil || windowsLocalAnswer(q, nil) != nil {
+			t.Fatal("DNSSEC or AAAA")
+		}
+	}
+	for _, name := range []string{"example.org", "dns.msftncsi.com", "www.msftconnecttest.com.invalid", "captive.apple.com", "ping.omacom.io"} {
+		if windowsLocalAnswer(dnsQuery(name), nil) != nil {
+			t.Fatal("unrelated query", name)
+		}
+	}
+}
+
 func TestProbeDNSNames(t *testing.T) {
 	for name, code := range map[string]string{"Captive.APPLE.com": "apple", "www.msftconnecttest.com": "windows", "www.msftncsi.com": "legacy",
 		"ping.Omacom.io": "omarchy", "ping.ArchLinux.org": "arch",

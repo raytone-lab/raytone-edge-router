@@ -299,7 +299,7 @@ func (b *service) classifyWelcome(st agentapi.Station, now time.Time, kind strin
 		b.recordWelcome(id, kind+"-denied")
 		return probeDenied
 	}
-	if kind != "visible" {
+	if kind != "visible" && !strings.HasSuffix(kind, "-dns-local") {
 		kind += "-" + strconv.Itoa(probeStatus(kind))
 	}
 	b.recordWelcome(id, kind)

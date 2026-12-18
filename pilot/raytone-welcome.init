@@ -156,6 +156,7 @@ table inet raytone_welcome {
         @ih,0,128 == 0x474554202f7265646972656374204854 @ih,128,24 == 0x54502f counter goto coverage comment "/redirect"
     }
     chain coverage {
+        ip daddr 192.0.2.1 counter return comment "local-ncsi"
         ip daddr @targets counter return comment "known-v4"
         meta nfproto ipv4 counter return comment "other-v4"
         meta nfproto ipv6 counter comment "ipv6"
@@ -167,6 +168,7 @@ table inet raytone_welcome {
     }
     chain detect {
         type nat hook prerouting priority -101; policy accept;
+        iifname "br-lan" ip saddr 192.168.8.0/24 tcp dport 80 ether saddr @visitors ip daddr 192.0.2.1 counter redirect to :18886
         iifname "br-lan" ip saddr 192.168.8.0/24 tcp dport 80 ether saddr @visitors ip daddr @targets counter redirect to :18886
     }
 }

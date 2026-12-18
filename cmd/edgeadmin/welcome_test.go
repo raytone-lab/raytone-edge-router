@@ -160,6 +160,13 @@ func TestWindowsConcurrentProbeDuringRelease(t *testing.T) {
 	b.notify = func(_ string, on bool) bool { signals = append(signals, on); return true }
 	t0 := time.Now()
 	b.startWelcome("sta", join{key: "k", session: "s"}, t0)
+	if b.classifyWelcome(st, t0, "windows-dns-local") != probeAccepted || b.welcomes["sta"].windows ||
+		b.welcomeEvents[len(b.welcomeEvents)-1].Event != "windows-dns-local" {
+		t.Fatal("local DNS must not count as Windows HTTP or a page visit")
+	}
+	if b.classifyWelcome(st, t0.Add(welcomeWindow), "windows-dns-local") != probeDenied {
+		t.Fatal("expired DNS override")
+	}
 	if b.classifyWelcome(st, t0, "windows") != probeAccepted || b.classifyWelcome(st, t0, "windows-redirect") != probeAccepted || len(signals) != 1 {
 		t.Fatal("background probe released the station")
 	}
@@ -171,6 +178,10 @@ func TestWindowsConcurrentProbeDuringRelease(t *testing.T) {
 	}
 	other := st
 	other.Identity.Session = "different"
+	if b.classifyWelcome(st, t0.Add(time.Second), "windows-dns-local") != probeDenied ||
+		b.classifyWelcome(other, t0, "windows-dns-local") != probeDenied {
+		t.Fatal("DNS override survived release or changed sessions")
+	}
 	if b.classifyWelcome(other, t0, "windows") != probeDenied || b.classifyWelcome(st, t0, "windows-redirect") != probeDenied || b.classifyWelcome(st, t0.Add(2*time.Second), "windows") != probeDenied {
 		t.Fatal("session scope")
 	}
