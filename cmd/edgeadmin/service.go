@@ -237,6 +237,6 @@ func main() {
 			os.Exit(6)
 		}
 	}
-	go serve(management, &consoleHandler{service: b, sessions: map[string]time.Time{}, verify: checkAdmin, wired: wireless.OnManagementPort})
+	go serve(management, &consoleHandler{service: b, sessions: map[string]consoleSession{}, verify: checkAdmin, wiredMAC: wireless.ManagementMAC})
 	serve(lanAddress, b.public(api))
 }

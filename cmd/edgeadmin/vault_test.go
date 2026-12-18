@@ -6,6 +6,7 @@ import (
 	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,12 +32,12 @@ func TestCurrentPassword(t *testing.T) {
 	}
 	kid := a.KeyID
 	c := command{Action: "reveal", policy: a.policy}
-	h := consoleHandler{wired: func(string) bool { return true }, service: b, sessions: map[string]time.Time{"active": time.Now().Add(time.Minute)}}
+	h := consoleHandler{wiredMAC: func(netip.Addr) string { return testAdminMAC }, service: b, sessions: map[string]consoleSession{"active": {mac: testAdminMAC, expires: time.Now().Add(time.Minute)}}}
 	post := func(session string, cmd command) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(cmd)
 		r := httptest.NewRequest("POST", "/api/accounts", bytes.NewReader(body))
 		r.Host = management
-		r.RemoteAddr = managementIP + ":3333"
+		r.RemoteAddr = testAdminIP + ":3333"
 		r.Header.Set("X-Edge-Console", "1")
 		r.Header.Set("X-Edge-Session", session)
 		r.Header.Set("Origin", managementOrigin)
@@ -139,11 +140,11 @@ func TestProviderVault(t *testing.T) {
 	if _, err := b.dispatch(command{Action: "reveal-provider", Provider: change}); err == nil {
 		t.Fatal("private socket revealed key")
 	}
-	h := consoleHandler{wired: func(string) bool { return true }, service: b, sessions: map[string]time.Time{"active": time.Now().Add(time.Minute)}}
+	h := consoleHandler{wiredMAC: func(netip.Addr) string { return testAdminMAC }, service: b, sessions: map[string]consoleSession{"active": {mac: testAdminMAC, expires: time.Now().Add(time.Minute)}}}
 	for _, session := range []string{"", "active"} {
 		r := httptest.NewRequest("POST", "/api/accounts", strings.NewReader(`{"action":"reveal-provider","provider":{"id":"rb-kimi"}}`))
 		r.Host = management
-		r.RemoteAddr = managementIP + ":7777"
+		r.RemoteAddr = testAdminIP + ":7777"
 		r.Header.Set("Origin", managementOrigin)
 		r.Header.Set("X-Edge-Console", "1")
 		r.Header.Set("Content-Type", "application/json")

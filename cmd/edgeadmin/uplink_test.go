@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -10,11 +11,16 @@ import (
 
 func TestRelayManagementAccess(t *testing.T) {
 	wired := true
-	h := consoleHandler{wired: func(ip string) bool { return wired && ip == managementIP }, sessions: map[string]time.Time{"test": time.Now().Add(time.Minute)}}
+	h := consoleHandler{wiredMAC: func(ip netip.Addr) string {
+		if wired && ip.String() == testAdminIP {
+			return testAdminMAC
+		}
+		return ""
+	}, sessions: map[string]consoleSession{"test": {mac: testAdminMAC, expires: time.Now().Add(time.Minute)}}}
 	send := func(key, origin, body string) int {
 		r := httptest.NewRequest("POST", "/api/uplinks", strings.NewReader(body))
 		r.Host = management
-		r.RemoteAddr = managementIP + ":53000"
+		r.RemoteAddr = testAdminIP + ":53000"
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", origin)
 		r.Header.Set("X-Edge-Console", "1")

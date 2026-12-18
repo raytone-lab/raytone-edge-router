@@ -5,8 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -15,15 +15,19 @@ import (
 
 const management = "192.168.8.1:18882"
 const managementOrigin = "http://" + management
-const managementIP = "192.168.8.2"
+
+type consoleSession struct {
+	mac     string
+	expires time.Time
+}
 
 type consoleHandler struct {
 	service  *service
 	relayMu  sync.Mutex
 	mu       sync.Mutex
-	sessions map[string]time.Time
+	sessions map[string]consoleSession
 	attempt  time.Time
-	wired    func(string) bool
+	wiredMAC func(netip.Addr) string
 	verify   func(context.Context, string) bool
 }
 
@@ -56,7 +60,7 @@ func respond(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
 }
-func (h *consoleHandler) login(w http.ResponseWriter, r *http.Request, raw []byte) {
+func (h *consoleHandler) login(w http.ResponseWriter, r *http.Request, raw []byte, mac string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := time.Now()
@@ -70,8 +74,8 @@ func (h *consoleHandler) login(w http.ResponseWriter, r *http.Request, raw []byt
 		respond(w, 401, object{"error": "login"})
 		return
 	}
-	for id, end := range h.sessions {
-		if !now.Before(end) {
+	for id, session := range h.sessions {
+		if !now.Before(session.expires) {
 			delete(h.sessions, id)
 		}
 	}
@@ -80,7 +84,7 @@ func (h *consoleHandler) login(w http.ResponseWriter, r *http.Request, raw []byt
 		return
 	}
 	id := token(32)
-	h.sessions[id] = now.Add(30 * time.Minute)
+	h.sessions[id] = consoleSession{mac: mac, expires: now.Add(30 * time.Minute)}
 	respond(w, 200, object{"session": id})
 }
 func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -89,9 +93,14 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	origin := r.Header.Get("Origin")
-	if ip != managementIP || r.TLS != nil || r.Host != management || r.URL.IsAbs() || r.URL.RawQuery != "" || r.URL.ForceQuery || (origin != "" && origin != managementOrigin) || h.wired == nil || !h.wired(ip) {
+	if err != nil || !lanSubnet.Contains(peer.Addr()) || r.TLS != nil || r.Host != management || r.URL.IsAbs() || r.URL.RawQuery != "" || r.URL.ForceQuery || (origin != "" && origin != managementOrigin) || h.wiredMAC == nil {
+		respond(w, 403, object{"error": "denied"})
+		return
+	}
+	mac := h.wiredMAC(peer.Addr())
+	if mac == "" {
 		respond(w, 403, object{"error": "denied"})
 		return
 	}
@@ -121,19 +130,19 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.URL.Path == "/api/login" {
-			h.login(w, r, raw)
+			h.login(w, r, raw, mac)
 			return
 		}
 	}
 	id := r.Header.Get("X-Edge-Session")
 	h.mu.Lock()
-	end := h.sessions[id]
+	session := h.sessions[id]
 	logout := r.URL.Path == "/api/logout" && r.Method == "POST"
-	if logout {
+	if logout && session.mac == mac {
 		delete(h.sessions, id)
 	}
 	h.mu.Unlock()
-	if !time.Now().Before(end) {
+	if session.mac != mac || !time.Now().Before(session.expires) {
 		respond(w, 401, object{"error": "login"})
 		return
 	}

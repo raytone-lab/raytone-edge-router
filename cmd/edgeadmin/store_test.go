@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -143,9 +144,21 @@ func TestRateLimitAndLateUsage(t *testing.T) {
 	check(200, 7)
 }
 
+const testAdminIP = "192.168.8.137"
+const testAdminMAC = "02:12:34:56:78:90"
+
 func TestConsoleAuthentication(t *testing.T) {
-	wired := true
-	h := consoleHandler{wired: func(ip string) bool { return wired && ip == managementIP }, sessions: map[string]time.Time{}, verify: func(ctx context.Context, p string) bool { return p == "unit" }}
+	currentIP, currentMAC := testAdminIP, testAdminMAC
+	h := consoleHandler{
+		wiredMAC: func(ip netip.Addr) string {
+			if ip.String() == currentIP {
+				return currentMAC
+			}
+			return ""
+		},
+		sessions: map[string]consoleSession{},
+		verify:   func(ctx context.Context, p string) bool { return p == "unit" },
+	}
 	req := func(path, key, origin, addr string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", path, strings.NewReader(`{"pass":"unit"}`))
 		r.Host = management
@@ -159,22 +172,27 @@ func TestConsoleAuthentication(t *testing.T) {
 		return w
 	}
 	origin := managementOrigin
-	if req("/api/login", "", origin, "192.168.8.60").Code != 403 || req("/api/login", "", "https://example.net", managementIP).Code != 403 || req("/api/accounts", "", origin, managementIP).Code != 401 {
+	if req("/api/login", "", origin, "192.168.8.60").Code != 403 || req("/api/login", "", "https://example.net", testAdminIP).Code != 403 || req("/api/accounts", "", origin, testAdminIP).Code != 401 {
 		t.Fatal("admin access")
 	}
-	if req("/api/login", "", "https://"+management, managementIP).Code != 403 || req("/api/login", "", "", managementIP).Code != 403 {
+	if req("/api/login", "", "https://"+management, testAdminIP).Code != 403 || req("/api/login", "", "", testAdminIP).Code != 403 {
 		t.Fatal("wrong or missing Origin")
 	}
 	var reply struct{ Session string }
-	if json.Unmarshal(req("/api/login", "", origin, managementIP).Body.Bytes(), &reply) != nil || reply.Session == "" {
+	if json.Unmarshal(req("/api/login", "", origin, testAdminIP).Body.Bytes(), &reply) != nil || reply.Session == "" {
 		t.Fatal("admin login")
 	}
-	wired = false
-	if req("/api/accounts", reply.Session, origin, managementIP).Code != 403 {
+	currentMAC = ""
+	if req("/api/accounts", reply.Session, origin, testAdminIP).Code != 403 {
 		t.Fatal("session persisted across change of port")
 	}
-	wired = true
-	if req("/api/logout", reply.Session, origin, managementIP).Code != 200 || req("/api/accounts", reply.Session, origin, managementIP).Code != 401 {
+	currentMAC = "02:12:34:56:78:91"
+	if req("/api/accounts", reply.Session, origin, testAdminIP).Code != 401 || req("/api/logout", reply.Session, origin, testAdminIP).Code != 401 {
+		t.Fatal("another computer could use the first computer's session")
+	}
+	currentMAC = testAdminMAC
+	currentIP = "192.168.8.149"
+	if req("/api/logout", reply.Session, origin, currentIP).Code != 200 || req("/api/accounts", reply.Session, origin, currentIP).Code != 401 {
 		t.Fatal("admin logout")
 	}
 }

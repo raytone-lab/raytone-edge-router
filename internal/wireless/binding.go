@@ -11,13 +11,13 @@ import (
 	"time"
 )
 
-// Peer is provisioned over the pinned management link, never from an HTTP header.
+// Peer pairs an IPv4 address with its link-layer identity.
 type Peer struct {
 	IP  netip.Addr
 	MAC string
 }
 
-func (p Peer) matches(leases, arp string, now int64) bool {
+func (p Peer) matchesLease(leases string, now int64) bool {
 	mac, err := net.ParseMAC(p.MAC)
 	if err != nil || len(mac) != 6 || mac.String() != p.MAC || mac[0]&1 != 0 || !p.IP.Is4() || !p.IP.IsPrivate() {
 		return false
@@ -35,10 +35,15 @@ func (p Peer) matches(leases, arp string, now int64) bool {
 		}
 		n++
 	}
-	if n != 1 {
+	return n == 1
+}
+
+func (p Peer) matches(leases, arp string, now int64) bool {
+	if !p.matchesLease(leases, now) {
 		return false
 	}
-	n = 0
+	ip := p.IP.String()
+	n := 0
 	for _, line := range strings.Split(arp, "\n") {
 		f := strings.Fields(line)
 		if len(f) < 6 || f[5] != "br-lan" || (f[0] != ip && f[3] != p.MAC) {
@@ -71,30 +76,44 @@ func (p Peer) onPort(table []byte, port int) bool {
 	return n == 1
 }
 
-// The console uses a static IPv4 address, so it has no DHCP lease. Check the
-// live neighbour and bridge tables on each request, including keep-alives.
-func OnManagementPort(ip string) bool {
-	return onManagementPort(ip, os.ReadFile)
+// ManagementMAC returns the LAN 5 station with a current DHCP lease for ip.
+// Check all three tables on every request, even on a reused TCP connection.
+func ManagementMAC(ip netip.Addr) string {
+	return managementMAC(ip, os.ReadFile, time.Now().Unix())
 }
 
-func onManagementPort(ip string, readFile func(string) ([]byte, error)) bool {
+func managementMAC(ip netip.Addr, readFile func(string) ([]byte, error), now int64) string {
 	arp, err := readFile("/proc/net/arp")
 	if err != nil {
-		return false
+		return ""
 	}
 	port, err := readFile("/sys/class/net/lan5/brport/port_no")
 	if err != nil {
-		return false
+		return ""
 	}
 	n, err := strconv.ParseInt(strings.TrimSpace(string(port)), 0, 32)
 	if err != nil {
-		return false
+		return ""
 	}
 	table, err := readFile("/sys/class/net/br-lan/brforward")
-	return err == nil && wiredPeer(ip, string(arp), table, int(n))
+	if err != nil {
+		return ""
+	}
+	mac := wiredMAC(ip.String(), string(arp), table, int(n))
+	if mac == "" {
+		return ""
+	}
+	// A previous address can linger in ARP after a lease change. Only the
+	// request's source must resolve uniquely to the current lease holder.
+	leases, err := readFile("/tmp/dhcp.leases")
+	peer := Peer{IP: ip, MAC: mac}
+	if err != nil || !peer.matchesLease(string(leases), now) {
+		return ""
+	}
+	return mac
 }
 
-func wiredPeer(ip, arp string, table []byte, port int) bool {
+func wiredMAC(ip, arp string, table []byte, port int) string {
 	var peer Peer
 	for _, line := range strings.Split(arp, "\n") {
 		fields := strings.Fields(line)
@@ -103,11 +122,14 @@ func wiredPeer(ip, arp string, table []byte, port int) bool {
 		}
 		mac, err := net.ParseMAC(fields[3])
 		if peer.MAC != "" || fields[1] != "0x1" || fields[2] != "0x2" || err != nil || len(mac) != 6 || mac[0]&1 != 0 || mac.String() == "00:00:00:00:00:00" {
-			return false
+			return ""
 		}
 		peer.MAC = mac.String()
 	}
-	return peer.MAC != "" && peer.onPort(table, port)
+	if peer.MAC == "" || !peer.onPort(table, port) {
+		return ""
+	}
+	return peer.MAC
 }
 
 func (p Peer) AccessPoint(ctx context.Context, remote netip.Addr) string {
