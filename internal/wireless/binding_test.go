@@ -62,19 +62,19 @@ func TestWiredPeer(t *testing.T) {
 	const ip = "192.168.8.2"
 	const arp = "192.168.8.2 0x1 0x2 02:12:34:56:78:90 * br-lan\n"
 	table := []byte{2, 0x12, 0x34, 0x56, 0x78, 0x90, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0}
-	if wiredMAC(ip, arp, table, 2) != "02:12:34:56:78:90" {
+	if bridgeMAC(ip, arp, "br-lan", table, 2) != "02:12:34:56:78:90" {
 		t.Fatal("wired management station not recognized")
 	}
 	for _, bad := range []string{"", arp + arp, strings.Replace(arp, "0x2", "0x0", 1), strings.Replace(arp, "br-lan", "wan", 1), strings.Replace(arp, ip, "192.168.8.7", 1)} {
-		if wiredMAC(ip, bad, table, 2) != "" {
+		if bridgeMAC(ip, bad, "br-lan", table, 2) != "" {
 			t.Fatal("ambiguous or missing neighbour")
 		}
 	}
-	if wiredMAC(ip, arp, table, 6) != "" || wiredMAC(ip, arp, table[:15], 2) != "" {
+	if bridgeMAC(ip, arp, "br-lan", table, 6) != "" || bridgeMAC(ip, arp, "br-lan", table[:15], 2) != "" {
 		t.Fatal("unexpected bridge port")
 	}
 	table[7] = 1
-	if wiredMAC(ip, arp, table, 2) != "" {
+	if bridgeMAC(ip, arp, "br-lan", table, 2) != "" {
 		t.Fatal("local entry")
 	}
 }
@@ -89,5 +89,32 @@ func TestRejectStaleOrConflictingWiFi(t *testing.T) {
 	fdb := []byte{2, 0x12, 0x34, 0x56, 0x78, 0x90, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 	if !p.onPort(fdb, 6) || p.onPort(fdb, 3) || p.onPort(append(fdb, fdb...), 6) || p.onPort(fdb[:15], 6) {
 		t.Fatal("ambiguous forwarding port")
+	}
+}
+
+func TestAdminWiFiIsolation(t *testing.T) {
+	ip := netip.MustParseAddr("192.168.9.101")
+	const mac = "02:12:34:56:78:90"
+	files := map[string][]byte{
+		"/proc/net/arp":                          []byte("192.168.9.101 0x1 0x2 " + mac + " * br-rtadmin\n"),
+		"/tmp/dhcp.leases":                       []byte("500 " + mac + " 192.168.9.101 laptop *\n"),
+		"/sys/class/net/rtadmin0/brport/port_no": []byte("0x1\n"),
+		"/sys/class/net/br-rtadmin/brforward":    {2, 0x12, 0x34, 0x56, 0x78, 0x90, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+	}
+	read := func(name string) ([]byte, error) { return files[name], nil }
+	check := func(now int64) string { return portMAC(ip, "br-rtadmin", "rtadmin0", read, now) }
+	if check(400) != mac || check(500) != "" || managementMAC(ip, read, 400) != "" {
+		t.Fatal("wrong port or lease")
+	}
+	for k, v := range files {
+		delete(files, k)
+		if check(400) != "" {
+			t.Fatal(k)
+		}
+		files[k] = v
+	}
+	files["/proc/net/arp"] = []byte("192.168.9.101 0x1 0x2 " + mac + " * br-lan\n")
+	if check(400) != "" {
+		t.Fatal("user bridge accepted")
 	}
 }

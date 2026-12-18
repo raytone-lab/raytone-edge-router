@@ -1,6 +1,6 @@
 'use strict';
 
-// The wired administrator console is the only caller of this API.
+// The administrator console is the only caller of this API.
 function createUplinkPage(){
  const pane=$('#uplinks'),add=$('#addUplink'),list=$('#relays'),auto=$('#relayAuto'),note=$('#relayNote');
  const labels={'psk2':'WPA2','sae-mixed':'WPA2 / WPA3','sae':'WPA3'};

@@ -73,7 +73,7 @@ func (b *service) seal(a *owner, pass string) error {
 	return nil
 }
 
-// Called only by the authenticated management HTTPS handler, never by status.
+// Called only by the authenticated management handler, never by status.
 func (b *service) reveal(c command) (object, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

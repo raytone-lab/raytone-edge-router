@@ -117,7 +117,33 @@ function selectLink(old,next) {
     check(applyRadio(next,old));
     fail('connect');
 }
+// The management AP is never a relay candidate. Only its disabled flag is writable.
+function adminInfo() {
+    let ap=c.get_all('wireless','rtadmin');
+    if (!ap || ap['.type']!='wifi-iface' || ap.device!='radio0' || ap.mode!='ap' ||
+        ap.network!='rtadmin' || ap.ifname!='rtadmin0' || !valid(ap.ssid,1,32) ||
+        ap.isolate!='1' || index(['sae','sae-mixed','psk2'],ap.encryption)<0 ||
+        !valid(ap.key,8,63) || c.get('network','rtadmin','device')!='br-rtadmin' ||
+        c.get('network','rtadmin','ipaddr')!='192.168.9.1') fail('settings');
+    let enabled=ap.disabled!='1';
+    let active=enabled && trim(readfile('/sys/class/net/rtadmin0/carrier') || '')=='1';
+    return {ssid:ap.ssid,enabled,active,revision:sha256(sprintf('%J',[ap.ssid,enabled]))};
+}
+function adminToggle(q) {
+    if (type(q.enabled)!='bool') fail('invalid');
+    let state=adminInfo();
+    if (length(c.changes()) || state.revision!==q.revision) fail('conflict');
+    if (q.enabled===state.enabled) return state;
+    if (q.enabled && (c.get('wireless','radio0','disabled')=='1' ||
+        system('nft list chain inet raytone_guard input >/dev/null 2>&1')!=0)) fail('settings');
+    check(c.set('wireless','rtadmin','disabled',q.enabled?'0':'1'));
+    check(c.commit('wireless'));
+    check(system('/sbin/wifi reload >/dev/null 2>&1')==0);
+    return adminInfo();
+}
 function handle(q) {
+    if (q.action=='admin-info') return adminInfo();
+    if (q.action=='admin-toggle') return adminToggle(q);
     if (q.action=='list') return status();
     if (q.action=='scan') return scan(q.radio);
     let state=profiles(), items=state.items;

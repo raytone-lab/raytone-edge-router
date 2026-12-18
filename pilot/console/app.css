@@ -201,3 +201,13 @@ span.prefer{background:#e3f5ed;color:#086655;font-weight:600;padding:2px 9px;bor
  nav{display:grid;grid-template-columns:repeat(3,1fr);gap:0 4px}
  nav a{padding:10px 1px 8px;text-align:center}
 }
+
+dialog:has(.adminPanel){max-width:min(460px,94vw)}
+.adminPanel>.line{display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--edge)}
+.adminPanel>div{margin:14px 0;overflow-wrap:anywhere}
+.adminPanel small{display:block;font-size:14px;margin-top:4px}
+.adminPanel p{font-size:13px;color:var(--muted);margin-bottom:0}
+@media(max-width:540px){header .context:has(#management:not([hidden]))>span{display:none}header .context button{font-size:13px;padding:7px 9px;white-space:nowrap}}
+@media(max-width:380px){header .line{flex-wrap:wrap;padding:9px 0}header .context{margin-left:auto}}
+
+.adminPanel .switch{position:relative;right:auto;flex:none}

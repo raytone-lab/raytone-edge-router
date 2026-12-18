@@ -43,6 +43,8 @@ type relayItem struct {
 
 // No wireless key or network identifiers from scan results other than SSID.
 type relayReply struct {
+	SSID     string      `json:"ssid,omitempty"`
+	Active   bool        `json:"active,omitempty"`
 	Error    string      `json:"error,omitempty"`
 	Items    []relayItem `json:"items"`
 	Networks []relayItem `json:"networks"`
@@ -83,6 +85,33 @@ func (h *consoleHandler) uplinks(w http.ResponseWriter, r *http.Request, raw []b
 		invalid()
 		return
 	}
+	h.sendRelay(w, r, change)
+}
+
+func (h *consoleHandler) managementSettings(w http.ResponseWriter, r *http.Request, raw []byte) {
+	change := relayChange{Action: "admin-info"}
+	switch r.Method {
+	case "GET":
+	case "POST":
+		var v struct {
+			Enabled  *bool  `json:"enabled"`
+			Revision string `json:"revision"`
+		}
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.DisallowUnknownFields()
+		if len(raw) > 128 || d.Decode(&v) != nil || d.Decode(new(any)) != io.EOF || v.Enabled == nil || len(v.Revision) != 64 {
+			respond(w, 400, object{"error": "invalid"})
+			return
+		}
+		change = relayChange{Action: "admin-toggle", Enabled: v.Enabled, Revision: v.Revision}
+	default:
+		respond(w, 405, object{"error": "invalid"})
+		return
+	}
+	h.sendRelay(w, r, change)
+}
+
+func (h *consoleHandler) sendRelay(w http.ResponseWriter, r *http.Request, change relayChange) {
 	if !h.relayMu.TryLock() {
 		respond(w, 409, object{"error": "busy"})
 		return
@@ -95,6 +124,10 @@ func (h *consoleHandler) uplinks(w http.ResponseWriter, r *http.Request, raw []b
 	}
 	if result.Error != "" {
 		respond(w, 409, object{"error": result.Error})
+		return
+	}
+	if change.Action == "admin-info" || change.Action == "admin-toggle" {
+		respond(w, 200, object{"ssid": result.SSID, "enabled": result.Enabled, "active": result.Active, "revision": result.Revision})
 		return
 	}
 	respond(w, 200, result)

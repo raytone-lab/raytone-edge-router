@@ -233,10 +233,19 @@ func main() {
 	api.RateLimited = b.rateLimited
 	serve := func(addr string, handler http.Handler) {
 		srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
+		// The management bridge may come up late or have no active AP.
+		if addr == adminWiFi {
+			for {
+				_ = srv.ListenAndServe()
+				time.Sleep(5 * time.Second)
+			}
+		}
 		if srv.ListenAndServe() != nil {
 			os.Exit(6)
 		}
 	}
-	go serve(management, &consoleHandler{service: b, sessions: map[string]consoleSession{}, verify: checkAdmin, wiredMAC: wireless.ManagementMAC})
+	console := &consoleHandler{service: b, sessions: map[string]consoleSession{}, verify: checkAdmin, wiredMAC: wireless.ManagementMAC, wifiMAC: wireless.AdminWiFiMAC}
+	go serve(management, console)
+	go serve(adminWiFi, http.HandlerFunc(console.wireless))
 	serve(lanAddress, b.public(api))
 }

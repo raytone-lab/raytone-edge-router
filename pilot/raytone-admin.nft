@@ -1,0 +1,29 @@
+# fw4 ruleset-post include. DSA port identity is available before bridging.
+table netdev raytone_admin
+flush table netdev raytone_admin
+table netdev raytone_admin {
+    chain wired {
+        type filter hook ingress device "lan5" priority -500; policy accept;
+        meta l4proto tcp tcp dport { 22, 80, 443, 18882 } meta mark set meta mark | 0x40000000
+    }
+}
+
+table inet raytone_guard
+flush table inet raytone_guard
+table inet raytone_guard {
+    chain input {
+        type filter hook input priority -5; policy accept;
+        iifname "lo" return
+        iifname "br-rtadmin" ip saddr 192.168.9.0/24 ip daddr 192.168.9.1 tcp dport { 80, 18882 } counter return
+        iifname "br-rtadmin" meta nfproto ipv4 udp sport 68 udp dport 67 return
+        iifname "br-rtadmin" counter drop
+        ip daddr 192.168.9.1 counter drop
+        iifname "br-lan" meta mark & 0x40000000 == 0x40000000 tcp dport { 22, 80, 443, 18882 } counter return
+        tcp dport { 22, 80, 443, 18882 } counter drop
+    }
+    chain forward {
+        type filter hook forward priority -5; policy accept;
+        iifname "br-rtadmin" counter drop
+        oifname "br-rtadmin" counter drop
+    }
+}

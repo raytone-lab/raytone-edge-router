@@ -15,6 +15,9 @@ import (
 
 const management = "192.168.8.1:18882"
 const managementOrigin = "http://" + management
+const adminWiFi = "192.168.9.1:18882"
+
+var adminSubnet = netip.MustParsePrefix("192.168.9.0/24")
 
 type consoleSession struct {
 	mac     string
@@ -28,6 +31,7 @@ type consoleHandler struct {
 	sessions map[string]consoleSession
 	attempt  time.Time
 	wiredMAC func(netip.Addr) string
+	wifiMAC  func(netip.Addr) string
 	verify   func(context.Context, string) bool
 }
 
@@ -88,6 +92,16 @@ func (h *consoleHandler) login(w http.ResponseWriter, r *http.Request, raw []byt
 	respond(w, 200, object{"session": id})
 }
 func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.console(w, r, management, lanSubnet, h.wiredMAC)
+}
+
+// Select the trust boundary by the listening socket, never Host or proxy headers.
+func (h *consoleHandler) wireless(w http.ResponseWriter, r *http.Request) {
+	h.console(w, r, adminWiFi, adminSubnet, h.wifiMAC)
+}
+
+func (h *consoleHandler) console(w http.ResponseWriter, r *http.Request, address string, subnet netip.Prefix, identify func(netip.Addr) string) {
+	expectedOrigin := "http://" + address
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -95,14 +109,17 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	origin := r.Header.Get("Origin")
-	if err != nil || !lanSubnet.Contains(peer.Addr()) || r.TLS != nil || r.Host != management || r.URL.IsAbs() || r.URL.RawQuery != "" || r.URL.ForceQuery || (origin != "" && origin != managementOrigin) || h.wiredMAC == nil {
+	if err != nil || !subnet.Contains(peer.Addr()) || r.TLS != nil || r.Host != address || r.URL.IsAbs() || r.URL.RawQuery != "" || r.URL.ForceQuery || (origin != "" && origin != expectedOrigin) || identify == nil {
 		respond(w, 403, object{"error": "denied"})
 		return
 	}
-	mac := h.wiredMAC(peer.Addr())
+	mac := identify(peer.Addr())
 	if mac == "" {
 		respond(w, 403, object{"error": "denied"})
 		return
+	}
+	if address == adminWiFi {
+		mac = "wifi/" + mac
 	}
 	if r.Method == "GET" {
 		name := map[string]string{"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/uplinks.js": "uplinks.js"}[r.URL.Path]
@@ -119,7 +136,7 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw []byte
 	if r.Method == "POST" {
-		if origin != managementOrigin || r.Header.Get("Content-Type") != "application/json" {
+		if origin != expectedOrigin || r.Header.Get("Content-Type") != "application/json" {
 			respond(w, 403, object{"error": "denied"})
 			return
 		}
@@ -148,6 +165,10 @@ func (h *consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if logout {
 		respond(w, 200, object{})
+		return
+	}
+	if r.URL.Path == "/api/management" {
+		h.managementSettings(w, r, raw)
 		return
 	}
 	if r.URL.Path == "/api/uplinks" {

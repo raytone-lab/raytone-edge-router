@@ -82,12 +82,21 @@ func ManagementMAC(ip netip.Addr) string {
 	return managementMAC(ip, os.ReadFile, time.Now().Unix())
 }
 
+// AdminWiFiMAC never consults the user APs or their account credentials.
+func AdminWiFiMAC(ip netip.Addr) string {
+	return portMAC(ip, "br-rtadmin", "rtadmin0", os.ReadFile, time.Now().Unix())
+}
+
 func managementMAC(ip netip.Addr, readFile func(string) ([]byte, error), now int64) string {
+	return portMAC(ip, "br-lan", "lan5", readFile, now)
+}
+
+func portMAC(ip netip.Addr, bridge, device string, readFile func(string) ([]byte, error), now int64) string {
 	arp, err := readFile("/proc/net/arp")
 	if err != nil {
 		return ""
 	}
-	port, err := readFile("/sys/class/net/lan5/brport/port_no")
+	port, err := readFile("/sys/class/net/" + device + "/brport/port_no")
 	if err != nil {
 		return ""
 	}
@@ -95,11 +104,11 @@ func managementMAC(ip netip.Addr, readFile func(string) ([]byte, error), now int
 	if err != nil {
 		return ""
 	}
-	table, err := readFile("/sys/class/net/br-lan/brforward")
+	table, err := readFile("/sys/class/net/" + bridge + "/brforward")
 	if err != nil {
 		return ""
 	}
-	mac := wiredMAC(ip.String(), string(arp), table, int(n))
+	mac := bridgeMAC(ip.String(), string(arp), bridge, table, int(n))
 	if mac == "" {
 		return ""
 	}
@@ -113,11 +122,11 @@ func managementMAC(ip netip.Addr, readFile func(string) ([]byte, error), now int
 	return mac
 }
 
-func wiredMAC(ip, arp string, table []byte, port int) string {
+func bridgeMAC(ip, arp, bridge string, table []byte, port int) string {
 	var peer Peer
 	for _, line := range strings.Split(arp, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) != 6 || fields[0] != ip || fields[5] != "br-lan" {
+		if len(fields) != 6 || fields[0] != ip || fields[5] != bridge {
 			continue
 		}
 		mac, err := net.ParseMAC(fields[3])

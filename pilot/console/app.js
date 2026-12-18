@@ -123,7 +123,7 @@ async function api(body,signal){
  const r=await request('/api/accounts',opts);
  if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('管理接口不可用，请刷新页面或检查后台服务。');
  const data=await r.json().catch(()=>null);
- if(!data||data.unavailable)throw Error('暂时无法连接路由器，请检查管理网线。');
+ if(!data||data.unavailable)throw Error('暂时无法连接路由器，请检查管理连接。');
  if(!r.ok||data.error)throw new Error(({discovery:'请重新拉取模型并核对密钥和地址。',credential:'无法读取凭据，请核对本机密钥和备份。',history:'已有接入或用量记录，请保留停用账号。',endpoint:'请核对协议、供应商、密钥和模型。地址须使用公网 HTTPS 域名或内网固定 IPv4。',invalid:'请检查账号、授权模型及额度',duplicate:'该名称已使用，请增加区分信息',conflict:'配置已变更，请刷新后再试',provider:'供应商设置未完成，请检查凭据并重新保存'})[data.error]||'无法确认操作结果，请刷新核对。');
  return data;
 }
@@ -606,8 +606,31 @@ function navigate(){
  loadPage().catch(e=>{$('#alert').textContent=e.message;$('#alert').hidden=false});
  if(active.hash==='#accounts')accountTimer=setInterval(()=>{if(!document.hidden&&!modal.open)act(loadPage)},5000);
 }
+async function managementPanel(change){
+ const options=change?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(change)}:{};
+ const res=await request('/api/management',options);
+ const info=await res.json();
+ if(!res.ok||!info.ssid)throw Error(info.error==='conflict'?'配置有变化，请重新打开。':'无法读取管理 Wi-Fi 状态，请通过 LAN 5 检查配置。');
+ const {ssid,enabled,active,revision}=info;
+ const panel=node('div','');panel.className='adminPanel';
+ const toggle=button('',async()=>{
+   if(enabled&&!confirm('关闭管理 Wi-Fi 会断开管理热点，重新开启需要连接 LAN 5。确定关闭？'))return;
+   toggle.disabled=true;
+   if(enabled&&location.hostname==='192.168.9.1'){
+     openDialog('关闭管理 Wi-Fi',node('p','连接断开后，请通过 LAN 5 访问 http://192.168.8.1:18882/'));
+   }
+   try{await managementPanel({enabled:!enabled,revision})}finally{toggle.disabled=false}
+ },'switch');
+ toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','启用管理 Wi-Fi');
+ toggle.setAttribute('aria-checked',String(enabled));
+ panel.append(group(tag(ssid,enabled?(active?'2.4 GHz · 已开启':'已启用，等待热点就绪'):'已关闭'),toggle));
+ panel.append(tag('管理 Wi-Fi','http://192.168.9.1:18882/'),tag('LAN 5','http://192.168.8.1:18882/'));
+ panel.append(node('p','管理 Wi-Fi 仅用于本机管理。关闭后仍可通过 LAN 5 登录。'));
+ openDialog('管理 Wi-Fi',panel);
+}
+$('#management').onclick=()=>act(()=>managementPanel());
 function start(){
- $('#login').hidden=true;$('main').hidden=false;$('#logout').hidden=!direct;
+ $('#login').hidden=true;$('main').hidden=false;$('#logout').hidden=!direct;$('#management').hidden=!direct;
  window.addEventListener('hashchange',navigate);navigate();
 }
 $('#logout').onclick=async()=>{
@@ -621,7 +644,7 @@ if(direct&&!auth){
  try{
   const body=JSON.stringify({pass:input.value});input.value='';
   const r=await fetch('/api/login',{method:'POST',headers:{'X-Edge-Console':'1','Content-Type':'application/json'},body});
-  if(!r.ok){msg.textContent=r.status===429?'请稍后再试。':r.status===401?'管理员密码校验失败。':'请使用管理网线连接。';return}
+  if(!r.ok){msg.textContent=r.status===429?'请稍后再试。':r.status===401?'管理员密码校验失败。':'请连接管理 Wi-Fi 或 LAN 5。';return}
   auth=(await r.json()).session;sessionStorage.setItem('edgeSession',auth);start();
  }catch{msg.textContent='登录失败，请检查连接。'}finally{btn.disabled=false}
  };
