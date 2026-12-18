@@ -21,12 +21,19 @@ h1{overflow-wrap:anywhere}
 section{min-width:0;padding:24px 26px;border-radius:18px;border:1px solid var(--line);background:white;box-shadow:0 3px 8px #19334103}
 .top{display:grid;grid-template-columns:1.18fr 1fr;gap:20px}
 .summary{background:linear-gradient(114deg,#073c3b,#086455);border-color:transparent;position:relative;isolation:isolate;overflow:hidden;color:white}
-.wave{position:absolute;right:0;top:0;z-index:-1;width:54%;height:70%;opacity:.34;pointer-events:none}
+.wave{position:absolute;right:0;top:0;z-index:-1;width:50%;height:56%;opacity:.21;pointer-events:none}
 .sub,.note,.key,.protocol{color:var(--muted);font-size:13px}
 .summary .sub{flex:none;color:#dcf4ee;font-size:12px}
-.usage{margin:15px 0 18px;color:#c1e3da;font-size:13px}
-.usage strong{display:inline-block;color:#fff;font-size:38px;line-height:1.2;letter-spacing:-1.3px;margin-right:10px}
-.stats{display:grid;grid-template-columns:1.15fr 1.18fr .7fr;border-top:1px solid #ffffff30;padding-top:14px;gap:8px}
+.usage{--fill:#85f0c8;margin-top:15px;color:#c1e3da;font-size:13px}
+.usage.low{--fill:#ffb36a}
+.usage .line{align-items:baseline;flex-wrap:wrap;line-height:1.2}
+.usage strong{color:white;font-size:38px;letter-spacing:-1.3px}
+.percent{margin-left:auto;color:var(--fill);font-size:21px;font-weight:650;letter-spacing:-.4px}
+progress{display:block;appearance:none;-webkit-appearance:none;border:0;width:100%;height:7px;margin-top:10px;border-radius:8px;overflow:hidden;background:#ffffff38;color:var(--fill)}
+progress::-webkit-progress-bar{background:transparent}
+progress::-webkit-progress-value{background:var(--fill);border-radius:8px}
+progress::-moz-progress-bar{background:var(--fill);border-radius:8px}
+.stats{display:grid;grid-template-columns:1.15fr 1.18fr .7fr;padding-top:15px;gap:8px}
 .stats span{font-size:13px;display:block;color:#c1e3da}
 .stats strong{display:block;font-size:19px;letter-spacing:-.35px;margin-top:2px;overflow-wrap:anywhere}
 .held{margin-top:12px;color:#ffecbe;font-size:13px}
@@ -63,8 +70,9 @@ input::placeholder{color:#72838b}
 #empty{padding:32px 0;text-align:center}
 #feedback:not(:empty){position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#123935;color:white;border-radius:10px;padding:10px 18px;font-size:14px;box-shadow:0 4px 20px #0c38381f;white-space:nowrap}
 @media(max-width:965px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.top{grid-template-columns:1.1fr 1fr;gap:14px}section{padding:20px}.stats strong{font-size:17px}.action code{font-size:13px}.catalog{margin-top:14px}}
-@media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}.access{gap:13px}.key{margin-bottom:4px}.summary{padding:18px 20px}.usage{margin:10px 0 14px}.stats{padding-top:11px}.usage strong{font-size:32px}.stats strong{font-size:clamp(14px,4.15vw,19px)}.stats span{font-size:12px}main.wrap{padding:16px 0 28px}.grid{column-gap:15px}.search input{font-size:16px}.search input::placeholder{font-size:14px}}
-@media(max-width:640px){header .wrap{height:56px;font-size:11px}.brand{font-size:17px;gap:8px}.brand svg{width:29px}.grid{grid-template-columns:minmax(0,1fr)}.row{padding:9px 2px;min-height:54px}section,.catalog{border-radius:15px;padding:16px}.stats{grid-template-columns:1fr 1.05fr .56fr}.stats div:last-child{text-align:right}h1,h2{font-size:16px}.line,h2{gap:6px}.protocol,.summary .sub{font-size:11px}.action{padding:9px 10px}.search{padding:0 8px}.search input{padding:6px 0}.action code{font-size:clamp(11px,3.3vw,14px)}.access{font-size:14px}.catalog{padding-bottom:10px}}
+@media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}.access{gap:13px}.key{margin-bottom:4px}.summary{padding:18px 20px}.usage{margin-top:10px}.stats{padding-top:11px}.usage strong{font-size:clamp(22px,7.6vw,32px)}.percent{font-size:clamp(16px,4.5vw,19px)}.stats strong{font-size:clamp(14px,4.15vw,19px)}.stats span{font-size:12px}main.wrap{padding:16px 0 28px}.grid{column-gap:15px}.search input{font-size:16px}.search input::placeholder{font-size:14px}}
+@media(max-width:640px){header .wrap{height:56px;font-size:11px}.brand{font-size:17px;gap:8px}.brand svg{width:29px}.grid{grid-template-columns:minmax(0,1fr)}.row{padding:9px 2px;min-height:54px}section,.catalog{border-radius:15px;padding:16px}.stats{grid-template-columns:1fr 1fr auto}.stats strong{font-size:clamp(12px,3.85vw,18px)}.stats div:last-child{text-align:right}h1,h2{font-size:16px}.line,h2{gap:6px}.protocol,.summary .sub{font-size:11px}.action{padding:9px 10px}.search{padding:0 8px}.search input{padding:6px 0}.action code{font-size:clamp(11px,3.3vw,14px)}.access{font-size:14px}.catalog{padding-bottom:10px}}
+@media(max-width:360px){.summary{padding:16px 14px}}
 </style>
 </head>
 <body>
@@ -79,9 +87,14 @@ input::placeholder{color:#72838b}
       {{range $i := 16}}<use href="#curve" transform="rotate({{$i}} 25 145) translate({{$i}} -{{$i}})"/>{{end}}
     </svg>
     <div class="line"><h1 id="owner">{{.Name}}</h1><span class="sub">上海时间 00:00 重置</span></div>
-    <div class="usage">今日已用 Token<br><strong>{{number .Used}}</strong></div>
+    <div class="usage{{if .LowBalance}} low{{end}}">
+      今日剩余 Token
+      {{$percent := .RemainingPercent}}
+      <div class="line"><strong>{{number .Left}}</strong><span class="percent">{{$percent}}</span></div>
+      {{if gt .Limit 0}}<progress max="{{.Limit}}" value="{{.Left}}" aria-label="今日剩余 Token 比例" aria-valuetext="{{$percent}}"></progress>{{end}}
+    </div>
     <div class="stats">
-      <div><span>剩余 Token</span><strong>{{number .Left}}</strong></div>
+      <div><span>今日已用 Token</span><strong>{{number .Used}}</strong></div>
       <div><span>每日额度</span><strong>{{number .Limit}}</strong></div>
       <div><span>今日请求</span><strong>{{number .Requests}}</strong></div>
     </div>

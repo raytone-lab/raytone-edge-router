@@ -31,6 +31,30 @@ func TestNewAccountLimit(t *testing.T) {
 		t.Fatal("explicit zero must not enable default credit")
 	}
 }
+
+func TestRemainingQuota(t *testing.T) {
+	for _, tc := range []struct {
+		left, limit int
+		percent     string
+		low         bool
+	}{
+		{0, 0, "—", false},
+		{0, 100, "0%", true},
+		{1, 100_000_000, "<0.01%", true},
+		{5, 100, "5%", true},
+		{1, 10, "10%", true},
+		{101, 1_000, "10.1%", false},
+		{2, 3, "66.67%", false},
+		{999_999_999, 1_000_000_000, ">99.99%", false},
+		{100, 100, "100%", false},
+	} {
+		p := userPage{Left: tc.left, Limit: tc.limit}
+		if p.RemainingPercent() != tc.percent || p.LowBalance() != tc.low {
+			t.Errorf("%d/%d: got %s, low=%t", tc.left, tc.limit, p.RemainingPercent(), p.LowBalance())
+		}
+	}
+}
+
 func TestAccountOverview(t *testing.T) {
 	b, err := openService(filepath.Join(t.TempDir(), "edge.db"))
 	if err != nil {
@@ -79,6 +103,21 @@ func TestAccountOverview(t *testing.T) {
 		if !strings.Contains(buf.String(), s) {
 			t.Fatal("missing", s)
 		}
+	}
+	// All devices and withdrawn models count, including in-flight reservations.
+	a.Limit = 4000
+	buf.Reset()
+	if err := landing.Execute(&buf, read()); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{`class="usage low"`, `class="percent">6.8%</span>`, `<progress max="4000" value="272"`, `aria-valuetext="6.8%"`} {
+		if !strings.Contains(buf.String(), s) {
+			t.Error("missing", s)
+		}
+	}
+	a.Limit = 3000
+	if p := read(); p.Left != 0 || p.RemainingPercent() != "0%" {
+		t.Fatal("overdrawn account must show an empty balance")
 	}
 	a.KeyID = "changed"
 	if read().Name != "" {

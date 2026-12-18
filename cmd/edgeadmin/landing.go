@@ -44,6 +44,34 @@ type userPage struct {
 	Other   usage
 }
 
+// Keep the endpoints exclusive to empty and untouched balances.
+// Account limits are bounded at one billion tokens.
+func (p userPage) RemainingPercent() string {
+	if p.Limit <= 0 {
+		return "—"
+	}
+	if p.Left <= 0 {
+		return "0%"
+	}
+	if p.Left >= p.Limit {
+		return "100%"
+	}
+	// Round to hundredths of a percent without rounding the balance itself.
+	limit := int64(p.Limit)
+	hundredths := (int64(p.Left)*10000 + limit/2) / limit
+	switch hundredths {
+	case 0:
+		return "<0.01%"
+	case 10000:
+		return ">99.99%"
+	}
+	return strconv.FormatFloat(float64(hundredths)/100, 'f', -1, 64) + "%"
+}
+
+func (p userPage) LowBalance() bool {
+	return p.Limit > 0 && int64(p.Left)*10 <= int64(p.Limit)
+}
+
 // Use the same accounting day and settled/reserved columns as the admin ledger.
 // A removed model still contributes to the shared budget, but its ID stays private.
 func (b *service) overview(ctx context.Context, st agentapi.Station, navigation bool) (userPage, error) {
