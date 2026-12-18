@@ -74,11 +74,15 @@ func (p Peer) onPort(table []byte, port int) bool {
 // The console uses a static IPv4 address, so it has no DHCP lease. Check the
 // live neighbour and bridge tables on each request, including keep-alives.
 func OnManagementPort(ip string) bool {
-	arp, err := os.ReadFile("/proc/net/arp")
+	return onManagementPort(ip, os.ReadFile)
+}
+
+func onManagementPort(ip string, readFile func(string) ([]byte, error)) bool {
+	arp, err := readFile("/proc/net/arp")
 	if err != nil {
 		return false
 	}
-	port, err := os.ReadFile("/sys/class/net/lan2/brport/port_no")
+	port, err := readFile("/sys/class/net/lan5/brport/port_no")
 	if err != nil {
 		return false
 	}
@@ -86,7 +90,7 @@ func OnManagementPort(ip string) bool {
 	if err != nil {
 		return false
 	}
-	table, err := os.ReadFile("/sys/class/net/br-lan/brforward")
+	table, err := readFile("/sys/class/net/br-lan/brforward")
 	return err == nil && wiredPeer(ip, string(arp), table, int(n))
 }
 
