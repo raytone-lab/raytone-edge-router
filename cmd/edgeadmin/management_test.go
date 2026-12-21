@@ -25,9 +25,11 @@ func TestManagementBoundaries(t *testing.T) {
 		r.Host = host
 		r.RemoteAddr = peer + ":45000"
 		r.Header.Set("Origin", origin)
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("X-Edge-Console", "1")
-		r.Header.Set("X-Edge-Session", session)
+		if strings.HasPrefix(path, "/api/") {
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("X-Edge-Console", "1")
+			r.Header.Set("X-Edge-Session", session)
+		}
 		w := httptest.NewRecorder()
 		if wifi {
 			h.wireless(w, r)
@@ -52,6 +54,12 @@ func TestManagementBoundaries(t *testing.T) {
 	} {
 		if got := send(tc.wifi, tc.host, tc.origin, tc.peer, "", "/", "").Code; got != tc.want {
 			t.Fatalf("%+v: %d", tc, got)
+		}
+		for _, path := range []string{"/favicon.ico", "/favicon.svg"} {
+			w := send(tc.wifi, tc.host, tc.origin, tc.peer, "", path, "")
+			if w.Code != tc.want || w.Code == 200 && (!strings.HasPrefix(w.Header().Get("Content-Type"), "image/svg+xml") || !strings.HasPrefix(w.Body.String(), "<svg")) {
+				t.Fatalf("icon must follow console access for %+v %s: %d", tc, path, w.Code)
+			}
 		}
 	}
 	req := func(token, path, body string) *httptest.ResponseRecorder {

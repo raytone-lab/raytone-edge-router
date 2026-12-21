@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Console navigation</title>
+<pre>Running</pre>
+<iframe width="1024" height="900" src="/#devices"></iframe>
+<script>
+const frame=document.querySelector('iframe'), output=document.querySelector('pre');
+async function verify(){
+ const win=frame.contentWindow, doc=frame.contentDocument;
+ const get=selector=>doc.querySelector(selector);
+ const failures=new Set();
+ const check=(ok,message)=>{if(!ok)failures.add(message)};
+ const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+ async function until(ready,label){
+  for(let i=0;i<60;i++){
+   await nextFrame();
+   if(ready())return;
+  }
+  throw Error('Timed out waiting for '+label);
+ }
+ const status={accounts:[{policy:{id:'a',name:'Demo',limit:500},requests:1,used:1,held:0}],ap:[],providers:{},day:'2026-12-21'};
+ const audit=(id,count)=>({calls:Array.from({length:count},()=>({account:'a',model:'demo/model',device:'demo',used:1,at:1,id}))});
+ let pending;
+ win.fetch=async(path,options)=>{
+  if(path==='/api/uplinks')return Response.json({items:[],enabled:true,conflict:false});
+  if(options.method==='POST')return new Promise(resolve=>{pending=data=>resolve(Response.json(data))});
+  return Response.json(status);
+ };
+ async function visit(page){
+  pending=null;
+  const changed=new Promise(resolve=>win.addEventListener('hashchange',resolve,{once:true}));
+  get('nav a[href="#'+page+'"]').click();
+  await changed;
+  await until(()=>page==='audit'?pending:visible()===page,page);
+ }
+ function visible(){
+  const panes=[...doc.querySelectorAll('main > div:not([hidden])')];
+  check(panes.length===1&&get('nav a[aria-current="true"]')?.hash==='#'+panes[0].id,'Navigation must select exactly the visible pane');
+  return panes[0]?.id;
+ }
+ const layout=()=>['header .wrap','main','nav','.title'].map(selector=>{
+  const box=get(selector==='.title'?'main > div:not([hidden]) .title':selector).getBoundingClientRect();
+  return [box.left,box.top,box.width];
+ });
+ for(const width of [390,800,1024,1280]){
+  frame.width=width;
+  for(const source of ['providers','accounts']){
+   await visit(source);
+   const before=JSON.stringify(layout());
+   await visit('audit');
+   check(visible()===source,'Expected '+source+' while loading audit, saw '+visible()+' at '+width+'px');
+   pending(audit('current',source==='providers'?45:0));
+   await until(()=>visible()==='audit','audit results');
+   check(visible()==='audit'&&get('#daily').childElementCount&&get('#bills').childElementCount,'Audit must open with both sections populated');
+   check(JSON.stringify(layout())===before,'Header, navigation and title must stay aligned at '+width+'px from '+source);
+  }
+  await visit('uplinks');
+  check(visible()==='uplinks'&&get('#relays').childElementCount&&!get('#addUplink').disabled,'Uplinks must render after navigation');
+ }
+ await visit('audit');
+ const late=pending;
+ await visit('accounts');
+ await visit('audit');
+ pending(audit('newer',1));
+ await until(()=>get('#bills').textContent.includes('newer'),'newer response');
+ late(audit('older',1));
+ await nextFrame();
+ check(visible()==='audit'&&get('#bills').textContent.includes('newer'),'Late audit responses must not replace a newer visit');
+ output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 4 widths, 2 source pages, short and long audits, uplinks and reordered responses';
+}
+window.addEventListener('load',()=>verify().catch(error=>{output.textContent='FAIL '+error.message}));
+</script>

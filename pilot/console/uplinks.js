@@ -25,7 +25,7 @@ function createUplinkPage(){
  async function load(){
   const id=++epoch;add.disabled=auto.disabled=true;note.textContent='';list.replaceChildren();
   const data=await call();
-  if(id===epoch&&!pane.hidden)render(data);
+  if(id===epoch&&location.hash==='#uplinks')render(data);
  }
  async function change(fields,source){
   const id=++epoch;

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>在线设备 · Raytone Edge Router</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
   <script defer src="/uplinks.js"></script>
   <script defer src="/app.js"></script>
@@ -44,11 +45,10 @@
     <section><div class="line"><h2>请求明细</h2><select aria-label="按持有人筛选" id="filter"></select></div><p id="scope"></p><div id="bills"></div><button id="more" hidden>查看更多</button></section></div>
   <div id="providers" hidden>
     <div class="line title"><h1>供应商与模型</h1><button class="primary" id="addProvider">添加供应商</button></div>
-    <div id="upstreams"></div>
-    <p id="notice" role="status"></p>
+    <section id="providerPanel"><div id="upstreams"></div><p id="notice" role="status"></p></section>
   </div>
   <dialog id="dialog"><div class="line"><h2 id="heading"></h2><button id="close">关闭</button></div><div id="content"></div><p role="alert" id="warning"></p></dialog>
-  <div id="devices">
+  <div id="devices" hidden>
   <div class="line title"><h1>在线设备</h1></div>
   <div id="network"></div>
   <p id="error" role="alert" hidden>暂时无法读取设备，请检查与路由器的连接。</p>

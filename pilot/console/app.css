@@ -1,5 +1,7 @@
 :root{font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#173239;background:#f4f7f7;--green:#086655;--muted:#577075;--edge:#dce6e5;font-variant-numeric:tabular-nums}
 *{box-sizing:border-box}
+html{scrollbar-gutter:stable}
+@supports not (scrollbar-gutter:stable){html{overflow-y:scroll}}
 body,h1,h2,p{margin:0}
 header{background:white;border-bottom:1px solid var(--edge)}
 .wrap{width:min(1060px,92%);margin:auto}
@@ -118,8 +120,9 @@ span.prefer{background:#e3f5ed;color:#086655;font-weight:600;padding:2px 9px;bor
 @media(max-width:480px){header .brand{font-size:16px;gap:6px}header .brand svg{width:28px}header .line,header .context{gap:6px}}
 
 /* Provider list */
-#upstreams{background:white;border-radius:15px;border:1px solid var(--edge)}
+#providerPanel{padding:0;overflow:hidden}
 #upstreams>p{padding:18px}
+#providerPanel #notice{padding:0 24px 18px;margin:0}
 .supplier+.supplier{border-top:1px solid var(--edge)}
 .supplierHead{display:flex;align-items:center;position:relative;border-radius:14px}
 .supplierHead:hover{background:#f7fbfa}

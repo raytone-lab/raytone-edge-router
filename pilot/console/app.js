@@ -108,7 +108,7 @@ document.addEventListener('visibilitychange', () => {
   else refresh();
 });
 
-let state, accountTimer, filter='', session='', busy=false;
+let state, accountTimer, filter='', session='', busy=false, pageVersion=0;
 const modal=$('#dialog'), content=$('#content');
 const amount=n=>n.toLocaleString('zh-CN');
 const stamp=n=>new Date(n*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'});
@@ -263,7 +263,7 @@ function dailyUsage(){
  const rows=state.accounts.map(({policy:a,requests,used,held})=>{
   const row=button('',async()=>{
    filter=a.id;session='';$('#filter').value=filter;
-   await bills();$('#scope').closest('section').scrollIntoView({block:'start'});
+   if(await bills())$('#scope').closest('section').scrollIntoView({block:'start'});
   },'usageRow');
   row.setAttribute('aria-pressed',String(filter===a.id));
   row.append(node('strong',a.name));
@@ -275,7 +275,9 @@ function dailyUsage(){
  $('#daily').replaceChildren(...(rows.length?[head,...rows]:[node('p','暂无 Wi-Fi 账号。')]));
 }
 async function bills(before=0){
+ const version=pageVersion;
  const d=await api({action:'audit',id:filter,session,before});
+ if(version!==pageVersion||location.hash!=='#audit')return false;
  if(!before)dailyUsage();
  $('#scope').textContent=session?'指定会话 · '+session:'全部日期 · 上海时间';
  if(!before)$('#bills').replaceChildren();
@@ -283,6 +285,7 @@ async function bills(before=0){
  $('#bills').append(group(tag(a?.name||'未知账号',stamp(r.at)),tag(publicModel(r.model),`设备 ${r.device.slice(0,6).toUpperCase()} · ${r.session}`),tag(r.status==='pending'?`预留 ${r.held}`:`${amount(r.used)} Token · HTTP ${r.code}`,r.id)))}
  if(!before&&!d.calls.length)$('#bills').append(node('p',session||filter?'当前筛选范围内没有模型请求。':!state.accounts.length?'请先新建 Wi-Fi 账号并授权模型。':'用个人密码连接 Wi-Fi 后，在 Agent 发送一条消息，再刷新查看用量。'));
  $('#more').hidden=d.calls.length<100;$('#more').onclick=()=>act(()=>bills(d.calls.at(-1).row));
+ return true;
 }
 const protocols={chat:'OpenAI Chat Completions',anthropic:'Anthropic Messages'};
 function providers(){
@@ -589,21 +592,32 @@ $('#addProvider').onclick=()=>act(async()=>{state=await api();chooseProvider()})
 $('#create').onclick=()=>act(async()=>{state=await api();edit()});
 $('#filter').onchange=e=>{filter=e.target.value;session='';act(()=>bills())};
 const uplinkPage=createUplinkPage();
+const links=[...document.querySelectorAll('nav a')];
 async function loadPage(){
- const tab=location.hash;
+ const tab=location.hash,version=pageVersion;
  if(tab==='#uplinks')return uplinkPage.load();
- const data=await api();if(tab!==location.hash)return;state=data;
+ const data=await api();if(version!==pageVersion||tab!==location.hash)return;state=data;
  if(tab==='#accounts')showAccounts();else if(tab==='#providers')providers();else if(tab==='#audit'){
  $('#filter').replaceChildren(new Option('全部账号',''),...state.accounts.map(({policy:a})=>new Option(a.name,a.id)));$('#filter').value=filter;await bills();}
 }
-function navigate(){
- clearTimeout(timer);clearInterval(accountTimer);modal.close();$('#alert').hidden=true;$('#upstreams').replaceChildren();$('#notice').textContent='';
- const links=[...document.querySelectorAll('nav a')];const active=links.find(a=>a.hash===location.hash)||links[0];
- for(const a of links){a.setAttribute('aria-current',String(a===active));$(a.hash).hidden=a!==active}
- document.title=active.textContent+' · Raytone Edge Router';window.scrollTo(0,0);
+async function navigate(){
+ clearTimeout(timer);clearInterval(accountTimer);modal.close();$('#alert').hidden=true;
+ const tab=location.hash,version=++pageVersion;
+ const active=links.find(a=>a.hash===tab)||links[0];
  if(active.hash!=='#audit'){session='';filter=''}
- if(active.hash==='#devices'){refresh();return}
- loadPage().catch(e=>{$('#alert').textContent=e.message;$('#alert').hidden=false});
+ if(active.hash!=='#devices'){
+  const current=$('main > div:not([hidden])');
+  if(current)current.inert=true;
+  try{await loadPage()}catch(e){
+   if(version!==pageVersion||tab!==location.hash)return;
+   $('#alert').textContent=e.message;$('#alert').hidden=false;
+  }
+  if(version!==pageVersion||tab!==location.hash)return;
+ }
+ for(const a of links){a.setAttribute('aria-current',String(a===active));$(a.hash).hidden=a!==active}
+ $(active.hash).inert=false;
+ document.title=active.textContent+' · Raytone Edge Router';window.scrollTo(0,0);
+ if(active.hash==='#devices')refresh();
  if(active.hash==='#accounts')accountTimer=setInterval(()=>{if(!document.hidden&&!modal.open)act(loadPage)},5000);
 }
 async function managementPanel(change){
