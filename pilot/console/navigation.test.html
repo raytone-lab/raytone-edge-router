@@ -18,11 +18,16 @@ async function verify(){
   }
   throw Error('Timed out waiting for '+label);
  }
- const status={accounts:[{policy:{id:'a',name:'Demo',limit:500},requests:1,used:1,held:0}],ap:[],providers:{},day:'2026-12-21'};
+ const status={accounts:[{policy:{id:'a',name:'Demo',limit:500},requests:1,used:1,held:0}],ap:[],providers:{},models:[],day:'2026-12-21'};
  const audit=(id,count)=>({calls:Array.from({length:count},()=>({account:'a',model:'demo/model',device:'demo',used:1,at:1,id}))});
- let pending;
+ let pending,enabled=true;
  win.fetch=async(path,options)=>{
-  if(path==='/api/uplinks')return Response.json({items:[],enabled:true,conflict:false});
+  const body=JSON.parse(options.body||'{}');
+  if(path==='/api/uplinks'){
+   if(body.action==='auto')enabled=body.enabled;
+   return Response.json({items:[],enabled,conflict:false,networks:[]});
+  }
+  if(body.action==='sessions')return Response.json({sessions:[{id:'test',device:'sample',used:1,start:1}]});
   if(options.method==='POST')return new Promise(resolve=>{pending=data=>resolve(Response.json(data))});
   return Response.json(status);
  };
@@ -66,7 +71,32 @@ async function verify(){
  late(audit('older',1));
  await nextFrame();
  check(visible()==='audit'&&get('#bills').textContent.includes('newer'),'Late audit responses must not replace a newer visit');
- output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 4 widths, 2 source pages, short and long audits, uplinks and reordered responses';
+ check(!get('main > div .backLink'),'Primary pages must not show a back button');
+ async function follow(selector,hash){
+  pending=null;
+  get(selector).click();
+  if(hash.startsWith('#audit/')){
+   await until(()=>pending,'account audit');pending(audit('account',1));
+  }
+  await until(()=>win.location.hash===hash&&!get('#detail').inert&&!get('main > div:not([hidden])').inert,hash);
+ }
+ await visit('accounts');
+ await follow('#people .actions button','#audit/account/a');
+ await follow('#audit .backLink','#accounts');
+ get('#people .connections').click();
+ check(win.location.hash==='#accounts'&&!get('#people .deviceFold').inert,'Devices must expand inside the account row');
+ await follow('#people .historyLink','#accounts/sessions/a');
+ await follow('#editor .item button','#audit/account/a/test');
+ await follow('#audit .backLink','#accounts/sessions/a');
+ await follow('#detail .backLink','#accounts');
+ await visit('uplinks');
+ get('#relayAuto').click();
+ await until(()=>get('#relayAuto').getAttribute('aria-checked')==='false','auto switch');
+ await follow('#addUplink','#uplinks/add');
+ await follow('.relayTools button:last-child','#uplinks/network');
+ await follow('#detail .backLink','#uplinks/add');
+ await follow('#detail .backLink','#uplinks');
+ output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 4 widths, audit ordering, account and session returns, uplink switch and nested returns';
 }
 window.addEventListener('load',()=>verify().catch(error=>{output.textContent='FAIL '+error.message}));
 </script>

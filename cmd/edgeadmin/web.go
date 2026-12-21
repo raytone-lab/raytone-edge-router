@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -122,6 +123,13 @@ func (h *consoleHandler) console(w http.ResponseWriter, r *http.Request, address
 		mac = "wifi/" + mac
 	}
 	if r.Method == "GET" {
+		if logo, ok := strings.CutPrefix(r.URL.Path, "/logos/"); ok && !strings.Contains(logo, "/") && strings.HasSuffix(logo, ".svg") {
+			if data, err := console.Assets.ReadFile("logos/" + logo); err == nil {
+				w.Header().Set("Content-Type", "image/svg+xml")
+				w.Write(data)
+				return
+			}
+		}
 		name := map[string]string{"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/uplinks.js": "uplinks.js", "/favicon.svg": "favicon.svg", "/favicon.ico": "favicon.svg"}[r.URL.Path]
 		if name != "" {
 			data, _ := console.Assets.ReadFile(name)

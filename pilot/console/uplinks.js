@@ -22,39 +22,53 @@ function createUplinkPage(){
   if(!r.ok||result.error)throw Object.assign(Error(messages[result.error]||messages.unavailable),{reason:result.error});
   return result;
  }
- async function load(){
-  const id=++epoch;add.disabled=auto.disabled=true;note.textContent='';list.replaceChildren();
+ let picked;
+ async function load(action,selectedId){
+  const id=++epoch;add.disabled=auto.disabled=true;note.textContent='';
   const data=await call();
-  if(id===epoch&&location.hash==='#uplinks')render(data);
+  if(id!==epoch||rootTab()!=='#uplinks')return;
+  render(data);
+  if(data.conflict)return;
+  const saved=data.items.find(item=>String(item.id)===selectedId);
+  if(action==='edit'&&saved)form(saved);
+  if(action==='add')picker(picked?.radio);
+  if(action==='network')form(null,picked||{radio:'radio1'});
  }
  async function change(fields,source){
-  const id=++epoch;
+  const id=++epoch,version=pageVersion;
+  auto.disabled=true;
   note.textContent=fields.action==='connect'||fields.connect?'正在连接，热点可能短暂重连…':'正在保存…';
   if(source){source.disabled=true;source.textContent=fields.connect?'正在连接…':'正在保存…'}
   try{
    const data=await call({...fields,revision:state.revision});
-   if(id!==epoch||pane.hidden)return;
-   modal.close();render(data);
+   if(id!==epoch||pane.hidden||version!==pageVersion||rootTab()!=='#uplinks')return;
+   const saved=fields.action==='save'?(fields.id||data.items.find(item=>!state.items.some(old=>old.id===item.id))?.id):null;
+   leavePage();render(data,saved);
   }catch(err){
-   if(id===epoch&&!pane.hidden&&['connect','conflict','storage','unavailable'].includes(err.reason)){
-    modal.close();try{await load()}catch{}
+   if(id!==epoch||version!==pageVersion||rootTab()!=='#uplinks')return;
+   if(!pane.hidden&&['connect','conflict','storage','unavailable'].includes(err.reason)){
+    leavePage();try{await load()}catch{}
    }
    throw err;
   }finally{
    if(source){source.disabled=false;source.textContent=fields.connect?'保存并连接':'保存'}
-   if(id===epoch&&!state.conflict)note.textContent='';
+   if(id===epoch&&!state.conflict){note.textContent='';auto.disabled=false}
   }
  }
- function render(data){
+ function render(data,saved){
   state=data;
   auto.setAttribute('aria-checked',String(data.enabled));
+  $('#relaySummary').textContent=data.enabled?'断网后按优先级依次尝试连接，当前网络正常时不切换。':'自动切换已关闭，断网后需手动选择上游 Wi-Fi。';
   auto.disabled=add.disabled=data.conflict;
   note.textContent=data.conflict?messages.settings:'';
-  list.replaceChildren();
   if(!data.items.length){
-   const tip=tag('还没有上游 Wi-Fi','添加后可通过无线中继上网。使用有线 WAN 或仅用内网时可以留空。');
-   tip.className='relayEmpty';list.append(tip);return;
+   if(!list.querySelector('.relayEmpty'))list.replaceChildren($('#relayEmpty').content.cloneNode(true));
+   list.querySelector('.relayStart').append(add);return;
   }
+  pane.querySelector('.title').append(add);list.replaceChildren();
+  const current=data.items.find(item=>item.connected);
+  const overview=tag(current?'当前连接 · '+current.ssid:'当前未连接上游 Wi-Fi',`已保存 ${data.items.length} 个网络`);
+  overview.className='relayOverview';list.append(overview);
   data.items.forEach((w,i)=>{
    const row=node('div','');row.className='relayRow';
    const rank=node('span',String(i+1));rank.className='relayRank';
@@ -65,17 +79,22 @@ function createUplinkPage(){
     m.disabled=i+step<0||i+step>=data.items.length||data.conflict;
     moves.append(m);
    }
-   const status=node('span',w.active?(w.connected?'已连接':'未连接'):'');status.className=w.active?'badge':'';
+   const status=node('span',w.active?(w.connected?'已连接':'未连接'):data.enabled?'待机':'已保存');status.className='badge';
+   row.classList.toggle('connected',!!w.connected);
    const actions=node('div','');actions.className='actions';
    const toggle=button(w.active?'断开':'连接',async()=>{
     const prompt=w.active?'断开此上游后，无线中继会暂停。':'连接「'+w.ssid+'」时，本机热点可能短暂重连。';
-    if(confirm(prompt+'继续吗？'))await change({action:w.active?'disconnect':'connect',id:w.id});
+    if(await ask(prompt+'继续吗？'))await change({action:w.active?'disconnect':'connect',id:w.id});
    });
    toggle.disabled=data.conflict;actions.append(toggle);
    if(!w.active){
-    const edit=button('设置',()=>form(w));edit.disabled=data.conflict;actions.append(edit);
+    const edit=button('设置',()=>location.hash='uplinks/edit/'+encodeURIComponent(w.id));edit.disabled=data.conflict;actions.append(edit);
    }
    row.append(rank,desc,status,moves,actions);list.append(row);
+   if(w.id===saved){
+    row.classList.add('justSaved');
+    requestAnimationFrame(()=>row.scrollIntoView({block:'nearest'}));
+   }
   });
  }
  function choose(values,initial){
@@ -92,6 +111,10 @@ function createUplinkPage(){
   if(saved)pw.placeholder='留空保留原密码';
   const inputs=found?.ssid?[tag(found.ssid,summary(found))]:[field('Wi-Fi 名称',name),field('频段与信道',channel),field('加密方式',security)];
   inputs.push(field('上游 Wi-Fi 密码',pw));
+  if(demoMode){
+   if(!saved)pw.value='demo-wifi';
+   inputs.push(node('small',saved?'演示模式，请勿输入真实密码。':'已填入示例密码，可直接保存。'));
+  }
   const remaining=state.items.filter(v=>v!==saved);
   const options=Array.from({length:remaining.length+1},(_,index)=>[index+1,index===0?'第 1 位':'第 '+(index+1)+' 位 · 排在 '+remaining[index-1].ssid+' 后']);
   const pos=choose(options,1);
@@ -108,28 +131,27 @@ function createUplinkPage(){
    if(!name.value.trim()||length(name.value)>32||!channel.value||!security.value)throw Error(messages.invalid);
    if((!saved||pw.value)&&(length(pw.value)<8||length(pw.value)>63))throw Error(messages.password);
    if(saved&&!pw.value&&(name.value!==saved.ssid||security.value!==saved.encryption||(channel.value==='auto')!==(saved.radio==='radio0')))throw Error('更换网络、频段或加密方式时，请重新填写密码。');
-   const fields={action:'save',id:saved?.id,ssid:name.value,channel:channel.value,encryption:security.value,password:pw.value,position:Number(pos.value),connect};
+   const fields={action:'save',id:saved?.id,ssid:name.value,channel:channel.value,encryption:security.value,password:demoMode&&pw.value?'demo-wifi':pw.value,position:Number(pos.value),connect};
    pw.value='';
    await change(fields,save);
   },'primary');
   const footer=group();
   if(saved)footer.append(button('移除',async()=>{
-   if(confirm('移除「'+saved.ssid+'」及保存的上游密码？'))await change({action:'remove',id:saved.id});
+   if(await ask('移除「'+saved.ssid+'」及保存的上游密码？'))await change({action:'remove',id:saved.id});
   },'danger'));
-  else footer.append(button('返回',()=>picker(w?.radio||'radio1')));
   footer.append(save);
   if(found?.ssid)inputs[0].className='relayPicked';
   footer.classList.add('relayFooter');
-  openDialog(saved?'上游设置':'添加 Wi-Fi',...inputs,footer);
+  openPage(saved?'上游设置':'添加 Wi-Fi',saved?'#uplinks':'#uplinks/add',...inputs,footer);
   hideProviderKey=()=>{pw.value=''};
-  modal.scrollTop=0;
-  (found?pw:name).focus({preventScroll:true});
+  (found?.ssid?pw:name).focus({preventScroll:true});
  }
  function picker(radio='radio1'){
   const results=node('div','');results.className='relayResults';
   const band=choose([['radio1','5 GHz'],['radio0','2.4 GHz']],radio);band.setAttribute('aria-label','扫描频段');
   const again=button('重新扫描',()=>{scan()});
-  const manual=button('手动输入',()=>form(null,{radio:band.value}));
+  function selectNetwork(network){picked=network;location.hash='uplinks/network'}
+  const manual=button('手动输入',()=>selectNetwork({radio:band.value}));
   const controls=group(band,again,manual);controls.className='relayTools';
   const lookup=node('input','');lookup.type='search';lookup.placeholder='搜索 Wi-Fi';lookup.hidden=true;
   async function scan(){
@@ -137,16 +159,20 @@ function createUplinkPage(){
    results.textContent='正在扫描 '+bandName(current)+'…';lookup.hidden=true;band.disabled=again.disabled=manual.disabled=true;
    try{
     const data=await call({action:'scan',radio:current});
-    if(!modal.open||!content.contains(results))return;
+    if(!editor.contains(results))return;
     const items=data.networks||[];
     lookup.hidden=!items.length;lookup.value='';
     lookup.oninput=()=>{
      results.replaceChildren();
      for(const w of items.filter(x=>x.ssid.toLowerCase().includes(lookup.value.toLowerCase()))){
       const known=state.items.find(v=>v.radio===current&&v.ssid===w.ssid);
-      const item=button('',()=>form(null,{...w,radio:current}),'relayChoice');
+      const item=button('',()=>selectNetwork({...w,radio:current}),'relayChoice');
       const info=known?'已保存':!w.encryption?'不支持的加密方式':!w.supported?'信道受限':labels[w.encryption];
-      item.append(tag(w.ssid,'信道 '+w.channel+' · '+info),node('span',w.signal+' dBm'));
+      const namespace='http://www.w3.org/2000/svg';
+      const icon=document.createElementNS(namespace,'svg'),symbol=document.createElementNS(namespace,'use');
+      icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+      symbol.setAttribute('href','#wifi');icon.append(symbol);
+      item.append(icon,tag(w.ssid,bandName(current)+' · 信道 '+w.channel+' · '+info),node('span',w.signal+' dBm'));
       item.disabled=!!known||!w.supported;results.append(item);
      }
      if(!results.childElementCount)results.textContent='没有找到匹配的 Wi-Fi';
@@ -154,10 +180,10 @@ function createUplinkPage(){
    }catch(e){results.textContent=e.message}
    finally{band.disabled=again.disabled=manual.disabled=false}
   }
-  band.onchange=scan;openDialog('添加上游 Wi-Fi',controls,lookup,results);
-  modal.scrollTop=0;scan();
+  band.onchange=scan;openPage('添加上游 Wi-Fi','#uplinks',controls,lookup,results);
+  scan();
  }
- add.onclick=()=>act(()=>picker());
+ add.onclick=()=>location.hash='uplinks/add';
  auto.onclick=()=>act(()=>change({action:'auto',enabled:!state.enabled}));
  return {load};
 }
