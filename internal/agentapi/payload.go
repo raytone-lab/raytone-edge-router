@@ -14,6 +14,7 @@ type chatRequest struct {
 	model  string
 	output int
 	stream bool
+	custom map[string]bool
 }
 
 // Forward extensions by default. Protect router control fields, including
@@ -30,43 +31,81 @@ func reservedField(name string) bool {
 	return false
 }
 
-func payload(data []byte) *chatRequest {
+func decodeObject(data []byte) (map[string]json.RawMessage, bool) {
 	d := json.NewDecoder(bytes.NewReader(data))
 	if first, e := d.Token(); e != nil || first != json.Delim('{') {
-		return nil
+		return nil, false
 	}
 	fields := map[string]json.RawMessage{}
 	for d.More() {
 		k, e := d.Token()
 		if e != nil {
-			return nil
+			return nil, false
 		}
 		name, ok := k.(string)
 		if !ok || fields[name] != nil || reservedField(name) {
-			return nil
+			return nil, false
 		}
 		var raw json.RawMessage
 		if d.Decode(&raw) != nil {
-			return nil
+			return nil, false
 		}
 		fields[name] = raw
 	}
 	if end, e := d.Token(); e != nil || end != json.Delim('}') || d.Decode(new(any)) != io.EOF {
+		return nil, false
+	}
+	return fields, true
+}
+
+func joinedText(raw json.RawMessage) (string, bool) {
+	if len(raw) == 0 || raw[0] != '[' {
+		return "", false
+	}
+	var parts []map[string]json.RawMessage
+	if json.Unmarshal(raw, &parts) != nil || len(parts) == 0 {
+		return "", false
+	}
+	var b strings.Builder
+	for _, part := range parts {
+		kind, ok := getString(part, "type", true)
+		if !ok || kind != "text" || len(part) != 2 {
+			return "", false
+		}
+		text, ok := getString(part, "text", true)
+		if !ok {
+			return "", false
+		}
+		b.WriteString(text)
+	}
+	return b.String(), true
+}
+
+func payload(data []byte) *chatRequest {
+	fields, ok := decodeObject(data)
+	if !ok {
 		return nil
 	}
 	var model string
-	var messages []struct {
-		Role string `json:"role"`
-	}
+	var messages []map[string]json.RawMessage
 	if json.Unmarshal(fields["model"], &model) != nil || model == "" || json.Unmarshal(fields["messages"], &messages) != nil || len(messages) == 0 || len(messages) > 512 {
 		return nil
 	}
+	changed := false
 	for _, m := range messages {
-		switch m.Role {
+		role, _ := getString(m, "role", true)
+		switch role {
 		case "system", "user", "developer", "assistant", "tool":
 		default:
 			return nil
 		}
+		if text, ok := joinedText(m["content"]); ok {
+			m["content"], _ = json.Marshal(text)
+			changed = true
+		}
+	}
+	if changed {
+		fields["messages"], _ = json.Marshal(messages)
 	}
 	if n := fields["n"]; n != nil && string(n) != "1" {
 		return nil

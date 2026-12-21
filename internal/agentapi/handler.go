@@ -2,19 +2,24 @@
 package agentapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"mime"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
+	"github.com/raytone-lab/raytone-edge-router/internal/modelinfo"
 )
 
 // Binding survives a reconnect, but not a Wi-Fi credential rotation.
@@ -44,6 +49,8 @@ type Lookup func(context.Context, netip.Addr, Digest) (Station, Grant)
 type Meter func(context.Context, Station, string, json.RawMessage) (string, int)
 
 const streamIdle = 2 * time.Minute
+const maxAgentRequestBytes = 256 << 10
+const maxResponsesRequestBytes = 4 << 20
 
 // MaxConcurrent bounds the shared LAN listeners and the gateway caller policy.
 // A single Agent may send its title and chat requests together.
@@ -72,7 +79,29 @@ func fail(w http.ResponseWriter, status int, reason string) {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	path := r.URL.EscapedPath()
-	if r.URL.RawQuery != "" || (path != "/v1/models" && path != "/v1/chat/completions") {
+	proto := protoChat
+	switch path {
+	case "/v1/models", "/v1/chat/completions":
+		if r.URL.RawQuery != "" {
+			fail(w, 404, "unknown_endpoint")
+			return
+		}
+	case "/v1/responses":
+		if r.URL.RawQuery != "" {
+			fail(w, 404, "unknown_endpoint")
+			return
+		}
+		proto = protoResponses
+	case "/v1/messages":
+		if r.URL.RawQuery != "" {
+			query, err := url.ParseQuery(r.URL.RawQuery)
+			if err != nil || len(query) != 1 || len(query["beta"]) != 1 || query["beta"][0] != "true" {
+				fail(w, 404, "unknown_endpoint")
+				return
+			}
+		}
+		proto = protoMessages
+	default:
 		fail(w, 404, "unknown_endpoint")
 		return
 	}
@@ -83,38 +112,64 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != method {
 		w.Header().Set("Allow", method)
-		fail(w, 405, "wrong_method")
+		failProtocol(w, proto, 405, "wrong_method")
 		return
 	}
-	auth := strings.Fields(r.Header.Get("Authorization"))
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
-	if err != nil || len(r.Header.Values("Authorization")) != 1 || len(auth) != 2 || !strings.EqualFold(auth[0], "Bearer") || !h.accept(r, auth[1]) {
-		fail(w, 401, "invalid_api_key")
+	if err != nil {
+		failProtocol(w, proto, 401, "invalid_api_key")
+		return
+	}
+	token, authorized := h.credential(r, proto)
+	if !authorized {
+		failProtocol(w, proto, 401, "invalid_api_key")
 		return
 	}
 	select {
 	case h.slots <- struct{}{}:
 		defer func() { <-h.slots }()
 	default:
-		fail(w, 429, "edge_busy")
+		failProtocol(w, proto, 429, "edge_busy")
 		return
 	}
+	addr, digest := peer.Addr().Unmap(), sha256.Sum256([]byte(token))
 	var chat *chatRequest
 	timeout := streamIdle
 	if !list {
 		typ, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if e != nil || typ != "application/json" || r.Header.Get("Content-Encoding") != "" {
-			fail(w, 415, "json_required")
+			failProtocol(w, proto, 415, "json_required")
 			return
 		}
-		data, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))
-		if e != nil {
-			fail(w, 413, "invalid_or_oversize_body")
+		limit := int64(maxAgentRequestBytes)
+		if proto == protoResponses {
+			limit = maxResponsesRequestBytes
+			if r.ContentLength <= limit && (r.ContentLength < 0 || r.ContentLength > maxAgentRequestBytes) {
+				if _, ok := h.authorize(r.Context(), w, proto, addr, digest); !ok {
+					return
+				}
+			}
+		}
+		data, ok := readAgentBody(w, r, proto, limit)
+		if !ok {
 			return
 		}
-		chat = payload(data)
+		switch proto {
+		case protoChat:
+			chat = payload(data)
+		case protoResponses:
+			chat = responsesRequest(data)
+		case protoMessages:
+			chat = messagesRequest(data)
+		}
 		if chat == nil {
-			fail(w, 400, "invalid_chat_request")
+			reason := "invalid_chat_request"
+			if proto == protoResponses {
+				reason = "invalid_responses_request"
+			} else if proto == protoMessages {
+				reason = "invalid_request_error"
+			}
+			failProtocol(w, proto, 400, reason)
 			return
 		}
 		// Bound long generations by the requested output budget. A stalled
@@ -123,17 +178,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
-	st, g := h.lookup(ctx, peer.Addr().Unmap(), sha256.Sum256([]byte(auth[1])))
-	if g.Revoked || !time.Now().Before(g.Expires) || g.Account == "" || g.CredentialVersion == "" {
-		fail(w, 401, "invalid_api_key")
-		return
-	}
-	if !st.Active || g.Device == "" || st.Binding != g.Binding || st.Identity.Session == "" || !st.Identity.Address.IsGlobalUnicast() {
-		fail(w, 403, "wifi_binding_required")
-		return
-	}
-	if !st.Enabled || st.GatewayKey == "" || len(st.Models) == 0 {
-		fail(w, 403, "model_forbidden")
+	st, ok := h.authorize(ctx, w, proto, addr, digest)
+	if !ok {
 		return
 	}
 	routes := Routes(st.Models)
@@ -144,38 +190,42 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else {
 		route := routes[chat.model]
 		if route == "" {
-			fail(w, 403, "model_forbidden")
+			failProtocol(w, proto, 403, "model_forbidden")
 			return
 		}
 		if strings.HasPrefix(route, "auto/") {
 			// Magpie only lists this group if the caller key covers all members.
 			catalog, e := h.list(ctx, st.GatewayKey, st.Identity)
 			if e != nil {
-				fail(w, 503, "gateway_unavailable")
+				failProtocol(w, proto, 503, "gateway_unavailable")
 				return
 			}
 			if catalog.StatusCode != http.StatusOK {
 				defer catalog.Body.Close()
-				relay(w, catalog, nil)
+				if proto == protoChat {
+					relay(w, catalog, nil)
+				} else {
+					relayCompatError(w, proto, catalog, nil)
+				}
 				return
 			}
 			ids := readModels(catalog.Body)
 			catalog.Body.Close()
-			if !ids[route] {
-				fail(w, 403, "model_forbidden")
+			if _, allowed := ids[route]; !allowed {
+				failProtocol(w, proto, 403, "model_forbidden")
 				return
 			}
 		}
 		chat.fields["model"], _ = json.Marshal(route)
 		body, e := json.Marshal(chat.fields)
 		if e != nil {
-			fail(w, 400, "invalid_chat_request")
+			failProtocol(w, proto, 400, "invalid_chat_request")
 			return
 		}
 		if h.Reserve != nil {
 			id, status := h.Reserve(ctx, st, route, body)
 			if status != 0 {
-				fail(w, status, map[int]string{403: "policy_changed", 429: "daily_budget", 503: "ledger_unavailable"}[status])
+				failProtocol(w, proto, status, map[int]string{403: "policy_changed", 429: "daily_budget", 503: "ledger_unavailable"}[status])
 				return
 			}
 			st.Identity.Session = id
@@ -192,7 +242,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		resp, err = h.chat(ctx, st.GatewayKey, st.Identity, body)
 	}
 	if err != nil {
-		fail(w, 503, "gateway_unavailable")
+		failProtocol(w, proto, 503, "gateway_unavailable")
 		return
 	}
 	defer resp.Body.Close()
@@ -203,7 +253,99 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		models(w, resp.Body, routes)
 		return
 	}
-	relay(w, resp, stalled)
+	if proto == protoChat {
+		relay(w, resp, stalled)
+		return
+	}
+	if resp.StatusCode != http.StatusOK {
+		relayCompatError(w, proto, resp, chat)
+		return
+	}
+	if chat.stream {
+		if mediaType(resp.Header) != "text/event-stream" {
+			body := readSome(resp.Body, maxErrorBody)
+			msg, typ := upstreamErrorMessage(body)
+			if strings.TrimSpace(string(body)) == "" {
+				msg = "invalid_upstream_stream"
+			}
+			writeCompatError(w, proto, http.StatusBadGateway, resp.Header, scrubRoute(chat, msg), typ)
+			return
+		}
+		if proto == protoResponses {
+			streamResponses(w, resp, chat, stalled)
+		} else {
+			streamMessages(w, resp, chat, stalled)
+		}
+		return
+	}
+	if proto == protoResponses {
+		serveResponses(w, resp, chat)
+	} else {
+		serveMessages(w, resp, chat)
+	}
+}
+
+func (h *Handler) authorize(ctx context.Context, w http.ResponseWriter, proto protocol, peer netip.Addr, digest Digest) (Station, bool) {
+	st, g := h.lookup(ctx, peer, digest)
+	if g.Revoked || !time.Now().Before(g.Expires) || g.Account == "" || g.CredentialVersion == "" {
+		failProtocol(w, proto, 401, "invalid_api_key")
+		return Station{}, false
+	}
+	if !st.Active || g.Device == "" || st.Binding != g.Binding || st.Identity.Session == "" || !st.Identity.Address.IsGlobalUnicast() {
+		failProtocol(w, proto, 403, "wifi_binding_required")
+		return Station{}, false
+	}
+	if !st.Enabled || st.GatewayKey == "" || len(st.Models) == 0 {
+		failProtocol(w, proto, 403, "model_forbidden")
+		return Station{}, false
+	}
+	return st, true
+}
+
+func readAgentBody(w http.ResponseWriter, r *http.Request, proto protocol, limit int64) ([]byte, bool) {
+	var body bytes.Buffer
+	if r.ContentLength <= limit {
+		if r.ContentLength > 0 {
+			body.Grow(int(r.ContentLength) + bytes.MinRead)
+		}
+		n, err := body.ReadFrom(http.MaxBytesReader(w, r.Body, limit))
+		var tooLarge *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooLarge):
+		case os.IsTimeout(err):
+			failProtocol(w, proto, http.StatusRequestTimeout, "request_body_timeout")
+			return nil, false
+		case err != nil || r.ContentLength >= 0 && n != r.ContentLength:
+			failProtocol(w, proto, http.StatusBadRequest, "incomplete_request_body")
+			return nil, false
+		default:
+			return body.Bytes(), true
+		}
+	}
+	if proto == protoResponses {
+		writeCompatError(w, proto, http.StatusRequestEntityTooLarge, nil, "Request body exceeds 4 MiB. Compact the conversation or reduce tool output.", "invalid_or_oversize_body")
+	} else {
+		failProtocol(w, proto, http.StatusRequestEntityTooLarge, "invalid_or_oversize_body")
+	}
+	return nil, false
+}
+
+func (h *Handler) credential(r *http.Request, proto protocol) (string, bool) {
+	auth := r.Header.Values("Authorization")
+	if proto == protoMessages {
+		keys := r.Header.Values("X-Api-Key")
+		if len(auth) == 0 && len(keys) == 1 && keys[0] != "" {
+			return keys[0], h.accept(r, keys[0])
+		}
+		if len(keys) != 0 {
+			return "", false
+		}
+	}
+	fields := strings.Fields(r.Header.Get("Authorization"))
+	if len(auth) != 1 || len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") || !h.accept(r, fields[1]) {
+		return "", false
+	}
+	return fields[1], true
 }
 
 // Keep the upstream status and body, including non-JSON errors and SSE framing.
@@ -213,17 +355,7 @@ func relay(w http.ResponseWriter, resp *http.Response, stalled *time.Timer) {
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	header["Content-Type"] = nil // Don't sniff a missing upstream media type.
-	for name, values := range resp.Header {
-		field := strings.ToLower(name)
-		switch field {
-		case "content-type", "content-encoding", "content-language", "retry-after", "request-id", "x-request-id", "ratelimit", "ratelimit-policy":
-		default:
-			if !strings.HasPrefix(field, "x-ratelimit-") && !strings.HasPrefix(field, "ratelimit-") {
-				continue
-			}
-		}
-		header[http.CanonicalHeaderKey(name)] = values
-	}
+	copySafeHeaders(header, resp.Header)
 	w.WriteHeader(resp.StatusCode)
 	media, _, _ := mime.ParseMediaType(header.Get("Content-Type"))
 	ctrl := http.NewResponseController(w)
@@ -251,19 +383,17 @@ func relay(w http.ResponseWriter, resp *http.Response, stalled *time.Timer) {
 	}
 }
 
-func readModels(body io.Reader) map[string]bool {
+func readModels(body io.Reader) map[string]modelinfo.Capabilities {
 	var page struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
+		Data []modelinfo.Source
 	}
 	data, err := io.ReadAll(io.LimitReader(body, (512<<10)+1))
 	if err != nil || len(data) > 512<<10 || json.Unmarshal(data, &page) != nil || page.Data == nil {
 		return nil
 	}
-	ids := map[string]bool{}
+	ids := map[string]modelinfo.Capabilities{}
 	for _, item := range page.Data {
-		ids[item.ID] = true
+		ids[item.ID] = item.Capabilities()
 	}
 	return ids
 }
@@ -273,10 +403,10 @@ func models(w http.ResponseWriter, body io.Reader, routes map[string]string) {
 		fail(w, 502, "invalid_catalogue")
 		return
 	}
-	out := []map[string]any{}
+	out := []modelinfo.Model{}
 	for _, id := range slices.Sorted(maps.Keys(routes)) {
-		if ids[routes[id]] {
-			out = append(out, map[string]any{"id": id, "object": "model"})
+		if caps, ok := ids[routes[id]]; ok {
+			out = append(out, modelinfo.Model{ID: id, Object: "model", Capabilities: caps})
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

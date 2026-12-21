@@ -64,20 +64,43 @@ input::placeholder{color:#72838b}
 [data-initial="d" i]{color:#08649a;background:#e1f3ff}
 [data-initial="q" i]{color:#6650b0;background:#efebff}
 [data-initial="e" i]{color:#9a5514;background:#fcf1dc}
-@media(hover:hover){button:hover{background:#f0f9f6;color:var(--green)}button:hover .icon{color:var(--green)}}
+.setup-entry-wrap{min-width:0}
+.setup-entry{min-height:44px}
+.setup-entry span{font-weight:600}
+.setup-url{margin-top:6px;font-size:12px}
+.setup-url code,.command code{font:500 12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#0a514a;overflow-wrap:anywhere}
+.primary{display:inline-flex;align-items:center;justify-content:center;background:#05735f;color:white;border-radius:9px;padding:9px 15px;font-weight:600;text-decoration:none}
+.primary:hover{background:#086655;color:white}
+.modal{width:min(560px,calc(100vw - 32px));max-height:min(84vh,760px);overflow:auto;border:1px solid var(--line);border-radius:18px;padding:22px 24px;color:var(--ink);background:white;box-shadow:0 24px 70px #0a292c40}
+.modal::backdrop{background:#0b272b80;backdrop-filter:blur(3px)}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.modal-head h2{overflow-wrap:anywhere}
+.close{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;color:var(--muted);font-size:20px;line-height:1}
+.os-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.os-option{display:block;text-align:center;padding:9px 10px;border:1px solid #dbe4e6;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600;background:#f7fbfa}
+.os-option.matched{border-color:#168e77;background:#e9f8f2;color:#076651;box-shadow:0 0 0 2px #168e7722}
+.os-option:focus-visible{outline:2px solid #168e77;outline-offset:2px}
+.setup-download{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
+.command{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:9px 11px;border:1px solid #e4ebeb;border-radius:9px;background:#f4f8f8}
+.command button{flex:none;color:var(--green);font-weight:600;font-size:13px}
+.modal-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}
+#setup-feedback{margin:0;color:var(--green)}
+.skip{border:1px solid #dbe4e6;border-radius:9px;padding:8px 14px;color:var(--muted)}
+@media(hover:hover){button:hover{background:#f0f9f6;color:var(--green)}button:hover .icon{color:var(--green)}.os-option:hover{border-color:#9fd6c6;background:#eefaf5}.primary:hover{background:#086655;color:white}.close:hover{background:#eef6f4;color:var(--green)}.skip:hover{background:#f4f8f8}}
 [hidden]{display:none!important}
 .note{margin-top:12px}
 #empty{padding:32px 0;text-align:center}
 #feedback:not(:empty){position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#123935;color:white;border-radius:10px;padding:10px 18px;font-size:14px;box-shadow:0 4px 20px #0c38381f;white-space:nowrap}
 @media(max-width:965px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.top{grid-template-columns:1.1fr 1fr;gap:14px}section{padding:20px}.stats strong{font-size:17px}.action code{font-size:13px}.catalog{margin-top:14px}}
 @media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}.access{gap:13px}.key{margin-bottom:4px}.summary{padding:18px 20px}.usage{margin-top:10px}.stats{padding-top:11px}.usage strong{font-size:clamp(22px,7.6vw,32px)}.percent{font-size:clamp(16px,4.5vw,19px)}.stats strong{font-size:clamp(14px,4.15vw,19px)}.stats span{font-size:12px}main.wrap{padding:16px 0 28px}.grid{column-gap:15px}.search input{font-size:16px}.search input::placeholder{font-size:14px}}
-@media(max-width:640px){header .wrap{height:56px;font-size:11px}.brand{font-size:17px;gap:8px}.brand svg{width:29px}.grid{grid-template-columns:minmax(0,1fr)}.row{padding:9px 2px;min-height:54px}section,.catalog{border-radius:15px;padding:16px}.stats{grid-template-columns:1fr 1fr auto}.stats strong{font-size:clamp(12px,3.85vw,18px)}.stats div:last-child{text-align:right}h1,h2{font-size:16px}.line,h2{gap:6px}.protocol,.summary .sub{font-size:11px}.action{padding:9px 10px}.search{padding:0 8px}.search input{padding:6px 0}.action code{font-size:clamp(11px,3.3vw,14px)}.access{font-size:14px}.catalog{padding-bottom:10px}}
+@media(max-width:640px){header .wrap{height:56px;font-size:11px}.brand{font-size:17px;gap:8px}.brand svg{width:29px}.grid{grid-template-columns:minmax(0,1fr)}.row{padding:9px 2px;min-height:54px}section,.catalog{border-radius:15px;padding:16px}.stats{grid-template-columns:1fr 1fr auto}.stats strong{font-size:clamp(12px,3.85vw,18px)}.stats div:last-child{text-align:right}h1,h2{font-size:16px}.line,h2{gap:6px}.protocol,.summary .sub{font-size:11px}.action{padding:9px 10px}.search{padding:0 8px}.search input{padding:6px 0}.action code{font-size:clamp(11px,3.3vw,14px)}.access{font-size:14px}.catalog{padding-bottom:10px}.modal{padding:18px 16px;border-radius:15px}.setup-download .primary{width:100%;text-align:center}}
 @media(max-width:360px){.summary{padding:16px 14px}}
 </style>
 </head>
 <body>
 <header><div class="wrap line"><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#086655"/><path d="M7 14q11-10 22 0m-18 5q7-7 14 0m-10 5q3-4 6 0" stroke="#b2f2d9" stroke-width="2.6" stroke-linecap="round"/></svg>Raytone Edge Router</div>AX6000</div></header>
 {{define "copy"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></svg>{{end}}
+{{define "download"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M4 19h16"/></svg>{{end}}
 <main class="wrap">
 {{if .Models}}
 <div class="top">
@@ -106,6 +129,16 @@ input::placeholder{color:#72838b}
       <button class="action" data-copy="endpoint" aria-label="复制 Base URL" title="复制地址"><code id="endpoint">{{.URL}}</code>{{template "copy"}}</button>
     </div>
     <div><div class="key">API Key</div>使用当前 Wi-Fi 的密码</div>
+    {{if not .SetupUnavailable}}
+    <div class="setup-entry-wrap" data-setup-entry>
+      <button type="button" class="action setup-entry" data-setup-open aria-haspopup="dialog" aria-controls="setup-dialog">
+        <span>一键配置模型客户端</span>
+        {{template "download"}}
+      </button>
+      <p class="note setup-url">可在电脑浏览器中打开 <code>http://192.168.8.1:18885/#setup</code></p>
+      <noscript><p class="note setup-url">直接下载：<a href="/setup-windows.exe" download="raytone-setup-windows.exe">Windows</a> · <a href="/setup-macos.sh" download="raytone-setup-macos.sh">macOS</a> · <a href="/setup-linux.sh" download="raytone-setup-linux.sh">Linux</a></p></noscript>
+    </div>
+    {{end}}
   </section>
 </div>
 <section class="catalog">
@@ -123,6 +156,39 @@ input::placeholder{color:#72838b}
   <p id="empty" class="note" hidden>没有匹配的模型</p>
   {{if .Other.Requests}}<p class="note">今日合计还包含当前不可用的模型，共 {{number .Other.Requests}} 次请求，已用 {{number .Other.Used}} Token。</p>{{end}}
 </section>
+{{if not .SetupUnavailable}}
+<dialog id="setup-dialog" class="modal" aria-labelledby="setup-dialog-title" data-auto-open="{{if and .Welcome (ne .Platform "mobile")}}true{{else}}false{{end}}" data-platform="{{.Platform}}">
+  <div class="modal-head">
+    <div><h2 id="setup-dialog-title">一键配置模型客户端</h2><p class="note">工具会检测 Claude Code、Codex、OpenCode、OpenClaw 等客户端。预览变更后，确认一次即可批量配置。</p></div>
+    <button type="button" class="close" data-setup-close aria-label="关闭配置面板" title="关闭">×</button>
+  </div>
+  <div class="os-switch" role="group" aria-label="切换系统">
+    <a class="os-option{{if eq .Platform "windows"}} matched{{end}}" data-setup-os="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if eq .Platform "windows"}} aria-current="true"{{end}}>Windows</a>
+    <a class="os-option{{if eq .Platform "macos"}} matched{{end}}" data-setup-os="macos" href="/setup-macos.sh" download="raytone-setup-macos.sh"{{if eq .Platform "macos"}} aria-current="true"{{end}}>macOS</a>
+    <a class="os-option{{if eq .Platform "linux"}} matched{{end}}" data-setup-os="linux" href="/setup-linux.sh" download="raytone-setup-linux.sh"{{if eq .Platform "linux"}} aria-current="true"{{end}}>Linux</a>
+  </div>
+  <p class="note" data-setup-hint>{{if eq .Platform "windows"}}下载后双击运行。测试版尚未签名，请核对来源。{{else if or (eq .Platform "macos") (eq .Platform "linux")}}在下载目录打开终端，运行下方命令。脚本将从路由器下载并校验配置工具。{{else if eq .Platform "mobile"}}检测到移动端，请在电脑上打开本页。{{else}}未能识别当前系统，请手动选择电脑系统。{{end}}</p>
+  <div class="setup-download">
+    <a class="primary" data-setup-download="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if ne .Platform "windows"}} hidden{{end}}>下载 Windows x64 配置工具</a>
+    <a class="primary" data-setup-download="macos" href="/setup-macos.sh" download="raytone-setup-macos.sh"{{if ne .Platform "macos"}} hidden{{end}}>下载 macOS 脚本</a>
+    <a class="primary" data-setup-download="linux" href="/setup-linux.sh" download="raytone-setup-linux.sh"{{if ne .Platform "linux"}} hidden{{end}}>下载 Linux 脚本</a>
+    <span class="note" data-setup-choose{{if or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}} hidden{{end}}>请选择电脑系统</span>
+  </div>
+  <div class="command" data-setup-command="macos"{{if ne .Platform "macos"}} hidden{{end}}>
+    <code id="setup-cmd-macos">sh ./raytone-setup-macos.sh</code>
+    <button type="button" data-copy="setup-cmd-macos" aria-label="复制 macOS 运行命令">复制</button>
+  </div>
+  <div class="command" data-setup-command="linux"{{if ne .Platform "linux"}} hidden{{end}}>
+    <code id="setup-cmd-linux">sh ./raytone-setup-linux.sh</code>
+    <button type="button" data-copy="setup-cmd-linux" aria-label="复制 Linux 运行命令">复制</button>
+  </div>
+  <p class="note">仅在可信 Wi-Fi 下运行。终端会隐藏输入的 Wi-Fi 密码，向路由器的 /v1/models 校验后将密码保存在本机配置中。</p>
+  <div class="modal-actions">
+    <span class="note" role="status" id="setup-feedback"></span>
+    <button type="button" class="skip" data-setup-close>稍后配置</button>
+  </div>
+</dialog>
+{{end}}
 {{else}}
 <section><h1>当前连接没有可用模型</h1><p class="note">请用管理员分配的个人密码连接 Wi-Fi，并确认账号已开通模型。</p></section>
 {{end}}
@@ -130,7 +196,7 @@ input::placeholder{color:#72838b}
 <div role="status" id="feedback"></div>
 <script nonce="{{.Nonce}}">
 const main=document.querySelector('main'),feedback=document.getElementById('feedback');
-let timer;
+const timers=new WeakMap();
 function filter(){
   const input=main.querySelector('input');
   if(!input) return;
@@ -155,9 +221,79 @@ main.addEventListener('click',async e=>{
     try {ok=document.execCommand('copy')} catch {}
     if(ok) selection.removeAllRanges();
   }
-  feedback.textContent=ok?(field.id==='endpoint'?'已复制地址':'已复制模型 ID'):'已选中，请手动复制';
-  clearTimeout(timer);
-  timer=setTimeout(()=>{feedback.textContent=''},1600);
+  const label=field.id==='endpoint'?'已复制地址':field.id.startsWith('setup-cmd-')?'已复制命令':'已复制模型 ID';
+  const status=button.closest('dialog')?document.getElementById('setup-feedback'):feedback;
+  status.textContent=ok?label:'已选中，请手动复制';
+  clearTimeout(timers.get(status));
+  timers.set(status,setTimeout(()=>{status.textContent=''},1600));
+});
+function setupOS(){
+  const ua=navigator.userAgent||'';
+  const data=navigator.userAgentData;
+  const platform=(data&&data.platform)||navigator.platform||'';
+  const touch=navigator.maxTouchPoints||0;
+  if((data&&data.mobile)||/Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Windows Phone|Mobile/i.test(ua)||(/Macintosh/i.test(ua)&&touch>1)) return 'mobile';
+  if(/CrOS/i.test(ua)) return '';
+  if(/Win/i.test(platform)||/Windows/i.test(ua)) return 'windows';
+  if(/Mac/i.test(platform)||/Mac OS X|Macintosh/i.test(ua)) return 'macos';
+  if(/Linux|X11/i.test(platform)||/Linux|X11/i.test(ua)) return 'linux';
+  return '';
+}
+const os=setupOS();
+const known=value=>value==='windows'||value==='macos'||value==='linux';
+const label=value=>value==='windows'?'Windows':value==='macos'?'macOS':value==='linux'?'Linux':'';
+function pickOS(){
+  if(os==='mobile') return '';
+  if(known(os)) return os;
+  const dialog=document.getElementById('setup-dialog');
+  const server=dialog?dialog.dataset.platform:'';
+  return known(server)?server:'';
+}
+let selected=pickOS();
+function applySetup(value){
+  const active=known(value)?value:'';
+  for(const option of main.querySelectorAll('[data-setup-os]')){
+    const matched=option.dataset.setupOs===active;
+    option.classList.toggle('matched',matched);
+    if(matched) option.setAttribute('aria-current','true'); else option.removeAttribute('aria-current');
+  }
+  for(const link of main.querySelectorAll('[data-setup-download]')){
+    link.hidden=!active || link.dataset.setupDownload!==active;
+  }
+  for(const box of main.querySelectorAll('[data-setup-command]')){
+    box.hidden=!active || box.dataset.setupCommand!==active;
+  }
+  const choose=main.querySelector('[data-setup-choose]');
+  if(choose) choose.hidden=!!active;
+  const hint=main.querySelector('[data-setup-hint]');
+  if(hint){
+    const dialog=document.getElementById('setup-dialog');
+    if(active==='windows') hint.textContent='下载后双击运行。测试版尚未签名，请核对来源。';
+    else if(active) hint.textContent='已选择 '+label(active)+'。在下载目录打开终端，运行下方命令。脚本将从路由器下载并校验配置工具。';
+    else if(os==='mobile'||(dialog && dialog.dataset.platform==='mobile')) hint.textContent='检测到移动端，请在电脑上打开本页并选择对应的配置工具。';
+    else hint.textContent='未能识别当前系统，请手动选择电脑系统。';
+  }
+}
+applySetup(selected);
+main.addEventListener('click',e=>{
+  const dialog=document.getElementById('setup-dialog');
+  const option=e.target.closest('[data-setup-os]');
+  if(option && dialog){
+    e.preventDefault();
+    selected=option.dataset.setupOs;
+    applySetup(selected);
+    return;
+  }
+  if(e.target.closest('[data-setup-open]')){
+    if(dialog && !dialog.open) dialog.showModal();
+    applySetup(selected);
+    return;
+  }
+  if(e.target.closest('[data-setup-close]')){
+    if(dialog && dialog.open) dialog.close();
+    return;
+  }
+  if(dialog && e.target===dialog) dialog.close();
 });
 if (location.protocol!=='file:') {
   {{if .Welcome}}
@@ -183,21 +319,45 @@ if (location.protocol!=='file:') {
         const sameUser=current && replacement && main.querySelector('#owner').textContent===next.querySelector('#owner').textContent;
         content=next.innerHTML;
         if(sameUser){
-          // Keep the search field and focus intact while totals or grants change.
           main.querySelector('.top').replaceWith(next.querySelector('.top'));
           main.querySelector('.grid').replaceWith(next.querySelector('.grid'));
           main.querySelector('.catalog > .note:not(#empty)')?.remove();
           const note=next.querySelector('.catalog > .note:not(#empty)');
           if(note) main.querySelector('.catalog').append(note);
+          if(!next.querySelector('#setup-dialog')){
+            const open=document.getElementById('setup-dialog');
+            if(open && open.open) open.close();
+            if(open) open.remove();
+          } else if(!main.querySelector('#setup-dialog')){
+            main.querySelector('.catalog').after(next.querySelector('#setup-dialog'));
+          }
           filter();
-        } else main.replaceChildren(...next.childNodes);
+          applySetup(selected);
+        } else {
+          const open=document.getElementById('setup-dialog');
+          if(open && open.open) open.close();
+          main.replaceChildren(...next.childNodes);
+          applySetup(selected);
+        }
       }
-    } catch {content='';main.textContent='暂时无法读取账号，请检查 Wi-Fi 连接。'}
+    } catch {
+      const open=document.getElementById('setup-dialog');
+      if(open && open.open) open.close();
+      content='';
+      main.textContent='暂时无法读取账号，请检查 Wi-Fi 连接。';
+    }
     finally {busy=false}
   }
   setInterval(update,15000);
   document.addEventListener('visibilitychange',update);
   window.addEventListener('pageshow',event=>{if(event.persisted) update()});
+  function openSetup(initial){
+    const dialog=document.getElementById('setup-dialog');
+    if(!dialog || dialog.open || os==='mobile' || dialog.dataset.platform==='mobile') return;
+    if(location.hash==='#setup' || (initial && dialog.dataset.autoOpen==='true')) dialog.showModal();
+  }
+  window.addEventListener('hashchange',()=>openSetup(false));
+  requestAnimationFrame(()=>openSetup(true));
 }
 </script>
 </body></html>

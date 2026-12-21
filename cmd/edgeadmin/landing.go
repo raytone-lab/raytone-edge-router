@@ -37,11 +37,13 @@ type modelRow struct {
 }
 type userPage struct {
 	Name, URL, Nonce string
+	Platform         string
 	Limit, Left      int
 	usage
-	Welcome bool
-	Models  []modelRow
-	Other   usage
+	Welcome          bool
+	SetupUnavailable bool
+	Models           []modelRow
+	Other            usage
 }
 
 // Keep the endpoints exclusive to empty and untouched balances.
@@ -151,9 +153,16 @@ func (b *service) resolve(ctx context.Context, ip netip.Addr) (agentapi.Station,
 	return s.ForAddress(ip), nil
 }
 func (b *service) public(api http.Handler) http.Handler {
+	if setupPackageDigests != "" {
+		go setupDownloads()
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		peer, err := netip.ParseAddrPort(r.RemoteAddr)
-		if err != nil || !lanSubnet.Contains(peer.Addr().Unmap()) || r.TLS != nil || r.Host != lanAddress || r.URL.IsAbs() || (r.Header.Get("Origin") != "" && r.Header.Get("Origin")+"/" != lanURL) {
+		if r.URL != nil && strings.HasPrefix(r.URL.EscapedPath(), "/setup-") {
+			setupHandler(b.resolve, b.setupAllowed).ServeHTTP(w, r)
+			return
+		}
+		peer, ok := lanPeer(r)
+		if !ok {
 			http.NotFound(w, r)
 			return
 		}
@@ -166,7 +175,7 @@ func (b *service) public(api http.Handler) http.Handler {
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
-			b.welcomeRequest(ctx, peer.Addr().Unmap(), "visible")
+			b.welcomeRequest(ctx, peer, "visible")
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -189,11 +198,13 @@ func (b *service) public(api http.Handler) http.Handler {
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
-		st, e := b.resolve(ctx, peer.Addr().Unmap())
+		st, e := b.resolve(ctx, peer)
 		var data userPage
 		if e == nil {
 			data, e = b.overview(ctx, st, documentNavigation(r))
 		}
+		data.Platform = requestPlatform(r.UserAgent())
+		data.SetupUnavailable = len(data.Models) > 0 && len(setupDownloads()) == 0
 		data.Nonce = token(16)
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'nonce-"+data.Nonce+"'; script-src 'nonce-"+data.Nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		if e != nil || ctx.Err() != nil {
