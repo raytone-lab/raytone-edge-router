@@ -16,7 +16,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -46,7 +45,7 @@ func setupFixtures(t *testing.T) []setupDownload {
 	t.Helper()
 	dir := t.TempDir()
 	var entries []string
-	for _, name := range []string{"windows-amd64", "darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64"} {
+	for _, name := range []string{"windows-amd64", "macos-universal", "linux-amd64", "linux-arm64"} {
 		sum := sha256.Sum256([]byte(name))
 		digest := hex.EncodeToString(sum[:])
 		if err := os.WriteFile(filepath.Join(dir, "setup-"+digest+".bin"), []byte(name), 0444); err != nil {
@@ -61,7 +60,7 @@ func setupFixtures(t *testing.T) []setupDownload {
 		}
 	}
 	files := loadPackages(dir, manifest)
-	if len(files) != 7 {
+	if len(files) != 4 {
 		t.Fatal("missing setup files")
 	}
 	prev := setupDownloads
@@ -77,98 +76,32 @@ func setupFixtures(t *testing.T) []setupDownload {
 	return files
 }
 
-func TestScriptOnlyExecutesVerifiedMatchingPackageAndCleansUp(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("requires sh")
-	}
-	for _, platform := range []string{"darwin", "linux"} {
-		for _, cpu := range []string{"x86_64", "amd64", "arm64", "aarch64", "i686"} {
-			for _, downloader := range []string{"curl", "wget", "busybox"} {
-				dir := t.TempDir()
-				for _, util := range []string{"rm", "mktemp", "chmod", "cp", "shasum", "sha256sum"} {
-					if util == "sha256sum" && platform == "darwin" {
-						if _, err := exec.LookPath("shasum"); err == nil {
-							continue
-						}
-					}
-					if target, err := exec.LookPath(util); err == nil {
-						if err = os.Symlink(target, filepath.Join(dir, util)); err != nil {
-							t.Fatal(err)
-						}
-					}
+func TestOnlyVerifiedDesktopArchivesArePublished(t *testing.T) {
+	files := setupFixtures(t)
+	for _, file := range files {
+		if file.File == nil || file.Path != "/"+setupPackages[file.OS] || file.Filename != "raytone-"+setupPackages[file.OS] {
+			t.Fatal("archive path mismatch", file.OS)
+		}
+		for _, authorized := range []bool{true, false} {
+			for _, part := range []bool{true, false} {
+				req := setupTestRequest("GET", file.Path)
+				if part {
+					req.Header.Set("Range", "bytes=0-2")
 				}
-				write := func(name, text string) {
-					if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0700); err != nil {
-						t.Fatal(err)
+				out := serveSetup(func(context.Context, netip.Addr) (agentapi.Station, error) { return validSetupStation(), nil }, func(agentapi.Station) bool { return authorized }, req)
+				if !authorized {
+					if out.Code != 403 || out.Header().Get("Content-Disposition") != "" || out.Header().Get("Content-Range") != "" {
+						t.Fatal("unauthorized download")
 					}
-				}
-				write("uname", "#!/bin/sh\ncase $1 in -m) echo \"$CPU\";; -s) echo \"$OS\";; esac\n")
-				tool := downloader
-				if tool == "busybox" {
-					tool = "wget"
-				}
-				write(tool, `#!/bin/sh
-if [ "$1" = "--help" ]; then
-  if [ "$TOOL" = busybox ]; then echo BusyBox; fi
-  exit 0
-fi
-case "$TOOL:$1" in
-  busybox:-Y|wget:--no-proxy|curl:-q) ;;
-  *) exit 9 ;;
-esac
-while [ "$1" != "-o" ] && [ "$1" != "-O" ]; do shift; done
-printf '%s' "$3" >url
-cp package "$2"
-exit "$STATUS"
-`)
-				app := `#!/bin/sh
-printf '%s\n' "$RAYTONE_SETUP_SCRIPT" "$@" >ran
-exit 37
-`
-				hashes := map[string]string{}
-				for _, arch := range []string{"amd64", "arm64"} {
-					hash := sha256.Sum256([]byte(app + arch))
-					hashes[arch] = hex.EncodeToString(hash[:])
-				}
-				script := shellWrapper(platform, hashes["amd64"], hashes["arm64"])
-				wantNotContains(t, "script", script, "node", "bun", "base64")
-				write("installer (1).sh", script)
-				arch := "amd64"
-				if cpu == "arm64" || cpu == "aarch64" {
-					arch = "arm64"
-				}
-				for _, mode := range []string{"wrong-os", "corrupt", "interrupted", "success"} {
-					payload, code, system := app+arch, "0", map[string]string{"darwin": "Darwin", "linux": "Linux"}[platform]
-					switch mode {
-					case "wrong-os":
-						system = "Other"
-					case "corrupt":
-						payload += "x"
-					case "interrupted":
-						code = "5"
-					}
-					write("package", payload)
-					cmd := exec.Command("/bin/sh", "installer (1).sh", "--restore", "backup 'dir")
-					cmd.Dir = dir
-					cmd.Env = []string{"PATH=" + dir, "TMPDIR=" + dir, "OS=" + system, "CPU=" + cpu, "STATUS=" + code, "TOOL=" + downloader}
-					output, err := cmd.CombinedOutput()
-					if err == nil {
-						t.Fatal("lost child status")
-					}
-					ran, readErr := os.ReadFile(filepath.Join(dir, "ran"))
-					if cpu != "i686" && mode == "success" {
-						url, _ := os.ReadFile(filepath.Join(dir, "url"))
-						if cmd.ProcessState.ExitCode() != 37 || string(ran) != "installer (1).sh\n--restore\nbackup 'dir\n" || string(url) != lanURL+"setup-"+platform+"-"+arch {
-							t.Fatalf("shell mismatch %s/%s %s %s %q %s", platform, cpu, downloader, output, ran, url)
-						}
-					} else if !os.IsNotExist(readErr) {
-						t.Fatal("unverified package ran", platform, cpu, mode)
-					}
-					if leftovers, _ := filepath.Glob(filepath.Join(dir, "raytone-setup.*")); len(leftovers) > 0 {
-						t.Fatal("temporary file leaked")
-					}
+				} else if part && (out.Code != 206 || out.Body.String() != file.OS[:3]) || !part && (out.Code != 200 || out.Body.String() != file.OS) {
+					t.Fatal("wrong package bytes", file.OS, part)
 				}
 			}
+		}
+	}
+	for _, removed := range []string{"macos.sh", "linux.sh", "darwin-arm64", "darwin-amd64", "linux-arm64", "linux-amd64"} {
+		if _, ok := findSetup("/setup-" + removed); ok {
+			t.Fatal("obsolete download", removed)
 		}
 	}
 }
@@ -250,7 +183,7 @@ func serveSetup(resolve setupResolve, allowed func(agentapi.Station) bool, r *ht
 	return w
 }
 
-func TestSetupHandlerDownloadsStaticScriptsWithSecurityHeaders(t *testing.T) {
+func TestSetupHandlerDownloadsStaticPackagesWithSecurityHeaders(t *testing.T) {
 	valid := validSetupStation()
 	allowed := func(st agentapi.Station) bool {
 		return st.Active && st.Enabled && st.Account == valid.Account && st.CredentialVersion == valid.CredentialVersion
@@ -270,10 +203,7 @@ func TestSetupHandlerDownloadsStaticScriptsWithSecurityHeaders(t *testing.T) {
 		req.Header.Set("Sec-Fetch-User", "?1")
 		req.Header.Set("X-Test-Private", "request-secret-value")
 		w := serveSetup(resolve, allowed, req)
-		body, contentType := script.Content, "text/plain"
-		if script.File != nil {
-			body, contentType = script.OS, "application/octet-stream"
-		}
+		body, contentType := script.OS, "application/octet-stream"
 		if w.Code != http.StatusOK || w.Body.String() != body {
 			t.Fatal("authorized download failed", script.OS, w.Code)
 		}
@@ -286,9 +216,9 @@ func TestSetupHandlerDownloadsStaticScriptsWithSecurityHeaders(t *testing.T) {
 	}
 	other := valid
 	other.Device, other.Identity.Session = "device-2", "another-session"
-	first := serveSetup(func(context.Context, netip.Addr) (agentapi.Station, error) { return valid, nil }, allowed, setupTestRequest(http.MethodGet, "/setup-macos.sh"))
-	second := serveSetup(func(context.Context, netip.Addr) (agentapi.Station, error) { return other, nil }, allowed, setupTestRequest(http.MethodGet, "/setup-macos.sh"))
-	denied := serveSetup(func(context.Context, netip.Addr) (agentapi.Station, error) { return valid, nil }, func(agentapi.Station) bool { return false }, setupTestRequest(http.MethodGet, "/setup-linux.sh"))
+	first := serveSetup(func(context.Context, netip.Addr) (agentapi.Station, error) { return valid, nil }, allowed, setupTestRequest(http.MethodGet, "/setup-macos.zip"))
+	second := serveSetup(func(context.Context, netip.Addr) (agentapi.Station, error) { return other, nil }, allowed, setupTestRequest(http.MethodGet, "/setup-macos.zip"))
+	denied := serveSetup(func(context.Context, netip.Addr) (agentapi.Station, error) { return valid, nil }, func(agentapi.Station) bool { return false }, setupTestRequest(http.MethodGet, "/setup-linux-amd64.tar.gz"))
 	failed := serveSetup(func(context.Context, netip.Addr) (agentapi.Station, error) {
 		return agentapi.Station{}, errors.New("unavailable")
 	}, allowed, setupTestRequest(http.MethodGet, "/setup-windows.exe"))
@@ -324,7 +254,7 @@ func TestSetupHandlerDownloadsStaticScriptsWithSecurityHeaders(t *testing.T) {
 
 func TestSetupRequestGuardsAndDownloadClickCompatibility(t *testing.T) {
 	setupFixtures(t)
-	for _, path := range []string{"/setup-windows.exe", "/setup-macos.sh", "/setup-linux.sh"} {
+	for _, path := range []string{"/setup-windows.exe", "/setup-macos.zip", "/setup-linux-amd64.tar.gz", "/setup-linux-arm64.tar.gz"} {
 		for _, headers := range []map[string]string{
 			{},
 			{"Origin": "http://" + lanAddress, "Referer": lanURL, "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-User": "?1"},
@@ -497,12 +427,11 @@ func TestLandingCompactEntryAndSingleDialogInvariants(t *testing.T) {
 	model := []modelRow{{ID: "org/model"}}
 	const (
 		downloadPattern = `<a[^>]*data-setup-download="([^"]+)"[^>]*>`
-		commandPattern  = `<div[^>]*data-setup-command="([^"]+)"[^>]*>`
 	)
 	for _, tc := range []struct{ platform, href, command string }{
 		{"windows", "/setup-windows.exe", "下载后双击运行"},
-		{"macos", "/setup-macos.sh", "sh ./raytone-setup-macos.sh"},
-		{"linux", "/setup-linux.sh", "sh ./raytone-setup-linux.sh"},
+		{"macos", "/setup-macos.zip", "双击 Raytone Setup"},
+		{"linux", "/setup-linux-amd64.tar.gz", "运行 Raytone-Setup"},
 	} {
 		html := renderLanding(t, userPage{Welcome: true, Platform: tc.platform, Models: model})
 		if strings.Count(html, "<dialog") != 1 || strings.Count(html, `id="setup-dialog"`) != 1 || strings.Count(html, `data-setup-entry`) != 1 {
@@ -516,16 +445,15 @@ func TestLandingCompactEntryAndSingleDialogInvariants(t *testing.T) {
 		if size := len([]rune(strings.TrimSpace(regexp.MustCompile(`<[^>]+>`).ReplaceAllString(dialog, "")))); size > 480 {
 			t.Fatal("dialog text not compact", tc.platform, size)
 		}
-		downloads, commands := hiddenStates(dialog, downloadPattern), hiddenStates(dialog, commandPattern)
-		if len(downloads) != 3 || len(commands) != 2 || downloads["windows"] != (tc.platform != "windows") || downloads["macos"] != (tc.platform != "macos") || downloads["linux"] != (tc.platform != "linux") || commands["macos"] != (tc.platform != "macos") || commands["linux"] != (tc.platform != "linux") {
-			t.Fatal("download/command visibility wrong", tc.platform)
+		downloads := hiddenStates(dialog, downloadPattern)
+		if len(downloads) != 3 || downloads["windows"] != (tc.platform != "windows") || downloads["macos"] != (tc.platform != "macos") || downloads["linux"] != (tc.platform != "linux") {
+			t.Fatal("download visibility wrong", tc.platform)
 		}
+		wantContains(t, "matching guide", dialog, `data-guide="`+tc.platform+`" aria-hidden="false"`)
+		wantNotContains(t, "no terminal", dialog, ".sh", "脚本", "sh ./", "终端")
 		tag := regexp.MustCompile(`<a[^>]*data-setup-download="` + tc.platform + `"[^>]*>`).FindString(dialog)
 		wantContains(t, "primary download", tag, `href="`+tc.href+`"`, `download="raytone-setup-`)
 		wantContains(t, "dialog wiring", dialog, `class="os-option matched" data-setup-os="`+tc.platform+`"`, `data-auto-open="true"`)
-		if tc.platform != "windows" {
-			wantContains(t, "copy", dialog, "下载目录", `id="setup-cmd-`+tc.platform+`"`, `data-copy="setup-cmd-`+tc.platform+`"`)
-		}
 		if strings.Count(dialog, `aria-current="true"`) != 1 {
 			t.Fatal("expected single matched system", tc.platform)
 		}
@@ -534,7 +462,7 @@ func TestLandingCompactEntryAndSingleDialogInvariants(t *testing.T) {
 		html := renderLanding(t, userPage{Welcome: true, Platform: platform, Models: model})
 		dialog, _ := renderDialog(t, html)
 		wantNotContains(t, "unknown/mobile selection", dialog, `class="os-option matched"`, `aria-current="true"`)
-		if !allHidden(hiddenStates(dialog, downloadPattern), 3) || !allHidden(hiddenStates(dialog, commandPattern), 2) {
+		if !allHidden(hiddenStates(dialog, downloadPattern), 3) {
 			t.Fatal("unknown/mobile platform exposed download or command", platform)
 		}
 		wantContains(t, "choose prompt", dialog, `data-setup-choose>请选择电脑系统</span>`)
@@ -548,9 +476,9 @@ func TestLandingCompactEntryAndSingleDialogInvariants(t *testing.T) {
 	daily := renderLanding(t, userPage{Welcome: false, Platform: "macos", Models: model})
 	wantContains(t, "daily page", daily, `data-auto-open="false"`, `class="os-option matched" data-setup-os="macos"`)
 	html := renderLanding(t, userPage{Welcome: true, Platform: "windows", Models: model})
-	wantContains(t, "page", html, `<noscript><p class="note setup-url">直接下载：`, `href="/setup-macos.sh"`, `<input type="search"`, `function filter()`, `setInterval(update,15000)`, `fetch('/',{cache:'no-store'`, `window.addEventListener('pageshow'`, `document.addEventListener('visibilitychange',update)`, `fetch('/welcome/seen'`, `keepalive:true`, `style nonce="test-nonce"`, `script nonce="test-nonce"`)
+	wantContains(t, "page", html, `<noscript><p class="note setup-url">直接下载：`, `href="/setup-macos.zip"`, `<input type="search"`, `function filter()`, `setInterval(update,15000)`, `fetch('/',{cache:'no-store'`, `window.addEventListener('pageshow'`, `document.addEventListener('visibilitychange',update)`, `fetch('/welcome/seen'`, `keepalive:true`, `style nonce="test-nonce"`, `script nonce="test-nonce"`)
 	wantNotContains(t, "unsafe markup", html, `.click()`, `location.href=`, `<!--`, `href="http://`, `href="https://`, `href="//`, `<form`, "up/")
-	for _, id := range []string{`id="setup-dialog"`, `id="setup-dialog-title"`, `id="endpoint"`, `id="setup-cmd-macos"`, `id="setup-cmd-linux"`} {
+	for _, id := range []string{`id="setup-dialog"`, `id="setup-dialog-title"`, `id="endpoint"`, `id="linux-cpu"`} {
 		if strings.Count(html, id) != 1 {
 			t.Fatal("duplicate or missing id", id)
 		}
@@ -709,11 +637,12 @@ func TestSetupAvailabilityMatchesEveryEntry(t *testing.T) {
 		for _, platform := range []string{"windows", "macos", "linux", "mobile", ""} {
 			page := userPage{Platform: platform, Welcome: welcome, Models: []modelRow{{ID: "demo"}}}
 			html := renderLanding(t, page)
-			for _, filename := range []string{"windows.exe", "macos.sh", "linux.sh"} {
+			for _, filename := range []string{"windows.exe", "macos.zip", "linux-amd64.tar.gz"} {
 				if strings.Count(html, `href="/setup-`+filename+`"`) != 3 {
 					t.Fatal("download mismatch", platform, filename)
 				}
 			}
+			wantContains(t, "ARM64 fallback", html, `href="/setup-linux-arm64.tar.gz"`, `value="arm64"`)
 			wantNotContains(t, "runtime dependency", html, ".ps1", ".cjs", "node.exe", "Node.js", "PowerShell", "Bun")
 			page.SetupUnavailable = true
 			wantNotContains(t, "missing files", renderLanding(t, page), `href="/setup-`, `<dialog`, `data-setup-entry`)

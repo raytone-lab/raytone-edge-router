@@ -67,7 +67,7 @@ func TestPortalModelMarksNeverAlterPublicCopyTargets(t *testing.T) {
 }
 
 func TestPortalHasExactlyOneGuideForEachPlatform(t *testing.T) {
-	for platform, guide := range map[string]string{"windows": "windows", "macos": "shell", "linux": "shell", "mobile": "manual", "": "manual"} {
+	for platform, guide := range map[string]string{"windows": "windows", "macos": "macos", "linux": "linux", "mobile": "manual", "": "manual"} {
 		for _, welcome := range []bool{true, false} {
 			html := renderLanding(t, userPage{Models: []modelRow{{ID: "test"}}, Platform: platform, Welcome: welcome})
 			dialog, _ := renderDialog(t, html)
@@ -101,7 +101,7 @@ func TestPortalTokenAmountsKeepExactValues(t *testing.T) {
 	}
 }
 
-func TestPortalSwitchKeepsGuideCommandAndDownloadInSync(t *testing.T) {
+func TestPortalSwitchKeepsGuideArchitectureAndDownloadInSync(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node not available")
@@ -112,22 +112,32 @@ func TestPortalSwitchKeepsGuideCommandAndDownloadInSync(t *testing.T) {
 const assert=require('node:assert/strict');
 const js=require('node:fs').readFileSync(0,'utf8');
 const platforms=['windows','macos','linux'];
-const guides=['windows','shell','manual'].map(guide=>({dataset:{guide},setAttribute(name,value){this[name]=value}}));
+const guides=[...platforms,'manual'].map(guide=>({dataset:{guide},setAttribute(name,value){this[name]=value}}));
 const downloads=platforms.map(setupDownload=>({dataset:{setupDownload}}));
-const commands=platforms.slice(1).map(setupCommand=>({dataset:{setupCommand}}));
-const groups={'[data-guide]':guides,'[data-setup-command]':commands,'[data-setup-download]':downloads};
-const main={addEventListener(){},querySelectorAll:name=>groups[name]||[],querySelector:()=>null};
-const ctx={window:{},document:{querySelector:()=>main,getElementById:()=>null},location:{protocol:'file:'},navigator:{}};
-require('node:vm').runInNewContext(js,ctx);
-const modes=[...platforms,'mobile',''];
-for (const previous of modes) for(const next of modes){
- ctx.applySetup(previous);
- ctx.applySetup(next);
- const active=platforms.includes(next);
- const shell=next==='macos'||next==='linux';
- assert.deepEqual(guides.filter(g=>g['aria-hidden']==='false').map(g=>g.dataset.guide),[shell?'shell':active?'windows':'manual']);
- assert.deepEqual(downloads.filter(d=>!d.hidden).map(d=>d.dataset.setupDownload),active?[next]:[]);
- assert.deepEqual(commands.filter(c=>!c.hidden).map(c=>c.dataset.setupCommand),shell?[next]:[]);
+const cpu={};
+const option={},link=downloads[2];
+const groups={'[data-guide]':guides,'[data-setup-download]':downloads,'[data-setup-os="linux"],[data-setup-download="linux"]':[option,link]};
+let change;
+const main={addEventListener(k,fn){if(k==='change')change=fn},querySelectorAll:name=>groups[name]||[],querySelector:name=>name==='#linux-cpu'?cpu:null};
+for(const platform of ['Linux x86_64','Linux aarch64','Linux arm64','']){
+ const ctx={window:{},document:{querySelector:()=>main,getElementById:()=>null},location:{protocol:'file:'},navigator:{platform}};
+ require('node:vm').runInNewContext(js,ctx);
+ assert.equal(cpu.value,/arm64|aarch64/.test(platform)?'arm64':'amd64');
+ const modes=[...platforms,'mobile',''];
+ for(const value of ['arm64','amd64','other','arm64']) for(const previous of modes) for(const next of modes){
+   ctx.applySetup(previous);
+   change({target:{id:'linux-cpu',value}});
+   ctx.applySetup(next);
+   const active=platforms.includes(next);
+   assert.deepEqual(guides.filter(g=>g['aria-hidden']==='false').map(g=>g.dataset.guide),[active?next:'manual']);
+   assert.deepEqual(downloads.filter(d=>!d.hidden).map(d=>d.dataset.setupDownload),active?[next]:[]);
+   const arch=value==='arm64'?'arm64':'amd64';
+   assert.equal(cpu.value,arch);
+   for(const item of [option,link]){
+     assert.equal(item.href,'/setup-linux-'+arch+'.tar.gz');
+     assert.equal(item.download,'raytone-setup-linux-'+arch+'.tar.gz');
+   }
+ }
 }
 `)
 	run.Stdin = strings.NewReader(js)

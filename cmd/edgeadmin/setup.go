@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,12 +21,18 @@ type setupDownload struct {
 	OS       string
 	Path     string
 	Filename string
-	Content  string
 	File     *os.File
 	Size     int64
 }
 
 var setupPackageDigests string
+
+var setupPackages = map[string]string{
+	"windows-amd64":   "setup-windows.exe",
+	"macos-universal": "setup-macos.zip",
+	"linux-amd64":     "setup-linux-amd64.tar.gz",
+	"linux-arm64":     "setup-linux-arm64.tar.gz",
+}
 
 var setupDownloads = sync.OnceValue(func() []setupDownload {
 	executable, err := os.Executable()
@@ -38,6 +43,10 @@ var setupDownloads = sync.OnceValue(func() []setupDownload {
 })
 
 func verifiedSetup(dir, target, digest string) *setupDownload {
+	name, known := setupPackages[target]
+	if !known {
+		return nil
+	}
 	expected, err := hex.DecodeString(digest)
 	if err != nil || len(expected) != sha256.Size {
 		return nil
@@ -62,10 +71,6 @@ func verifiedSetup(dir, target, digest string) *setupDownload {
 		file.Close()
 		return nil
 	}
-	name := "setup-" + target
-	if target == "windows-amd64" {
-		name = "setup-windows.exe"
-	}
 	return &setupDownload{OS: target, Path: "/" + name, Filename: "raytone-" + name, File: file, Size: n}
 }
 
@@ -78,12 +83,11 @@ func loadPackages(dir, manifest string) []setupDownload {
 		}
 		hashes[name] = digest
 	}
-	targets := []string{"windows-amd64", "darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64"}
-	if len(hashes) != len(targets) {
+	if len(hashes) != len(setupPackages) {
 		return nil
 	}
 	var files []setupDownload
-	for _, target := range targets {
+	for target := range setupPackages {
 		file := verifiedSetup(dir, target, hashes[target])
 		if file == nil {
 			for _, f := range files {
@@ -92,14 +96,6 @@ func loadPackages(dir, manifest string) []setupDownload {
 			return nil
 		}
 		files = append(files, *file)
-	}
-	for _, platform := range []string{"macos", "linux"} {
-		osName := "linux"
-		if platform == "macos" {
-			osName = "darwin"
-		}
-		name := "setup-" + platform + ".sh"
-		files = append(files, setupDownload{OS: platform, Path: "/" + name, Filename: "raytone-" + name, Content: shellWrapper(osName, hashes[osName+"-amd64"], hashes[osName+"-arm64"])})
 	}
 	return files
 }
@@ -111,51 +107,6 @@ func findSetup(path string) (setupDownload, bool) {
 		}
 	}
 	return setupDownload{}, false
-}
-
-func shellWrapper(platform, amd64, arm64 string) string {
-	return strings.NewReplacer("@OS@", platform, "@AMD@", amd64, "@ARM@", arm64, "@URL@", lanURL).Replace(`#!/bin/sh
-set -eu
-umask 077
-fail() { printf '%s\n' "$1" >&2; exit 1; }
-case "$(uname -s)" in
-  Darwin) os=darwin ;;
-  Linux) os=linux ;;
-  *) fail '请在 macOS 或 Linux 上运行。' ;;
-esac
-[ "$os" = '@OS@' ] || fail '系统不匹配，请在配置页面重新选择系统。'
-case "$(uname -m)" in
-  amd64|x86_64) arch=amd64; expected='@AMD@' ;;
-  arm64|aarch64) arch=arm64; expected='@ARM@' ;;
-  *) fail '仅支持 x86_64 和 ARM64。' ;;
-esac
-dir=$(mktemp -d "${TMPDIR:-/tmp}/raytone-setup.XXXXXXXX") || fail '无法创建临时目录。'
-trap 'rm -rf -- "$dir"' EXIT
-trap 'exit 1' HUP INT TERM
-app="$dir/setup"
-url="@URL@setup-$os-$arch"
-printf '%s\n' '正在从路由器下载并校验配置工具…'
-if command -v curl >/dev/null 2>&1; then
-  curl -q --noproxy '*' -fsS --connect-timeout 5 --max-time 60 -o "$app" "$url" || fail '下载失败，请确认 Wi-Fi 连接或重新下载脚本。'
-elif command -v wget >/dev/null 2>&1; then
-  case "$(wget --help 2>&1)" in
-    *BusyBox*) wget -Y off -T 60 -O "$app" "$url" ;;
-    *) wget --no-proxy --max-redirect=0 -T 60 -t 1 -O "$app" "$url" ;;
-  esac || fail '下载失败，请确认 Wi-Fi 连接或重新下载脚本。'
-else
-  fail '需要 curl 或 wget。'
-fi
-if command -v sha256sum >/dev/null 2>&1; then
-  actual=$(sha256sum <"$app")
-elif command -v shasum >/dev/null 2>&1; then
-  actual=$(shasum -a 256 <"$app")
-else
-  fail '需要 sha256sum 或 shasum。'
-fi
-[ "${actual%% *}" = "$expected" ] || fail '文件校验失败，请从配置页面重新下载脚本。'
-chmod 700 "$app"
-RAYTONE_SETUP_SCRIPT="$0" "$app" "$@"
-`)
 }
 
 func requestPlatform(ua string) string {
@@ -194,7 +145,7 @@ func setupDownloadRequest(r *http.Request) (setupDownload, bool) {
 	if r.Method != http.MethodGet || r.URL == nil || r.URL.IsAbs() || r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.Fragment != "" {
 		return setupDownload{}, false
 	}
-	script, ok := findSetup(r.URL.EscapedPath())
+	download, ok := findSetup(r.URL.EscapedPath())
 	if !ok {
 		return setupDownload{}, false
 	}
@@ -227,7 +178,7 @@ func setupDownloadRequest(r *http.Request) (setupDownload, bool) {
 			return setupDownload{}, false
 		}
 	}
-	return script, true
+	return download, true
 }
 
 func (b *service) setupAllowed(st agentapi.Station) bool {
@@ -254,7 +205,7 @@ func setupHandler(resolve setupResolve, allowed func(agentapi.Station) bool) htt
 			http.NotFound(w, r)
 			return
 		}
-		script, ok := setupDownloadRequest(r)
+		download, ok := setupDownloadRequest(r)
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -279,15 +230,8 @@ func setupHandler(resolve setupResolve, allowed func(agentapi.Station) bool) htt
 			http.Error(w, "当前连接没有可用模型。", http.StatusForbidden)
 			return
 		}
-		w.Header().Set("Content-Disposition", `attachment; filename="`+script.Filename+`"`)
-		if script.File != nil {
-			w.Header().Set("Content-Type", "application/octet-stream")
-			http.ServeContent(w, r, script.Filename, time.Time{}, io.NewSectionReader(script.File, 0, script.Size))
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Content-Length", strconv.Itoa(len(script.Content)))
-		w.WriteHeader(http.StatusOK)
-		io.WriteString(w, script.Content)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+download.Filename+`"`)
+		w.Header().Set("Content-Type", "application/octet-stream")
+		http.ServeContent(w, r, download.Filename, time.Time{}, io.NewSectionReader(download.File, 0, download.Size))
 	})
 }

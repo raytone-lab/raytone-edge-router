@@ -82,7 +82,7 @@ func requestModels(conn net.Conn, key string) (*modelList, error) {
 	case 200:
 		return readModels(res.Body)
 	case 401:
-		return nil, errors.New("Wi-Fi 密码未通过校验，请重新运行并输入个人密码")
+		return nil, errors.New("Wi-Fi 密码未通过校验，请重新输入个人密码")
 	case 403:
 		return nil, errors.New("当前设备或账号没有模型访问权限，请检查 Wi-Fi 连接")
 	case 429:
@@ -135,13 +135,7 @@ func restoreCommand(dir string) string {
 		quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 		return "& " + quote(exe) + " --restore " + quote(dir)
 	}
-	command := shellQuote(exe)
-	if script := os.Getenv("RAYTONE_SETUP_SCRIPT"); script != "" {
-		if abs, err := filepath.Abs(script); err == nil {
-			command = "sh " + shellQuote(abs)
-		}
-	}
-	return command + " --restore " + shellQuote(dir)
+	return shellQuote(exe) + " --restore " + shellQuote(dir)
 }
 
 func configure(b *batch, plans []plan, in *bufio.Reader, out io.Writer) error {
@@ -170,6 +164,16 @@ func configure(b *batch, plans []plan, in *bufio.Reader, out io.Writer) error {
 		fmt.Fprintln(out, "已取消，未写入文件。")
 		return nil
 	}
+	err = applyPlans(b, plans)
+	if n := len(b.index.Entries); n > 0 {
+		fmt.Fprintln(out, "已写入", n, "个文件。请重启客户端或使用上方专用启动器。")
+		fmt.Fprintln(out, "备份目录", b.dir)
+		fmt.Fprintln(out, "恢复命令", restoreCommand(b.dir))
+	}
+	return err
+}
+
+func applyPlans(b *batch, plans []plan) error {
 	var failures []error
 	keyReady := false
 	for _, p := range plans {
@@ -185,11 +189,6 @@ func configure(b *batch, plans []plan, in *bufio.Reader, out io.Writer) error {
 		if p.providesKey {
 			keyReady = len(failures) == 0
 		}
-	}
-	if n := len(b.index.Entries); n > 0 {
-		fmt.Fprintln(out, "已写入", n, "个文件。请重启客户端或使用上方专用启动器。")
-		fmt.Fprintln(out, "备份目录", b.dir)
-		fmt.Fprintln(out, "恢复命令", restoreCommand(b.dir))
 	}
 	return errors.Join(failures...)
 }
@@ -213,8 +212,14 @@ func run(args []string, in *bufio.Reader) error {
 		}
 		return s.setCodexDefault(&b, in, preferred)
 	}
+	if runtime.GOOS != "windows" && len(args) == 0 {
+		return runDesktop(s)
+	}
+	if len(args) == 1 && args[0] == "--cli" {
+		args = nil
+	}
 	if len(args) != 0 {
-		return errors.New("支持直接运行、--codex-default 或 --restore 备份目录")
+		return errors.New("支持直接运行、--cli、--codex-default 或 --restore 备份目录")
 	}
 	fmt.Println("Raytone 一键配置模型客户端")
 	fmt.Println("请仅在可信 Wi-Fi 下运行。将通过局域网 HTTP 向", host, "校验密码。")

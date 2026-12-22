@@ -1,20 +1,73 @@
+import hashlib
 import http.server
+import io
 import json
 import os
+import plistlib
 import shlex
 import pty
 import select
+import struct
 import subprocess
+import tarfile
 import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from pathlib import Path
 
-from build_setup import ROOT, compile_setup
+from build_setup import DOWNLOADS, ROOT, build_packages, compile_setup, linux_archive
 
 
 class StandaloneSetup(unittest.TestCase):
+    def test_archives_match_their_architectures_and_preserve_execution_permissions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            digests = build_packages(folder)
+            self.assertEqual(set(digests), {'macos-universal', 'linux-amd64', 'linux-arm64', 'windows-amd64'})
+            self.assertEqual(set(folder.iterdir()), {folder / f'setup-{d}.bin' for d in digests.values()})
+            for target, digest in digests.items():
+                with self.subTest(target=target):
+                    path = folder / f'setup-{digest}.bin'
+                    data = path.read_bytes()
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o444)
+                    self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
+                    self.assertLessEqual(len(data), 8 << 20)
+                    if target == 'windows-amd64':
+                        self.assertTrue(data.startswith(b'MZ'))
+                        continue
+                    if target.startswith('linux-'):
+                        with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
+                            self.assertEqual(archive.getnames(), ['Raytone-Setup'])
+                            entry = archive.getmember('Raytone-Setup')
+                            self.assertTrue(entry.isfile())
+                            self.assertEqual(entry.mode, 0o755)
+                            binary = archive.extractfile(entry).read()
+                            self.assertEqual(binary[:6], b'\x7fELF\x02\x01')
+                            machine = struct.unpack_from('<H', binary, 18)[0]
+                            self.assertEqual(machine, 62 if target == 'linux-amd64' else 183)
+                            for name in DOWNLOADS:
+                                if name.startswith('linux-') and name != target:
+                                    with self.assertRaises(ValueError):
+                                        linux_archive(binary, name)
+                        continue
+                    base = 'Raytone Setup.app/Contents/'
+                    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                        info = plistlib.loads(archive.read(base + 'Info.plist'))
+                        self.assertEqual(info['CFBundleIdentifier'], 'com.raytone.edge.setup')
+                        self.assertEqual(archive.read(base + 'Resources/' + info['CFBundleIconFile'])[:4], b'icns')
+                        entry = base + 'MacOS/' + info['CFBundleExecutable']
+                        self.assertEqual([i.filename for i in archive.infolist() if (i.external_attr >> 16) & 0o111], [entry])
+                        binary = archive.read(entry)
+                        self.assertEqual(struct.unpack_from('>II', binary), (0xcafebabe, 2))
+                        for i, expected in enumerate([0x1000007, 0x100000c]):
+                            cpu, _, offset, size, align = struct.unpack_from('>IIIII', binary, 8 + i * 20)
+                            self.assertEqual(cpu, expected)
+                            self.assertEqual(offset % (1 << align), 0)
+                            self.assertLessEqual(offset + size, len(binary))
+                            self.assertEqual(struct.unpack_from('<II', binary, offset), (0xfeedfacf, cpu))
+
     def test_standalone_without_external_runtime(self):
         requests = []
 
@@ -58,13 +111,13 @@ class StandaloneSetup(unittest.TestCase):
                 env = {'PATH': '', 'HOME': str(home), 'USERPROFILE': str(home), 'TMPDIR': temp, 'TERM': 'dumb',
                        'NO_PROXY': 'example.invalid', 'no_proxy': 'example.invalid', proxy_var: f'http://127.0.0.1:{proxy}'}
                 initial = sorted(home.rglob('*'))
-                result = subprocess.run([app], cwd=folder, env=env, input=b'test-only\n', capture_output=True, timeout=10)
+                result = subprocess.run([app, "--cli"], cwd=folder, env=env, input=b'test-only\n', capture_output=True, timeout=10)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('交互式终端'.encode(), result.stdout)
                 self.assertEqual(initial, sorted(home.rglob('*')))
                 for action in ['cancel', 'accept', 'repeat']:
                     master, slave = pty.openpty()
-                    with subprocess.Popen([app], cwd=folder, env=env, stdin=slave, stdout=slave, stderr=slave) as proc:
+                    with subprocess.Popen([app, "--cli"], cwd=folder, env=env, stdin=slave, stdout=slave, stderr=slave) as proc:
                         os.close(slave)
                         output = b''
                         try:

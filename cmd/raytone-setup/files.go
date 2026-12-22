@@ -217,15 +217,23 @@ func (b *batch) apply(e edit) error {
 	return nil
 }
 
-func restore(root, dir string, allowed map[string]bool) (int, error) {
+func readBackup(root, dir string) (string, manifest, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil || filepath.Dir(abs) != root || abs == root {
-		return 0, errors.New("备份目录不在允许范围内")
+		return "", manifest{}, errors.New("备份目录不在允许范围内")
 	}
 	raw, err := inspect(filepath.Join(abs, "manifest.json"))
 	var m manifest
-	if err != nil || !raw.exists || json.Unmarshal(raw.data, &m) != nil || m.Version != 2 || m.Entries == nil || len(m.Entries) > 64 {
-		return 0, errors.New("备份清单无效")
+	if err != nil || !raw.exists || json.Unmarshal(raw.data, &m) != nil || m.Version != 2 || len(m.Entries) == 0 || len(m.Entries) > 64 {
+		return "", manifest{}, errors.New("备份清单无效")
+	}
+	return abs, m, nil
+}
+
+func restore(root, dir string, allowed map[string]bool) (int, error) {
+	abs, m, err := readBackup(root, dir)
+	if err != nil {
+		return 0, err
 	}
 	linked := false
 	for _, r := range m.Entries {

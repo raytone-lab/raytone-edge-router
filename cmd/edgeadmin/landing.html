@@ -97,6 +97,7 @@ input::placeholder{color:var(--muted)}
 
 .file-info{justify-content:flex-start;font-size:13px}
 .file-info .icon{color:#865709}
+#linux-cpu{flex:1;min-width:0;border:1px solid #dae1ed;border-radius:7px;padding:6px;background:white;color:var(--navy);font:inherit}
 .modal-head h2:focus{outline:none}
 .os-switch{display:grid;position:relative;isolation:isolate;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;border-radius:13px;background:#e9edf5;box-shadow:inset 0 1px 2px #1826490d;margin:18px 0 14px}
 .os-option{justify-content:center;gap:7px;color:var(--muted);border-radius:10px;font-size:13px;font-weight:500;min-height:36px;text-decoration:none}
@@ -255,7 +256,7 @@ input::placeholder{color:var(--muted)}
     {{if not .SetupUnavailable}}
     <div class="setup-url">
       <button class="action" data-copy="setup-link" aria-label="复制电脑配置页地址" title="复制地址，在电脑浏览器中打开"><span class="key">电脑配置页</span><code id="setup-link">http://192.168.8.1:18885/#setup</code><span class="copy-icon">{{template "copy"}}</span></button>
-      <noscript><p class="note setup-url">直接下载：<a href="/setup-windows.exe" download="raytone-setup-windows.exe">Windows</a> · <a href="/setup-macos.sh" download="raytone-setup-macos.sh">macOS</a> · <a href="/setup-linux.sh" download="raytone-setup-linux.sh">Linux</a></p></noscript>
+      <noscript><p class="note setup-url">直接下载：<a href="/setup-windows.exe" download="raytone-setup-windows.exe">Windows</a> · <a href="/setup-macos.zip" download="raytone-setup-macos.zip">macOS</a> · <a href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz">Linux x64</a> · <a href="/setup-linux-arm64.tar.gz" download="raytone-setup-linux-arm64.tar.gz">Linux ARM64</a></p></noscript>
     </div>
     {{end}}
   </section>
@@ -281,40 +282,37 @@ input::placeholder{color:var(--muted)}
  <h2 id="setup-dialog-title" tabindex="-1" autofocus><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3M7 10l3 3 6-6"/></svg>一键配置模型客户端</h2>
  <button type="button" class="close" data-setup-close aria-label="关闭配置面板" title="关闭"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
 </div>
-<p class="note intro" id="setup-description">自动检测 Claude Code、Codex、OpenCode、OpenClaw 等客户端。预览改动后，确认一次即可批量配置。</p>
+<p class="note intro" id="setup-description">自动检测 Claude Code、Codex、OpenCode、OpenClaw 等客户端。预览后，确认一次即可批量配置。</p>
 <div class="os-switch" role="group" aria-label="切换系统">
  <a class="os-option{{if eq .Platform "windows"}} matched{{end}}" data-setup-os="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if eq .Platform "windows"}} aria-current="true"{{end}}><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M1 1h8.3v8.3H1zm9.7 0H19v8.3h-8.3zM1 10.7h8.3V19H1zm9.7 0H19V19h-8.3z"/></svg>Windows</a>
- <a class="os-option{{if eq .Platform "macos"}} matched{{end}}" data-setup-os="macos" href="/setup-macos.sh" download="raytone-setup-macos.sh"{{if eq .Platform "macos"}} aria-current="true"{{end}}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.9 1c.1 2.5-1.9 5.1-4.5 5.1-.2-2.4 1.9-4.9 4.5-5.1ZM20.9 8c-3.9 2.4-3.2 7.3.6 8.8-.7 2.1-3 6.2-5.2 6.2-1.4 0-2.1-1-4-1s-2.7 1-4.1 1c-2.4 0-6.1-6.1-6.1-10.5 0-3.7 2.5-6.4 5.8-6.4 1.8 0 3 1.2 4.4 1.2 1.2 0 2.6-1.2 4.6-1.2 1.5 0 3 .6 4 1.9Z"/></svg>macOS</a>
- <a class="os-option{{if eq .Platform "linux"}} matched{{end}}" data-setup-os="linux" href="/setup-linux.sh" download="raytone-setup-linux.sh"{{if eq .Platform "linux"}} aria-current="true"{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Linux</a>
+ <a class="os-option{{if eq .Platform "macos"}} matched{{end}}" data-setup-os="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if eq .Platform "macos"}} aria-current="true"{{end}}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.9 1c.1 2.5-1.9 5.1-4.5 5.1-.2-2.4 1.9-4.9 4.5-5.1ZM20.9 8c-3.9 2.4-3.2 7.3.6 8.8-.7 2.1-3 6.2-5.2 6.2-1.4 0-2.1-1-4-1s-2.7 1-4.1 1c-2.4 0-6.1-6.1-6.1-10.5 0-3.7 2.5-6.4 5.8-6.4 1.8 0 3 1.2 4.4 1.2 1.2 0 2.6-1.2 4.6-1.2 1.5 0 3 .6 4 1.9Z"/></svg>macOS</a>
+ <a class="os-option{{if eq .Platform "linux"}} matched{{end}}" data-setup-os="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if eq .Platform "linux"}} aria-current="true"{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Linux</a>
 </div>
 <div class="guide" aria-live="polite">
  <div data-guide="windows" aria-hidden="{{ne .Platform "windows"}}">
   <p class="note">下载后双击运行，按提示配置。</p>
-  <div class="command file-info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></svg>测试版尚未签名，请先核对文件来源。</div>
+  <div class="command file-info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></svg>测试版未签名，请核对来源。</div>
  </div>
- <div data-guide="shell" aria-hidden="{{not (or (eq .Platform "macos") (eq .Platform "linux"))}}">
-  <p class="note">在下载目录运行以下命令，下载并校验配置工具。</p>
-  <div class="command" data-setup-command="macos"{{if ne .Platform "macos"}} hidden{{end}}>
-   <code id="setup-cmd-macos">sh ./raytone-setup-macos.sh</code>
-   <button type="button" data-copy="setup-cmd-macos" aria-label="复制 macOS 运行命令">{{template "copy"}}复制</button>
-  </div>
-  <div class="command" data-setup-command="linux"{{if ne .Platform "linux"}} hidden{{end}}>
-   <code id="setup-cmd-linux">sh ./raytone-setup-linux.sh</code>
-   <button type="button" data-copy="setup-cmd-linux" aria-label="复制 Linux 运行命令">{{template "copy"}}复制</button>
-  </div>
+ <div data-guide="macos" aria-hidden="{{ne .Platform "macos"}}">
+  <p class="note">解压后双击 Raytone Setup，在浏览器中完成配置。</p>
+  <div class="command file-info">通用版，兼容 Apple 芯片和 Intel 处理器。</div>
+ </div>
+ <div data-guide="linux" aria-hidden="{{ne .Platform "linux"}}">
+  <p class="note">解压后运行 Raytone-Setup，在浏览器中完成配置。</p>
+  <div class="command file-info"><label for="linux-cpu">处理器</label><select id="linux-cpu"><option value="amd64">x64（Intel / AMD）</option><option value="arm64">ARM64（AArch64）</option></select></div>
  </div>
  <div data-guide="manual" aria-hidden="{{or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}}">
-  <p class="note" data-setup-hint>{{if eq .Platform "mobile"}}检测到移动端，请在电脑上打开本页。{{else}}未能识别当前系统，请手动选择电脑系统。{{end}}</p>
+  <p class="note" data-setup-hint>{{if eq .Platform "mobile"}}检测到移动端，请在电脑上打开本页。{{else}}未能识别当前系统，请手动选择。{{end}}</p>
   <div class="command"><code id="setup-address">http://192.168.8.1:18885/#setup</code><button type="button" data-copy="setup-address" aria-label="复制电脑配置页地址">{{template "copy"}}复制</button></div>
  </div>
 </div>
-<p class="security"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span>仅在可信 Wi-Fi 下运行。终端隐藏输入的 Wi-Fi 密码。工具通过路由器 /v1/models 校验后，将密码保存在本机配置中。</span></p>
+<p class="security"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span>仅在可信 Wi-Fi 下运行。工具通过路由器 /v1/models 校验个人 Wi-Fi 密码，确认后将密码以明文保存在本机配置中。</span></p>
 <div class="modal-actions">
  <span role="status" id="setup-feedback"></span>
  <button type="button" class="skip" data-setup-close>稍后配置</button>
  <a class="primary" data-setup-download="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if ne .Platform "windows"}} hidden{{end}}>{{template "download"}}下载 Windows x64 配置工具</a>
- <a class="primary" data-setup-download="macos" href="/setup-macos.sh" download="raytone-setup-macos.sh"{{if ne .Platform "macos"}} hidden{{end}}>{{template "download"}}下载 macOS 脚本</a>
- <a class="primary" data-setup-download="linux" href="/setup-linux.sh" download="raytone-setup-linux.sh"{{if ne .Platform "linux"}} hidden{{end}}>{{template "download"}}下载 Linux 脚本</a>
+ <a class="primary" data-setup-download="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if ne .Platform "macos"}} hidden{{end}}>{{template "download"}}下载 macOS 配置工具</a>
+ <a class="primary" data-setup-download="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if ne .Platform "linux"}} hidden{{end}}>{{template "download"}}下载 Linux 配置工具</a>
  <span class="note" data-setup-choose{{if or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}} hidden{{end}}>请选择电脑系统</span>
 </div>
 </dialog>
@@ -368,7 +366,7 @@ main.addEventListener('click',async e=>{
     try {ok=document.execCommand('copy')} catch {}
     if(ok) selection.removeAllRanges();
   }
-  const label=(field.id==='endpoint'||field.id==='setup-link'||field.id==='setup-address')?'已复制地址':field.id.startsWith('setup-cmd-')?'已复制命令':'已复制模型 ID';
+  const label=(field.id==='endpoint'||field.id==='setup-link'||field.id==='setup-address')?'已复制地址':'已复制模型 ID';
   const status=button.closest('dialog')?document.getElementById('setup-feedback'):feedback;
   status.textContent=ok?label:'已选中，请手动复制';
   clearTimeout(timers.get(status));
@@ -396,6 +394,23 @@ function pickOS(){
   return known(server)?server:'';
 }
 let selected=pickOS();
+let linuxCPU=/aarch64|arm64/i.test((navigator.platform||'')+' '+(navigator.userAgent||''))?'arm64':'amd64';
+function applyLinuxCPU(){
+  const cpu=main.querySelector('#linux-cpu');
+  if(!cpu) return;
+  cpu.value=linuxCPU;
+  const name='setup-linux-'+linuxCPU+'.tar.gz';
+  for(const link of main.querySelectorAll('[data-setup-os="linux"],[data-setup-download="linux"]')){
+    link.href='/'+name;
+    link.download='raytone-'+name;
+  }
+}
+main.addEventListener('change',e=>{
+  if(e.target.id==='linux-cpu'){
+    linuxCPU=e.target.value==='arm64'?'arm64':'amd64';
+    applyLinuxCPU();
+  }
+});
 function applySetup(value){
   const active=known(value)?value:'';
   for(const option of main.querySelectorAll('[data-setup-os]')){
@@ -406,12 +421,10 @@ function applySetup(value){
   for(const link of main.querySelectorAll('[data-setup-download]')){
     link.hidden=!active || link.dataset.setupDownload!==active;
   }
-  for(const box of main.querySelectorAll('[data-setup-command]')){
-    box.hidden=!active || box.dataset.setupCommand!==active;
-  }
+  applyLinuxCPU();
   const choose=main.querySelector('[data-setup-choose]');
   if(choose) choose.hidden=!!active;
-  const guide=active==='windows'?'windows':active?'shell':'manual';
+  const guide=active||'manual';
   for(const group of main.querySelectorAll('[data-guide]')){
     group.setAttribute('aria-hidden',String(group.dataset.guide!==guide));
   }

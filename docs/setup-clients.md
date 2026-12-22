@@ -2,7 +2,7 @@
 
 [下载和使用方法](setup.md)
 
-配置工具在当前用户的 PATH、配置目录、应用数据目录和编辑器扩展目录中查找安装痕迹。未运行过的 GUI、便携版和自定义安装位置可能无法识别。自动配置的范围以终端预览为准。配置成功表示文件已经写入，实际模型可用性还取决于客户端版本和账号权限。
+配置工具在当前用户的 PATH、配置目录、应用数据目录和编辑器扩展目录中查找安装痕迹。未运行过的 GUI、便携版和自定义安装位置可能无法识别。自动配置的范围以程序预览为准。配置成功表示文件已经写入，实际模型可用性还取决于客户端版本和账号权限。
 
 ## 可自动配置的 12 个客户端
 
@@ -17,11 +17,11 @@
 | Claude Code | 在 `CLAUDE_CONFIG_DIR` 或 `~/.claude` 下生成 `raytone-edge/settings.json`。运行 `raytone-claude` 使用独立配置，保留默认登录状态 |
 | Aider、Qwen Code、Hermes Agent、Goose | 分别运行 `raytone-aider`、`raytone-qwen`、`raytone-hermes`、`raytone-goose`，只在启动的进程中设置模型和地址 |
 
-专用启动器位于 `~/.config/raytone-edge/bin/`，Windows 文件名带 `.cmd`。设置了 `XDG_CONFIG_HOME` 时，以终端显示的实际路径为准。配置工具不会修改全局 PATH。启动器从同一配置根目录下的 `api-key` 文件读取个人密码。单模型客户端默认使用授权列表中的第一个模型。已有同名且指向其他地址的配置会被保留。
+专用启动器位于 `~/.config/raytone-edge/bin/`，Windows 文件名带 `.cmd`。设置了 `XDG_CONFIG_HOME` 时，以程序显示的实际路径为准。配置工具不会修改全局 PATH。启动器从同一配置根目录下的 `api-key` 文件读取个人密码。单模型客户端默认使用授权列表中的第一个模型。已有同名且指向其他地址的配置会被保留。
 
 ## Codex 的默认模型和原供应商
 
-Windows 首次运行时，检测到 Codex 后可以输入一个已授权的模型 ID，让普通 `codex` 默认使用路由器。直接回车保留原默认配置。工具先预览，再统一确认。需要支持独立配置文件、命令认证和本地模型目录的 CLI，已在 Windows Codex CLI 0.179.0 验证。
+macOS 和 Linux 用户在预览页的「Codex 默认模型」下拉框中选择路由器模型，Windows 用户首次配置时按提示输入模型 ID。首次选择「保留当前默认设置」或在 Windows 直接回车，普通 `codex` 仍使用原供应商。若已切换到路由器，重新运行向导会更新模型和参数。当前默认模型仍有权限时会保留，否则使用授权列表第一项。确认写入后请新开 Codex 会话。需要支持独立配置文件、命令认证和本地模型目录的 CLI，已在 Windows Codex CLI 0.179.0 验证。
 
 已经使用一键配置并保存个人凭据后，可以只调整 Codex。下面的 PowerShell 命令以 `glm-5.4` 为例，请替换为账号有权使用的模型。若未指定 ID，首次切换会采用授权列表第一项。重新运行会保留仍有权限的默认模型。
 
@@ -52,12 +52,14 @@ Windows 首次运行时，检测到 Codex 后可以输入一个已授权的模�
 
 写入前会核对文件自预览后是否发生变化，拒绝通过符号链接写入。每个文件单独备份并原子替换，单项失败可能留下其他已成功的更改。macOS 和 Linux 上配置文件、凭据和备份使用 `0600` 权限，启动器使用 `0700`。Windows 依赖当前用户目录的访问控制。
 
-发生更改时，终端会显示备份目录和本系统的恢复命令。保留原下载文件。macOS 和 Linux 的恢复脚本需要再次从路由器获取程序，请先连接已授权的 Wi-Fi。在同一用户环境的下载目录中执行相应命令。将示例中的路径替换为该次安装的实际备份路径。
+macOS 和 Linux 用户重新打开配置程序，在首页选择「恢复本机备份」，按本地时间选择备份，再点击「查看恢复内容」。核对将还原或移除的文件，选择「确认恢复」。可离线恢复同一用户以前用脚本生成的兼容备份。若要撤销多次更改，请从最新一批开始。
 
-| 系统 | 恢复命令示例 |
-| --- | --- |
-| Windows x64（PowerShell） | `& 'C:\Users\me\Downloads\raytone-setup-windows.exe' --restore 'C:\Users\me\.config\raytone-edge\backups\RUN'` |
-| macOS | `sh ./raytone-setup-macos.sh --restore '/Users/me/.config/raytone-edge/backups/RUN'` |
-| Linux | `sh ./raytone-setup-linux.sh --restore '/home/me/.config/raytone-edge/backups/RUN'` |
+Windows 在写入后会显示备份目录和恢复命令。保留配置程序，在 PowerShell 中执行该命令。示例中的路径应替换为实际文件和备份目录。
 
-恢复操作只处理备份清单内允许的目标。原文件会恢复，配置工具新建的文件会移除。安装后编辑过的文件和校验失败的备份会跳过并报告。恢复多个批次时，请从最新一次开始。
+~~~powershell
+& 'C:\Users\me\Downloads\raytone-setup-windows.exe' --restore 'C:\Users\me\.config\raytone-edge\backups\RUN'
+~~~
+
+高级用户可向可执行文件传入 `--cli` 使用交互式终端，或传入 `--restore 备份目录` 直接恢复。Linux 的可执行文件为 `Raytone-Setup`，macOS 的可执行文件位于 `Raytone Setup.app/Contents/MacOS/Raytone-Setup`。
+
+恢复只处理备份清单内允许的目标。原文件会恢复，配置工具新建的文件会移除。图形向导在预览和确认时分别校验整批文件，若有后续编辑或备份校验失败，会停止并提示。
