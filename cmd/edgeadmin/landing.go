@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
+	"github.com/raytone-lab/raytone-edge-router/pilot/console"
 )
 
 const lanURL = "http://" + lanAddress + "/"
@@ -21,7 +22,26 @@ var lanSubnet = netip.MustParsePrefix("192.168.8.0/24")
 //go:embed landing.html
 var userTemplate string
 
-var landing = template.Must(template.New("landing").Funcs(template.FuncMap{"number": number}).Parse(userTemplate))
+var landing = newLandingTemplate()
+
+func newLandingTemplate() *template.Template {
+	page := template.Must(template.New("landing").Funcs(template.FuncMap{"number": number}).Parse(userTemplate))
+	for _, name := range []string{"raytone-international", "deepseek-color", "zhipu-color", "kimi-color", "qwen-color", "openai", "anthropic"} {
+		data, err := console.Assets.ReadFile("logos/" + name + ".svg")
+		if err != nil {
+			panic(err)
+		}
+		_, body, found := strings.Cut(string(data), "<svg")
+		if !found {
+			panic("invalid console logo: " + name)
+		}
+		svg := "<svg" + body
+		svg = strings.ReplaceAll(svg, "<style>", `<style nonce="{{.Nonce}}">`)
+		svg = strings.ReplaceAll(svg, ` style="flex:none;line-height:1"`, "")
+		template.Must(page.New(name).Parse(svg))
+	}
+	return page
+}
 
 func number(value int) string {
 	s := strconv.Itoa(value)
@@ -35,6 +55,25 @@ type modelRow struct {
 	ID string
 	usage
 }
+
+func (m modelRow) Mark() string {
+	id := strings.ToLower(m.ID)
+	if i := strings.LastIndexByte(id, '/'); i >= 0 {
+		id = id[i+1:]
+	}
+	family, _, _ := strings.Cut(id, "-")
+	switch family {
+	case "deepseek", "glm", "kimi", "qwen", "gpt", "claude":
+		return family
+	case "k3", "k3.1":
+		return "kimi"
+	}
+	if strings.HasPrefix(family, "qwen") && len(family) > 4 && family[4] >= '0' && family[4] <= '9' {
+		return "qwen"
+	}
+	return ""
+}
+
 type userPage struct {
 	Name, URL, Nonce string
 	Platform         string
