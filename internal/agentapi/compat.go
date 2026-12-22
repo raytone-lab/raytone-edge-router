@@ -198,6 +198,49 @@ func getIntRaw(fields map[string]json.RawMessage, name string) (json.RawMessage,
 	return trimJSON(raw), true, true
 }
 
+func generationOptions(fields map[string]json.RawMessage, out map[string]any, effort string) bool {
+	for _, name := range []string{"temperature", "top_p", "top_k", "presence_penalty", "frequency_penalty", "repetition_penalty", "min_p"} {
+		raw, present, ok := getNumberRaw(fields, name)
+		if !ok {
+			return false
+		}
+		if present {
+			out[name] = raw
+		}
+	}
+	for _, name := range []string{"seed", "thinking_budget"} {
+		raw, present, ok := getIntRaw(fields, name)
+		if !ok {
+			return false
+		}
+		if present {
+			out[name] = raw
+		}
+	}
+	if enabled, present, ok := getBool(fields, "enable_thinking"); !ok {
+		return false
+	} else if present {
+		out["enable_thinking"] = enabled
+	}
+	if raw := fields["thinking"]; !isNull(raw) {
+		if raw[0] != '{' {
+			return false
+		}
+		out["thinking"] = raw
+	}
+	direct, ok := getString(fields, "reasoning_effort", false)
+	if !ok || direct != "" && effort != "" && direct != effort {
+		return false
+	}
+	if direct != "" {
+		effort = direct
+	}
+	if effort != "" {
+		out["reasoning_effort"] = effort
+	}
+	return true
+}
+
 func defaultSchema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{}}`)
 }
@@ -268,7 +311,11 @@ func writeCompatError(w http.ResponseWriter, p protocol, status int, header http
 	if errType == "" {
 		errType = "upstream_error"
 	}
-	json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": message, "type": errType, "code": errType}})
+	code := errType
+	if p == protoChat {
+		errType = "edge_error"
+	}
+	json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": message, "type": errType, "code": code}})
 }
 
 func scrubRoute(req *chatRequest, msg string) string {

@@ -8,14 +8,6 @@ import (
 	"time"
 )
 
-func responseArray(raw json.RawMessage) *json.Decoder {
-	d := json.NewDecoder(bytes.NewReader(raw))
-	if token, err := d.Token(); err != nil || token != json.Delim('[') {
-		return nil
-	}
-	return d
-}
-
 func responsesContent(raw json.RawMessage) (string, bool) {
 	if isNull(raw) {
 		return "", true
@@ -24,7 +16,7 @@ func responsesContent(raw json.RawMessage) (string, bool) {
 	if json.Unmarshal(raw, &s) == nil {
 		return s, true
 	}
-	blocks := responseArray(raw)
+	blocks := arrayDecoder(raw)
 	if blocks == nil {
 		return "", false
 	}
@@ -163,13 +155,13 @@ func responsesRequest(data []byte) *chatRequest {
 	if json.Unmarshal(input, &inputText) == nil {
 		msgs = append(msgs, chatMessage{Role: "user", Content: inputText})
 	} else {
-		items := responseArray(input)
+		items := arrayDecoder(input)
 		if items == nil || !items.More() {
 			return nil
 		}
 		for count := 0; items.More(); count++ {
 			var raw json.RawMessage
-			if count >= 512 || items.Decode(&raw) != nil || !responsesInputItem(raw, &msgs) {
+			if count >= maxMessages || items.Decode(&raw) != nil || !responsesInputItem(raw, &msgs) {
 				return nil
 			}
 		}
@@ -178,7 +170,7 @@ func responsesRequest(data []byte) *chatRequest {
 	supported := map[string]bool{}
 	out := map[string]any{"model": model, "messages": msgs}
 	if raw, exists := fields["tools"]; exists && !isNull(raw) {
-		list := responseArray(raw)
+		list := arrayDecoder(raw)
 		if list == nil {
 			return nil
 		}
@@ -268,23 +260,25 @@ func responsesRequest(data []byte) *chatRequest {
 	} else {
 		out["stream"] = false
 	}
-	if raw, exists := fields["reasoning"]; exists && !isNull(raw) {
-		var reason struct {
-			Effort string `json:"effort"`
-		}
-		if json.Unmarshal(raw, &reason) != nil {
-			return nil
-		}
-		if reason.Effort != "" {
-			out["reasoning_effort"] = reason.Effort
-		}
+	var reason struct {
+		Effort string `json:"effort"`
+	}
+	if raw := fields["reasoning"]; !isNull(raw) && json.Unmarshal(raw, &reason) != nil {
+		return nil
+	}
+	if !generationOptions(fields, out, reason.Effort) {
+		return nil
 	}
 	if raw, exists := fields["text"]; exists && !isNull(raw) {
 		var text struct {
-			Format json.RawMessage `json:"format"`
+			Format    json.RawMessage `json:"format"`
+			Verbosity string          `json:"verbosity"`
 		}
 		if json.Unmarshal(raw, &text) != nil {
 			return nil
+		}
+		if text.Verbosity != "" {
+			out["verbosity"] = text.Verbosity
 		}
 		if !isNull(text.Format) {
 			var format struct {
@@ -323,15 +317,6 @@ func responsesRequest(data []byte) *chatRequest {
 		return nil
 	} else if user != "" {
 		out["user"] = user
-	}
-	for _, name := range []string{"temperature", "top_p"} {
-		raw, present, ok := getNumberRaw(fields, name)
-		if !ok {
-			return nil
-		}
-		if present {
-			out[name] = raw
-		}
 	}
 	encoded, err := json.Marshal(out)
 	if err != nil {

@@ -36,7 +36,10 @@ Windows 在窗口中隐藏密码输入，检测到 Codex 时可输入模型 ID �
 
 - 配置程序固定请求 `GET /v1/models`，不跟随跳转。可写入的公开模型 ID 长度为 1 到 128，首字符为英文字母或数字，后续允许英文字母、数字以及 `._/@+-`。其他 ID 不会写入工具生成的文件。
 - 路由器应用将 `POST /v1/responses` 和 `POST /v1/messages` 的文本及常用工具调用转换为 Chat Completions。已有的 `/v1/chat/completions` 支持分段纯文本。三个入口共用原来的 Wi-Fi 会话、模型授权、额度和审计流程。
-- 兼容层不提供图片、服务端对话存储、内置联网搜索或命名空间工具。可选的内置工具声明会被忽略，强制要求不支持的工具时请求会失败。Codex 的 `/v1/responses` 最多接收 4 MiB 的 JSON 请求体。遇到 413 时可先用 `/compact` 压缩会话或减少工具输出。`/v1/messages` 和 `/v1/chat/completions` 的请求体上限仍为 256 KiB。单次输出上限仍为 32,000 个 Token。模型的上下文窗口按 Token 计算，请求体大小按字节计算。
+- 兼容层不提供图片、服务端对话存储、内置联网搜索或命名空间工具。可选的内置工具声明会被忽略，强制要求不支持的工具时请求会失败。
+- 三个入口的 JSON 请求体上限均为 8 MiB（8,388,608 字节）。已知长度超过上限的请求会直接返回 413。对其余超过 256 KiB 或长度未知的请求，路由器在读取前校验 Wi-Fi 授权，解析成功后再次校验。超限时错误信息包括接口路径、请求大小或已读字节下界及上限，不截断内容或扣除额度。可压缩会话、减少工具输出后重试，Codex 可使用 `/compact`。
+- Chat Completions 保留客户端传入的推理和采样参数。Responses 的 `reasoning.effort` 与 Messages 的 `output_config.effort` 会转换为 `reasoning_effort`。若同时指定了不同的推理等级，请求会返回 400。兼容层还会转发显式设置的 `thinking`、`enable_thinking`、`thinking_budget`、`temperature`、`top_p`、`top_k` 等字段。具体支持范围由上游模型决定。
+- 单次输出上限仍为 32,000 个 Token。模型的上下文窗口按 Token 计算，请求体大小按字节计算。
 - 网页只识别系统并提供文件。客户端检测和写入都在用户主动运行配置工具后执行。不会安装常驻程序，不会改写 OpenWrt 或 Magpie 配置。
 
 ## 构建和发布

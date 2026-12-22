@@ -15,17 +15,17 @@ func anthropicSystem(raw json.RawMessage) (string, bool) {
 	if json.Unmarshal(raw, &s) == nil {
 		return s, true
 	}
-	var blocks []json.RawMessage
-	if json.Unmarshal(raw, &blocks) != nil {
+	blocks := arrayDecoder(raw)
+	if blocks == nil {
 		return "", false
 	}
-	parts := make([]string, 0, len(blocks))
-	for _, rawBlock := range blocks {
+	var parts []string
+	for blocks.More() {
 		var block struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}
-		if json.Unmarshal(rawBlock, &block) != nil || block.Type != "text" {
+		if blocks.Decode(&block) != nil || block.Type != "text" {
 			return "", false
 		}
 		parts = append(parts, block.Text)
@@ -41,17 +41,17 @@ func anthropicToolResultContent(raw json.RawMessage) (string, bool) {
 	if json.Unmarshal(raw, &s) == nil {
 		return s, true
 	}
-	var blocks []json.RawMessage
-	if json.Unmarshal(raw, &blocks) != nil {
+	blocks := arrayDecoder(raw)
+	if blocks == nil {
 		return "", false
 	}
 	var b strings.Builder
-	for _, rawBlock := range blocks {
+	for blocks.More() {
 		var block struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}
-		if json.Unmarshal(rawBlock, &block) != nil || block.Type != "text" {
+		if blocks.Decode(&block) != nil || block.Type != "text" {
 			return "", false
 		}
 		b.WriteString(block.Text)
@@ -67,27 +67,27 @@ func anthropicUserContent(raw json.RawMessage) ([]chatMessage, string, bool) {
 	if json.Unmarshal(raw, &s) == nil {
 		return nil, s, true
 	}
-	var blocks []json.RawMessage
-	if json.Unmarshal(raw, &blocks) != nil || len(blocks) == 0 {
+	blocks := arrayDecoder(raw)
+	if blocks == nil || !blocks.More() {
 		return nil, "", false
 	}
 	tools := []chatMessage{}
 	var text strings.Builder
-	for _, rawBlock := range blocks {
+	for blocks.More() {
 		var block struct {
 			Type      string          `json:"type"`
 			Text      string          `json:"text"`
 			ToolUseID string          `json:"tool_use_id"`
 			Content   json.RawMessage `json:"content"`
 		}
-		if json.Unmarshal(rawBlock, &block) != nil {
+		if blocks.Decode(&block) != nil {
 			return nil, "", false
 		}
 		switch block.Type {
 		case "text":
 			text.WriteString(block.Text)
 		case "tool_result":
-			if block.ToolUseID == "" {
+			if block.ToolUseID == "" || len(tools) >= maxMessages {
 				return nil, "", false
 			}
 			content, ok := anthropicToolResultContent(block.Content)
@@ -110,13 +110,13 @@ func anthropicAssistantContent(raw json.RawMessage) (string, []chatToolCall, boo
 	if json.Unmarshal(raw, &s) == nil {
 		return s, nil, true
 	}
-	var blocks []json.RawMessage
-	if json.Unmarshal(raw, &blocks) != nil || len(blocks) == 0 {
+	blocks := arrayDecoder(raw)
+	if blocks == nil || !blocks.More() {
 		return "", nil, false
 	}
 	var text strings.Builder
 	calls := []chatToolCall{}
-	for _, rawBlock := range blocks {
+	for blocks.More() {
 		var block struct {
 			Type  string          `json:"type"`
 			Text  string          `json:"text"`
@@ -124,7 +124,7 @@ func anthropicAssistantContent(raw json.RawMessage) (string, []chatToolCall, boo
 			Name  string          `json:"name"`
 			Input json.RawMessage `json:"input"`
 		}
-		if json.Unmarshal(rawBlock, &block) != nil {
+		if blocks.Decode(&block) != nil {
 			return "", nil, false
 		}
 		switch block.Type {
@@ -182,16 +182,16 @@ func messagesRequest(data []byte) *chatRequest {
 	if !exists || isNull(rawMessages) {
 		return nil
 	}
-	var list []json.RawMessage
-	if json.Unmarshal(rawMessages, &list) != nil || len(list) == 0 || len(list) > 512 {
+	items := arrayDecoder(rawMessages)
+	if items == nil || !items.More() {
 		return nil
 	}
-	for _, raw := range list {
+	for count := 0; items.More(); count++ {
 		var msg struct {
 			Role    string          `json:"role"`
 			Content json.RawMessage `json:"content"`
 		}
-		if json.Unmarshal(raw, &msg) != nil {
+		if count >= maxMessages || items.Decode(&msg) != nil {
 			return nil
 		}
 		switch msg.Role {
@@ -222,7 +222,7 @@ func messagesRequest(data []byte) *chatRequest {
 			return nil
 		}
 	}
-	if len(msgs) == 0 {
+	if len(msgs) == 0 || len(msgs) > maxMessages {
 		return nil
 	}
 	out := map[string]any{"model": model, "messages": msgs, "max_tokens": maxRaw}
@@ -234,18 +234,18 @@ func messagesRequest(data []byte) *chatRequest {
 		out["stream"] = stream
 	}
 	if raw, exists := fields["tools"]; exists && !isNull(raw) {
-		var list []json.RawMessage
-		if json.Unmarshal(raw, &list) != nil {
+		list := arrayDecoder(raw)
+		if list == nil {
 			return nil
 		}
-		tools := make([]chatTool, 0, len(list))
-		for _, rawTool := range list {
+		var tools []chatTool
+		for list.More() {
 			var tool struct {
 				Name        string          `json:"name"`
 				Description string          `json:"description"`
 				InputSchema json.RawMessage `json:"input_schema"`
 			}
-			if json.Unmarshal(rawTool, &tool) != nil || tool.Name == "" {
+			if list.Decode(&tool) != nil || tool.Name == "" {
 				return nil
 			}
 			ct := chatTool{Type: "function"}
@@ -301,14 +301,14 @@ func messagesRequest(data []byte) *chatRequest {
 			out["stop"] = stops
 		}
 	}
-	for _, name := range []string{"temperature", "top_p", "top_k"} {
-		raw, present, ok := getNumberRaw(fields, name)
-		if !ok {
-			return nil
-		}
-		if present {
-			out[name] = raw
-		}
+	var config struct {
+		Effort string `json:"effort"`
+	}
+	if raw := fields["output_config"]; !isNull(raw) && json.Unmarshal(raw, &config) != nil {
+		return nil
+	}
+	if !generationOptions(fields, out, config.Effort) {
+		return nil
 	}
 	encoded, err := json.Marshal(out)
 	if err != nil {

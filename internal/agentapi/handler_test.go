@@ -104,7 +104,7 @@ func TestChatBoundaries(t *testing.T) {
 		path, body string
 		status     int
 	}{
-		{"/v1/magpie/admin/gateway-keys", `{}`, 404}, {path + "?key=a", `{}`, 404}, {path, `{` + base + `,"model":"other"}`, 400}, {path, `{` + base + `,"provider":"x"}`, 400}, {path, `{` + base + `,"max_tokens":32001}`, 400}, {path, `{` + base + `,"n":2}`, 400}, {path, `{` + base + `} {}`, 400}, {path, strings.Repeat("x", (256<<10)+1), 413}, {path, `{` + base + `,"stream":true}`, 429},
+		{"/v1/magpie/admin/gateway-keys", `{}`, 404}, {path + "?key=a", `{}`, 404}, {path, `{` + base + `,"model":"other"}`, 400}, {path, `{` + base + `,"provider":"x"}`, 400}, {path, `{` + base + `,"max_tokens":32001}`, 400}, {path, `{` + base + `,"n":2}`, 400}, {path, `{` + base + `} {}`, 400}, {path, strings.Repeat("x", maxAgentRequestBytes+1), 413}, {path, `{` + base + `,"stream":true}`, 429},
 	} {
 		w := request(h, key, "POST", tc.path, tc.body)
 		if w.Code != tc.status || tc.status == 429 && w.Body.String() != "rate limited" {

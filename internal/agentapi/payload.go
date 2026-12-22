@@ -8,6 +8,7 @@ import (
 )
 
 const maxOutputTokens = 32_000
+const maxMessages = 512
 
 type chatRequest struct {
 	fields map[string]json.RawMessage
@@ -58,16 +59,28 @@ func decodeObject(data []byte) (map[string]json.RawMessage, bool) {
 	return fields, true
 }
 
+func arrayDecoder(raw json.RawMessage) *json.Decoder {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := d.Token(); err != nil || token != json.Delim('[') {
+		return nil
+	}
+	return d
+}
+
 func joinedText(raw json.RawMessage) (string, bool) {
 	if len(raw) == 0 || raw[0] != '[' {
 		return "", false
 	}
-	var parts []map[string]json.RawMessage
-	if json.Unmarshal(raw, &parts) != nil || len(parts) == 0 {
+	parts := arrayDecoder(raw)
+	if parts == nil || !parts.More() {
 		return "", false
 	}
 	var b strings.Builder
-	for _, part := range parts {
+	for parts.More() {
+		var part map[string]json.RawMessage
+		if parts.Decode(&part) != nil {
+			return "", false
+		}
 		kind, ok := getString(part, "type", true)
 		if !ok || kind != "text" || len(part) != 2 {
 			return "", false
@@ -87,12 +100,18 @@ func payload(data []byte) *chatRequest {
 		return nil
 	}
 	var model string
-	var messages []map[string]json.RawMessage
-	if json.Unmarshal(fields["model"], &model) != nil || model == "" || json.Unmarshal(fields["messages"], &messages) != nil || len(messages) == 0 || len(messages) > 512 {
+	items := arrayDecoder(fields["messages"])
+	if json.Unmarshal(fields["model"], &model) != nil || model == "" || items == nil || !items.More() {
 		return nil
 	}
 	changed := false
-	for _, m := range messages {
+	var messages []map[string]json.RawMessage
+	for items.More() {
+		var m map[string]json.RawMessage
+		if len(messages) >= maxMessages || items.Decode(&m) != nil {
+			return nil
+		}
+		messages = append(messages, m)
 		role, _ := getString(m, "role", true)
 		switch role {
 		case "system", "user", "developer", "assistant", "tool":

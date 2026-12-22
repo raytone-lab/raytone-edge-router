@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"mime"
@@ -49,8 +50,8 @@ type Lookup func(context.Context, netip.Addr, Digest) (Station, Grant)
 type Meter func(context.Context, Station, string, json.RawMessage) (string, int)
 
 const streamIdle = 2 * time.Minute
-const maxAgentRequestBytes = 256 << 10
-const maxResponsesRequestBytes = 4 << 20
+const preauthorizeAboveBytes = 256 << 10
+const maxAgentRequestBytes = 8 << 20
 
 // MaxConcurrent bounds the shared LAN listeners and the gateway caller policy.
 // A single Agent may send its title and chat requests together.
@@ -141,16 +142,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			failProtocol(w, proto, 415, "json_required")
 			return
 		}
-		limit := int64(maxAgentRequestBytes)
-		if proto == protoResponses {
-			limit = maxResponsesRequestBytes
-			if r.ContentLength <= limit && (r.ContentLength < 0 || r.ContentLength > maxAgentRequestBytes) {
-				if _, ok := h.authorize(r.Context(), w, proto, addr, digest); !ok {
-					return
-				}
+		if r.ContentLength <= maxAgentRequestBytes && (r.ContentLength < 0 || r.ContentLength > preauthorizeAboveBytes) {
+			if _, ok := h.authorize(r.Context(), w, proto, addr, digest); !ok {
+				return
 			}
 		}
-		data, ok := readAgentBody(w, r, proto, limit)
+		data, ok := readAgentBody(w, r, proto)
 		if !ok {
 			return
 		}
@@ -302,7 +299,8 @@ func (h *Handler) authorize(ctx context.Context, w http.ResponseWriter, proto pr
 	return st, true
 }
 
-func readAgentBody(w http.ResponseWriter, r *http.Request, proto protocol, limit int64) ([]byte, bool) {
+func readAgentBody(w http.ResponseWriter, r *http.Request, proto protocol) ([]byte, bool) {
+	const limit = maxAgentRequestBytes
 	var body bytes.Buffer
 	if r.ContentLength <= limit {
 		if r.ContentLength > 0 {
@@ -322,11 +320,12 @@ func readAgentBody(w http.ResponseWriter, r *http.Request, proto protocol, limit
 			return body.Bytes(), true
 		}
 	}
-	if proto == protoResponses {
-		writeCompatError(w, proto, http.StatusRequestEntityTooLarge, nil, "Request body exceeds 4 MiB. Compact the conversation or reduce tool output.", "invalid_or_oversize_body")
-	} else {
-		failProtocol(w, proto, http.StatusRequestEntityTooLarge, "invalid_or_oversize_body")
+	size := fmt.Sprintf("more than %d", limit)
+	if r.ContentLength > limit {
+		size = fmt.Sprint(r.ContentLength)
 	}
+	message := fmt.Sprintf("%s request body exceeds %d MiB (%s bytes). Compact the conversation or reduce tool output.", r.URL.EscapedPath(), limit>>20, size)
+	writeCompatError(w, proto, http.StatusRequestEntityTooLarge, nil, message, "invalid_or_oversize_body")
 	return nil, false
 }
 
