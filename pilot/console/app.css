@@ -543,9 +543,14 @@ button:not(:disabled):active,.metrics a:active,.backLink:active{background-image
 :is(#editor,#content) .modelTools{--control:38px;display:flex;align-items:center;gap:12px;padding:12px 0;margin:0}
 .modelTools .choices{flex:none;margin:0;height:38px;border-radius:10px}
 .modelTools .choices button{min-width:62px;padding:4px 10px}
-:is(#editor,#content) .modelTools .selectVisible{background:transparent;border:none;box-shadow:none;font-size:13px;min-width:72px;padding-inline:6px}
+.modelTools select{width:142px;flex:none;font-size:13px}
+:is(#editor,#content) .modelTools .selectVisible{background:transparent;border:none;box-shadow:none;font-size:13px;min-width:90px;padding-inline:6px}
 :is(#editor,#content) .modelTools .selectVisible:hover{background:#edf2fa}
-.providerModels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:8px;padding:2px}
+.providerModels{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding:3px;max-height:min(46vh,450px)}
+.modelGroup{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr));gap:8px}
+.modelHeading{display:flex;align-items:center;gap:10px;grid-column:1/-1;font-size:13px;color:var(--navy)}
+.modelHeading span{font-size:12px;color:var(--muted)}
+.modelHeading:after{content:'';height:1px;flex:1;background:var(--edge)}
 .providerModels label{min-height:46px;gap:10px;border:1px solid #dfe5ef;border-radius:9px;padding:10px 13px;color:var(--navy);font-weight:500}
 .providerModels label:hover{border-color:#adbedc}
 .providerModels label:before,.providerModels label:has(:checked):before{content:'';box-sizing:border-box;flex:none;width:16px;height:16px;border:1px solid #bbc7dc;border-radius:5px;background:white;transform:none}
@@ -560,6 +565,8 @@ button:not(:disabled):active,.metrics a:active,.backLink:active{background-image
  #people .actions{margin-top:8px}
  :is(#editor,#content) .modelTools{flex-wrap:wrap;gap:8px}
  :is(#editor,#content) .modelTools input[type=search]{flex-basis:100%}
+ :is(#editor,#content) .modelTools:has(select:not([hidden])) input[type=search]{flex-basis:calc(100% - 144px)}
+ .modelTools select{width:min(136px,42%)}
  .modelTools .selectVisible{margin-left:auto}
 }
 .supplierTotals,.relayOverview,.keyLabel{display:flex;align-items:center;gap:10px;min-width:0}

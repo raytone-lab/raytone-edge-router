@@ -206,7 +206,8 @@ function showMenu(select){
   };
   return item;
  });
- menu.append(...items);document.body.append(menu);
+ menu.append(...items);
+ (select.closest('dialog')||document.body).append(menu);
  const bounds=select.getBoundingClientRect(),below=innerHeight-bounds.bottom;
  const up=below<Math.min(320,items.length*50+10)&&bounds.top>below;
  menu.style.width=Math.min(innerWidth-24,Math.max(180,bounds.width))+'px';
@@ -752,6 +753,34 @@ function iconButton(label,path,fn){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');shape.setAttribute('d',path);svg.append(shape);b.append(svg);return b;
 }
+const mediaGroups=[
+ ['视频',/(?:^|-)(?:video|cogvideox?|joyai-echo|veo|sora|kling|seedance|hailuo|t2v|i2v|v2v)(?=\d|-|$)/],
+ ['音频',/(?:^|-)(?:audio|music|speech|voice|asr|tts|stt|transcribe|whisper|fun-?asr|sensevoice(?:small)?|cosyvoice|ace-step|yue|suno)(?=\d|-|$)/],
+ ['图像',/(?:^|-)(?:image|img|vision|vl|ocr|glm-\d+v|dall-e|flux|cogview|imagen|seedream|stable-diffusion|sdxl|t2i|i2i)(?=\d|-|$)/]
+];
+const modelFamilies=[
+ ['Qwen',/^(?:qwen|qwq|qvq|tongyi)(?=\d|-|$)/],
+ ['Kimi',/^(?:(?:kimi|moonshot(?:ai)?)(?=\d|-|$)|k[23](?:-|$))/],
+ ['GLM',/^(?:chatglm|glm|zhipu(?:ai)?|z-ai)(?=\d|-|$)/],
+ ['DeepSeek',/^deepseek(?=\d|-|$)/],
+ ['MiniMax',/^minimax(?=\d|-|$)/],
+ ['Gemma',/^(?:med)?gemma(?=\d|-|$)/],
+ ['Gemini',/^gemini(?=\d|-|$)/],
+ ['OpenAI',/^(?:openai|gpt|o\d+|codex)(?=\d|-|$)/],
+ ['Claude',/^(?:claude|anthropic)(?=\d|-|$)/],
+ ['Llama',/^(?:meta-)?llama(?=\d|-|$)/],
+ ['Mistral',/^(?:mistral|mixtral|codestral)(?=\d|-|$)/],
+ ['Grok',/^grok(?=\d|-|$)/],
+ ['豆包',/^doubao(?=\d|-|$)/],
+ ['Raytone',/^raytone(?=\d|-|$)/]
+];
+const groupOrder=[...modelFamilies,...mediaGroups].map(([name])=>name).concat('其他');
+function modelGroup(id){
+ const path=id.toLowerCase().replace(/[._:+-]+/g,'-').split('/').reverse();
+ for(const [group,pattern] of mediaGroups)if(pattern.test(path[0]))return group;
+ for(const part of path)for(const [group,pattern] of modelFamilies)if(pattern.test(part))return group;
+ return '其他';
+}
 function providerForm(id='',variants=[],tabs=null){
  $('#notice').textContent='';
  const p=state.catalog[id],previous=state.providers[id],fields=[],pool=state.keyPools?.[id];
@@ -897,7 +926,8 @@ function providerForm(id='',variants=[],tabs=null){
  const header=group(title,back);header.classList.add('scopeHeading');
  list.className='modelList providerModels';list.setAttribute('role','group');search.type='search';search.placeholder='搜索模型 ID';search.setAttribute('aria-label','搜索模型 ID');
  const selectVisible=button('',()=>selectModels(!shown.every(selected)),'selectVisible');
- const tools=group(search,view,selectVisible);tools.classList.add('modelTools');
+ const category=node('select','');category.setAttribute('aria-label','模型分组');
+ const tools=group(search,category,view,selectVisible);tools.classList.add('modelTools');
  const ready=()=>rows.some(r=>!r.off)&&rows.every(r=>r.off||(r.offered?.length&&(!preview||r.preview===preview)));
  const selected=m=>scope?!scope.excluded.has(m):chosen.has(m);
  function updateCount(row){
@@ -907,8 +937,11 @@ function providerForm(id='',variants=[],tabs=null){
   row.info.disabled=!total||!!pending||!!(preview&&!row.off&&row.preview!==preview);row.info.classList.toggle('failed',!!row.failed);
   row.info.setAttribute('aria-pressed',String(row===scope));
  }
+ function resetFilters(){
+  search.value='';category.value='';onlySelected=false;list.scrollTop=0;
+ }
  function showScope(row){
-  hide();scope=row;search.value='';onlySelected=false;list.scrollTop=0;
+  hide();scope=row;resetFilters();
   renderModels();header.scrollIntoView({block:'nearest'});
  }
  function coverage(){
@@ -939,16 +972,54 @@ function providerForm(id='',variants=[],tabs=null){
   renderModels();
  }
  let shown=[],coverageNow=new Map();
+ function modelOption(m,known){
+  const option=check(m,selected(m));
+  if(!scope&&known)option.append(node('small',`${coverageNow.get(m)} 把密钥`));
+  option.firstChild.disabled=!!pending;
+  option.firstChild.onchange=()=>{
+   const checked=option.firstChild.checked;option.firstChild.checked=!checked;
+   act(()=>selectModels(checked,[m]));
+  };
+  return option;
+ }
  function renderModels(){
   rows.forEach(updateCount);coverageNow=coverage();
   const known=ready(),all=scope?scope.offered:known?[...coverageNow.keys()].sort():[...chosen];
   const query=search.value.trim().toLowerCase();
-  shown=all.filter(m=>(!onlySelected||selected(m))&&m.toLowerCase().includes(query));
   const count=all.filter(selected).length;
+  const groups=new Map(groupOrder.map(name=>[name,[]]));
+  for(const m of all)groups.get(modelGroup(m)).push(m);
+  const names=groupOrder.filter(name=>groups.get(name).length);
+  const current=category.value;
+  category.hidden=names.length<2;
+  category.replaceChildren(new Option('全部分组',''),...names.map(name=>new Option(name+' · '+groups.get(name).length,name)));
+  category.value=names.includes(current)&&!category.hidden?current:'';
+  shown=(groups.get(category.value)||all).filter(m=>(!onlySelected||selected(m))&&m.toLowerCase().includes(query));
+  const visible=new Set(shown);
+  const fragment=document.createDocumentFragment();
+  for(const name of names){
+   const models=groups.get(name),matches=models.filter(m=>visible.has(m));
+   if(!matches.length)continue;
+   const section=node('div','');section.className='modelGroup';
+   section.setAttribute('role','group');section.setAttribute('aria-label',name);
+   const heading=node('div','');heading.className='modelHeading';
+   heading.append(node('strong',name),node('span',`已选 ${models.filter(selected).length} / ${models.length}`));
+   section.append(heading,...matches.map(m=>modelOption(m,known)));
+   fragment.append(section);
+  }
+  if(!shown.length)fragment.append(node('p',onlySelected&&!count?'尚未选择模型':'没有符合条件的模型'));
+  const focused=list.contains(document.activeElement)?[...list.querySelectorAll('input')].indexOf(document.activeElement):-1;
+  list.replaceChildren(fragment);
+  if(focused>=0){
+   const inputs=list.querySelectorAll('input');
+   const target=inputs[Math.min(focused,inputs.length-1)]||view.querySelector('[aria-pressed=true]');
+   target.focus({preventScroll:true});
+  }
   view.style.setProperty('--position',Number(onlySelected));
   for(const tab of view.children)tab.setAttribute('aria-pressed',String((tab.value==='selected')===onlySelected));
   selectVisible.disabled=!!pending||!shown.length;
-  selectVisible.textContent=shown.length&&shown.every(selected)?(query?'取消选择结果':'取消全选'):(query?'全选结果':'全选');
+  const clear=shown.length&&shown.every(selected);
+  selectVisible.textContent=query?(clear?'取消选择结果':'全选结果'):category.value?(clear?'取消本组全选':'全选本组'):(clear?'取消全选':'全选');
   title.textContent=(scope?scope.mask:'模型')+` · 已选 ${count} / ${all.length}`;
   list.setAttribute('aria-label',scope?'密钥模型':'供应商模型');
   back.hidden=!scope;pull.hidden=!!scope;
@@ -956,27 +1027,14 @@ function providerForm(id='',variants=[],tabs=null){
   pull.disabled=!!pending;
   pull.textContent=pending?'拉取中…':known?'刷新模型':'拉取模型';
   list.hidden=tools.hidden=!all.length;
-  const fragment=document.createDocumentFragment();
-  for(const m of shown){
-   const option=check(m,selected(m));
-   if(!scope&&known)option.append(node('small',`${coverageNow.get(m)} 把密钥`));
-   option.firstChild.disabled=!!pending;
-   option.firstChild.onchange=()=>{
-    const checked=option.firstChild.checked;option.firstChild.checked=!checked;
-    act(()=>selectModels(checked,[m]));
-   };
-   fragment.append(option);
-  }
-  if(!shown.length)fragment.append(node('p',onlySelected&&!count?'尚未选择模型':'没有符合条件的模型'));
-  list.replaceChildren(fragment);
  }
  function reset(clearKey){
   pending?.abort();pending=null;scope=null;status.textContent='';$('#warning').textContent='';
   if(clearKey){preview='';rows=[];editKey(null);renderKeys();chosen.clear()}
-  onlySelected=false;search.value='';renderModels();
+  resetFilters();renderModels();
  }
  url.oninput=()=>reset(true);
- search.oninput=()=>{list.scrollTop=0;renderModels()};
+ search.oninput=category.onchange=()=>{list.scrollTop=0;renderModels()};
  pull.onclick=()=>act(async()=>{
   if(pending)return;
   const change=form();hide();status.textContent='';
@@ -994,7 +1052,7 @@ function providerForm(id='',variants=[],tabs=null){
    });
    for(const m of chosen)if(!result.models.includes(m))chosen.delete(m);
    hint.textContent=`已拉取 ${result.models.length} 个模型。选择模型后点击「保存」，即可在「供应商与模型」中管理。`;
-   onlySelected=false;search.value='';
+   resetFilters();
   }catch(e){if(pending===request&&pull.isConnected&&(p||modal.open))status.textContent=e.message}
   finally{if(pending===request){pending=null;renderModels()}}
  });

@@ -24,7 +24,7 @@ async function verify(){
   status.accounts.push({policy:{id,name:id,limit},used,held,requests:1});
  }
  const audit=(id,count)=>({calls:Array.from({length:count},()=>({account:'a',model:'demo/model',device:'demo',used:1,at:1,id}))});
- let pending,enabled=true;
+ let pending,savedProvider,enabled=true;
  win.fetch=async(path,options)=>{
   const body=JSON.parse(options.body||'{}');
   if(path==='/api/uplinks'){
@@ -32,6 +32,7 @@ async function verify(){
    return Response.json({items:[],enabled,conflict:false,networks:[]});
   }
   if(body.action==='sessions')return Response.json({sessions:[{id:'test',device:'sample',used:1,start:1}]});
+  if(body.action==='providers'){savedProvider=body.provider;return Response.json({ok:true})}
   if(options.method==='POST')return new Promise(resolve=>{pending=data=>resolve(Response.json(data))});
   return Response.json(status);
  };
@@ -157,7 +158,91 @@ async function verify(){
  await follow('.relayTools button:last-child','#uplinks/network');
  await follow('#detail .backLink','#uplinks/add');
  await follow('#detail .backLink','#uplinks');
- output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 4 widths, quota balances and units, audit ordering, account and session returns, uplink switch and nested returns';
+ const families={
+  Qwen:['qwen3.6-35b','qwen4-35b-a3b','qwen-plus'],Kimi:['kimi-k2.7','moonshotai/kimi-k3','k3.1-pro'],GLM:['glm-5.4','z-ai/glm-5.3-flash'],
+  DeepSeek:['deepseek-v4'],Gemma:['medgemma-2','gemma4-26b'],Raytone:['raytone-auto'],MiniMax:['minimax-h3'],
+  音频:['qwen3-asr','ace-music-v1','ace-step-v15','funasr','sensevoice','yue2-3b','gpt-4o-mini-tts'],
+  视频:['joyai-echo','qwen-image-to-video','wan2.2-i2v','sora-2'],图像:['glm-ocr','qwen-vl','gpt-image-1','wanx-t2i'],
+  其他:['audiofile','myqwen','example/custom-model']
+ };
+ for(const [family,ids] of Object.entries(families))for(const id of ids){
+  for(const variant of [id,'relay/'+id.toUpperCase(),id.replaceAll('-','_')+'-local']){
+   check(win.modelGroup(variant)===family,'Model group must survive namespaces, case and suffixes for '+variant);
+  }
+ }
+ const offered=Object.values(families).flat().sort(),chosen=offered.filter((_,i)=>i%2===0);
+ const rows=[offered,offered.slice(1)].map((ids,i)=>({ref:'test'+i,mask:'demo'+i,offered:ids,skip:[]}));
+ Object.assign(status,{catalog:{test:{name:'Test',protocol:'chat',url:'https://example.invalid/v1'}},presets:[],providers:{test:chosen},providerEnabled:{test:true},keyPools:{test:{revision:1,rows}},maxProviderModels:offered.length});
+ await visit('providers');
+ if(get('.supplierFold').inert){get('.supplierInfo').click();await nextFrame()}
+ await follow('.supplierDetails button','#providers/edit/test');
+ const category=get('#editor .modelTools select'),search=get('#editor .modelTools input');
+ const labels=()=>[...doc.querySelectorAll('#editor .providerModels label')];
+ const ids=()=>labels().map(label=>label.childNodes[1].textContent).sort();
+ const filterGroup=value=>{category.value=value;category.dispatchEvent(new win.Event('change'))};
+ const filterText=value=>{search.value=value;search.dispatchEvent(new win.Event('input'))};
+ const click=async selector=>{get(selector).click();await Promise.resolve()};
+ for(const width of [390,800,1024,1280]){
+  frame.width=width;
+  for(const selector of ['.modelTools','.providerModels']){
+   const element=get('#editor '+selector);
+   check(element.scrollWidth===element.clientWidth,'Model filters and groups must fit at '+width+'px');
+  }
+ }
+ for(const selected of [false,true]){
+  await click('#editor .modelTools button[value="'+(selected?'selected':'all')+'"]');
+  for(const [name,models] of [['',offered],...Object.entries(families)]){
+   filterGroup(name);
+   for(const query of ['','QWEN','-','absent']){
+    filterText(query);
+    const expected=models.filter(m=>(!selected||chosen.includes(m))&&m.includes(query.toLowerCase())).sort();
+    check(String(ids())===String(expected),'Grouping, query and selection must intersect without duplicates');
+    check(labels().every(label=>families[label.closest('.modelGroup').ariaLabel].includes(label.childNodes[1].textContent)),'Each result must appear under its own group');
+    check(get('#editor .selectVisible').disabled===!expected.length,'Empty filters must not change selections');
+   }
+  }
+ }
+ await click('#editor .modelTools button[value="all"]');
+ filterGroup('音频');filterText('qwen');
+ await click('#editor .selectVisible');
+ const expected=chosen.includes('qwen3-asr')?chosen.filter(m=>m!=='qwen3-asr'):[...chosen,'qwen3-asr'];
+ await click('#editor .keyCount');
+ check(!category.value&&!search.value&&String(ids())===String(offered),'Key scope resets filters and keeps the original offer');
+ for(const index of [0,Math.floor(offered.length/2),offered.length-1]){
+  const input=()=>labels()[index].querySelector('input');
+  const original=input().checked;
+  input().focus();
+  input().click();await Promise.resolve();
+  check(doc.activeElement===input()&&input().checked!==original,'Toggling a grouped model must keep keyboard focus on that model');
+  input().click();await Promise.resolve();
+  check(doc.activeElement===input()&&input().checked===original,'A second toggle must restore the original selection');
+ }
+ filterGroup('图像');
+ await click('#editor .selectVisible');
+ await click('#editor .scopeBack');
+ await click('#editor .vendorActions .primary');
+ await until(()=>savedProvider&&win.location.hash==='#providers','provider save');
+ check(String(savedProvider.models)===String(expected),'A filtered bulk change must preserve all other choices and their order');
+ check(String(savedProvider.keys[0].skip.map(i=>offered[i]))===String([...families.图像].sort())&&!savedProvider.keys[1].skip.length,'Key exclusions preserve original offer indexes across groups');
+ await follow('#addProvider','#providers/add');
+ await click('.vendorTools button');
+ const dialog=get('#dialog');
+ get('#content input[placeholder="供应商名称"]').value='Demo';
+ get('#content input[type=url]').value='https://example.invalid/v1';
+ get('#content .keyEntry input').value='test-example-key';
+ await click('#content .scopeHeading button:last-child');
+ pending({counts:[offered.length],offers:[offered],models:offered,preview:'demo'});
+ await until(()=>get('#content .modelGroup'),'custom model groups');
+ const picker=get('#content .modelTools select');
+ if(picker.showPopover)for(const name of ['音频','GLM']){
+  picker.click();
+  const menu=get('.selectMenu:popover-open');
+  check(dialog.contains(menu)&&menu.contains(doc.activeElement),'A custom provider menu must remain interactive inside its modal dialog');
+  menu.children[[...picker.options].findIndex(o=>o.value===name)].click();
+  check(picker.value===name&&get('#content .modelGroup').ariaLabel===name,'Modal picker must filter the offered models');
+ }
+ dialog.close();
+ output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 4 widths, quota balances and units, audit ordering, account and session returns, uplink switch, model groups, selection and key scopes';
 }
 window.addEventListener('load',()=>verify().catch(error=>{output.textContent='FAIL '+error.message}));
 </script>
