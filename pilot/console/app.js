@@ -120,6 +120,31 @@ document.addEventListener('visibilitychange', () => {
 let state, accountTimer, filter='', session='', busy=false, pageVersion=0;
 const modal=$('#dialog'), content=$('#content');
 const amount=n=>n.toLocaleString('zh-CN');
+const compactTokens=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2});
+let fullTokens=false;
+function tokenNumber(value){
+ const n=node('span',fullTokens?amount(value):compactTokens.format(value));
+ n.dataset.tokens=value;
+ n.title=amount(value)+' Token';
+ return n;
+}
+function tokenSwitch(){
+ const toggle=node('button','');
+ toggle.type='button';
+ toggle.className='tokenSwitch';
+ toggle.title='K 为千，M 为百万，B 为十亿';
+ toggle.textContent=fullTokens?'显示简写':'显示完整数值';
+ toggle.onclick=()=>{
+  fullTokens=!fullTokens;
+  for(const n of document.querySelectorAll('[data-tokens]')){
+   const value=Number(n.dataset.tokens);
+   n.textContent=fullTokens?amount(value):compactTokens.format(value);
+  }
+  for(const control of document.querySelectorAll('.tokenSwitch'))control.textContent=fullTokens?'显示简写':'显示完整数值';
+ };
+ return toggle;
+}
+$('#audit .title').append(tokenSwitch());
 const stamp=n=>new Date(n*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'});
 function button(label,fn,style='') {const b=node('button',label); b.type='button';b.className=style;b.onclick=()=>act(fn);return b;}
 function group(...children){const line=node('div','');line.className='line item';line.append(...children);return line;}
@@ -277,11 +302,71 @@ async function removeAccount(account){
   if(version===pageVersion)await loadPage();
  }
 }
+function dailyBalance({policy:{limit},used,held}){
+ const left=Math.max(0,limit-used-held);
+ if(!limit)return {left,percent:'—',low:false};
+ const hundredths=Math.round(left*10000/limit);
+ let percent=hundredths/100+'%';
+ if(left>0&&hundredths===0)percent='<0.01%';
+ if(left<limit&&hundredths===10000)percent='>99.99%';
+ return {left,percent,low:left*10<=limit};
+}
+function placeQuotaTip(){
+ if($('#accounts').hidden)return;
+ const people=$('#people');
+ const quota=people.querySelector('.quota:not(.noLimit):hover')||people.querySelector('progress:focus-visible')?.parentElement;
+ const tip=quota?.querySelector('.quotaTip');
+ if(!tip)return;
+ const space=quota.getBoundingClientRect().top-$('header').getBoundingClientRect().bottom;
+ people.classList.toggle('tipBelow',space<tip.offsetHeight+8);
+}
+window.addEventListener('scroll',placeQuotaTip,{passive:true});
+window.addEventListener('resize',placeQuotaTip);
+function quotaMeter(account,balance,view){
+ const {policy:{limit,name},used,held}=account;
+ const {left,percent,low}=balance;
+ const audit=view==='audit';
+ const quota=node('span','');
+ quota.className='quota';
+ if(!limit){
+  quota.classList.add('noLimit');
+  quota.textContent=audit?'—':'未设置 Token 额度';
+  return quota;
+ }
+ quota.classList.toggle('low',low);
+ const caption=node('span','');
+ if(audit)caption.append(tokenNumber(left));
+ else caption.textContent='剩余 '+compactTokens.format(left)+' Token';
+ caption.className='quotaLabel';
+ const ratio=node('span',percent);
+ ratio.className='quotaPercent';
+ const meter=node('progress','');
+ meter.max=limit;
+ meter.value=left;
+ meter.setAttribute('aria-label',name+' 今日剩余 Token');
+ const exact=`剩余 ${amount(left)} / ${amount(limit)} Token`;
+ const detail='已用 '+amount(used)+(held?' · 预留 '+amount(held):'');
+ meter.setAttribute('aria-valuetext',percent+'，'+exact+'，'+detail);
+ quota.append(caption,ratio,meter);
+ if(!audit){
+  meter.tabIndex=0;
+  meter.onfocus=quota.onpointerenter=quota.onpointerleave=placeQuotaTip;
+  quota.onclick=()=>meter.focus({preventScroll:true});
+  const tip=node('span',exact);
+  tip.className='quotaTip';
+  tip.setAttribute('aria-hidden','true');
+  tip.append(node('small',detail));
+  quota.append(tip);
+ }
+ return quota;
+}
 const rowPolicies=new WeakMap();
 function showAccounts(){
  $('#endpoint').textContent=state.url;
  $('#health').textContent=`${state.accounts.length}${state.wireless?'':' · 无线设置未生效，请检查热点'}`;
- const rows=state.accounts.map(({policy:a,held,used,synced},index)=>{
+ const rows=state.accounts.map((account,index)=>{
+  const {policy:a,synced}=account;
+  const balance=dailyBalance(account);
   const connected=new Map();
   for(const ap of state.ap)for(const device of ap.devices||[]){
    if(device.owner!==a.id)continue;
@@ -289,7 +374,6 @@ function showAccounts(){
    connected.get(device.id).bands.push(ap.band);
   }
   const count=connected.size;
-  const left=Math.max(0,a.limit-held-used);
   const models=a.models||[];
   const info=tag(a.name);
   if(direct||demoMode)info.append(button('查看密码',async()=>{
@@ -298,7 +382,7 @@ function showAccounts(){
   },'reveal'));
   const names=[...new Set(models.map(publicModel))].sort();
   const access=node('div','');
-  const status=!a.wifi?'已停用':!names.length?'仅上网':!synced||!state.wireless?'授权待同步':!left?'今日额度已用完':'';
+  const status=!a.wifi?'已停用':!names.length?'仅上网':!synced||!state.wireless?'授权待同步':!balance.left?'今日额度已用完':'';
   if(names.length)access.append(button(names.length+' 个模型',()=>location.hash='accounts/models/'+encodeURIComponent(a.id),'modelCount'));
   if(status)access.append(node(names.length?'small':'strong',status));
   info.className='person';
@@ -324,10 +408,7 @@ function showAccounts(){
   if(!count)body.append(node('p','当前没有在线设备'));
   body.append(button('查看连接记录',()=>location.hash='accounts/sessions/'+encodeURIComponent(a.id),'historyLink'));
   access.className='permissions';access.prepend(devices);
-  const quota=tag(`${amount(used)} / ${amount(a.limit)} Token`,'剩余 '+amount(left)+(held?' · 预留 '+amount(held):''));
-  quota.className='quota';
-  const meter=node('progress','');meter.max=Math.max(1,a.limit);meter.value=used+held;meter.setAttribute('aria-label','今日已用及预留额度');
-  quota.lastChild.before(meter);
+  const quota=quotaMeter(account,balance,'accounts');
   const actions=node('div','');actions.className='actions';
   actions.append(button('用量',()=>auditFor(a.id)),button('设置',()=>location.hash='accounts/edit/'+encodeURIComponent(a.id)));
   actions.append(button('移除',()=>removeAccount(a),'removeAccount'));
@@ -341,9 +422,10 @@ function showAccounts(){
   const current=people.children[index];
   if(!current)people.append(row);
   else if(rowPolicies.get(current)!==rowPolicies.get(row)||!current.isEqualNode(row)){
-   const focusIndex=Array.from(current.querySelectorAll('button')).indexOf(document.activeElement);
+   const controls='button,progress[tabindex]';
+   const focusIndex=Array.from(current.querySelectorAll(controls)).indexOf(document.activeElement);
    current.replaceWith(row);
-   if(focusIndex>=0&&rowPolicies.get(current)===rowPolicies.get(row))row.querySelectorAll('button')[focusIndex]?.focus({preventScroll:true});
+   if(focusIndex>=0&&rowPolicies.get(current)===rowPolicies.get(row))row.querySelectorAll(controls)[focusIndex]?.focus({preventScroll:true});
   }
  });
  while(people.children.length>rows.length)people.lastChild.remove();
@@ -442,28 +524,44 @@ async function mutation(data){
  if(!result.wireless||!result.synced){const msg=modal.open?$('#warning'):$('#alert');msg.textContent='账号已保存，设置尚未生效。请刷新后核对账号权限。';msg.hidden=false}
  state=await api();showAccounts();
 }
-async function sessions(a){const version=pageVersion,data=await api({action:'sessions',id:a.id});if(version!==pageVersion)return;const list=data.sessions.map(s=>{
- const line=group(tag(`终端 ${s.device.slice(0,6).toUpperCase()} · ${s.band}`,`${stamp(s.start)} · ${s.end?'已断开 '+stamp(s.end):'在线'}`),button(`${amount(s.used)} Token`,()=>auditFor(a.id,s.id)));
- if(!s.end)line.append(button('断开',async()=>{if(await ask('断开本次连接？持有密码仍可重连。')){await api({action:'disconnect',session:s.id});if(version===pageVersion)await sessions(a)}}));return line});openPage(a.name+' · 连接记录','#accounts',node('p',list.length?'最近 100 次连接 · 点击用量查看明细':'暂无个人密码接入记录'),...list)}
+async function sessions(a){
+ const version=pageVersion,data=await api({action:'sessions',id:a.id});
+ if(version!==pageVersion)return;
+ const list=data.sessions.map(s=>{
+  const usage=button('',()=>auditFor(a.id,s.id));
+  usage.append(tokenNumber(s.used),' Token');
+  const line=group(tag(`终端 ${s.device.slice(0,6).toUpperCase()} · ${s.band}`,`${stamp(s.start)} · ${s.end?'已断开 '+stamp(s.end):'在线'}`),usage);
+  if(!s.end)line.append(button('断开',async()=>{if(await ask('断开本次连接？持有密码仍可重连。')){await api({action:'disconnect',session:s.id});if(version===pageVersion)await sessions(a)}}));
+  return line;
+ });
+ const intro=node('p',list.length?'最近 100 次连接 · 点击用量查看明细':'暂无个人密码接入记录');
+ if(list.length){intro.className='line';intro.append(tokenSwitch())}
+ openPage(a.name+' · 连接记录','#accounts',intro,...list);
+}
 function auditFor(id,sessionId=''){
  const account=encodeURIComponent(id);
  location.hash='audit/account/'+account+(sessionId?'/'+encodeURIComponent(sessionId):'');
 }
 function dailyUsage(){
  $('#usageDay').textContent=state.day+' · 上海时间';
- const labels=['Wi-Fi 账号','请求数','已用 Token','预留 Token','剩余 Token','每日额度'];
+ const labels=['Wi-Fi 账号','请求数','已用 Token','预留 Token','每日额度','剩余 Token'];
  const head=node('div','');head.className='usageHead';
  head.append(...labels.map(label=>node('span',label)));
  const scoped=$('#filter').hidden;
  const accounts=scoped?state.accounts.filter(item=>item.policy.id===filter):state.accounts;
- const rows=accounts.map(({policy:a,requests,used,held})=>{
+ const rows=accounts.map(account=>{
+  const {policy:a,requests,used,held}=account;
   const row=node('button','');row.className='usageRow';row.onclick=()=>changeAudit(a.id);
   row.disabled=scoped;row.value=a.id;
   row.setAttribute('aria-pressed',String(filter===a.id));
   row.append(node('strong',a.name));
-  [requests,used,held,Math.max(0,a.limit-used-held),a.limit].forEach((n,i)=>{
-   const cell=node('span',amount(n));cell.dataset.label=labels[i+1];row.append(cell);
+  [requests,used,held,a.limit].forEach((n,i)=>{
+   const cell=node('span','');
+   cell.append(i?tokenNumber(n):amount(n));cell.dataset.label=labels[i+1];row.append(cell);
   });
+  const quota=quotaMeter(account,dailyBalance(account),'audit');
+  quota.dataset.label=labels.at(-1);
+  row.append(quota);
   return row;
  });
  $('#daily').replaceChildren(...(rows.length?[head,...rows]:[node('p','暂无 Wi-Fi 账号。')]));
@@ -490,8 +588,13 @@ async function bills(before=0){
   const list=$('#bills');list.replaceChildren();list.parentElement.scrollTop=0;
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)list.animate([{opacity:.25},{opacity:1}],{duration:220,easing:'ease-out'});
  }
- for(const r of d.calls){const a=state.accounts.find(x=>x.policy.id===r.account)?.policy;
- $('#bills').append(group(tag(a?.name||'未知账号',stamp(r.at)),tag(publicModel(r.model),`设备 ${r.device.slice(0,6).toUpperCase()} · ${r.session}`),tag(r.status==='pending'?`预留 ${r.held}`:`${amount(r.used)} Token · HTTP ${r.code}`,r.id)))}
+ for(const r of d.calls){
+  const a=state.accounts.find(x=>x.policy.id===r.account)?.policy;
+  const charge=tag('',r.id);
+  if(r.status==='pending')charge.firstChild.append('预留 ',tokenNumber(r.held),' Token');
+  else charge.firstChild.append(tokenNumber(r.used),` Token · HTTP ${r.code}`);
+  $('#bills').append(group(tag(a?.name||'未知账号',stamp(r.at)),tag(publicModel(r.model),`设备 ${r.device.slice(0,6).toUpperCase()} · ${r.session}`),charge));
+ }
  if(!before&&!d.calls.length)$('#bills').append(node('p',session||filter?'当前筛选范围内没有模型请求。':!state.accounts.length?'请先新建 Wi-Fi 账号并授权模型。':'用个人密码连接 Wi-Fi 后，在 Agent 发送一条消息，再刷新查看用量。'));
  $('#more').hidden=d.calls.length<100;$('#more').onclick=()=>act(()=>bills(d.calls.at(-1).row));
  return true;

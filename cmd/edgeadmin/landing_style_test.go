@@ -78,6 +78,29 @@ func TestPortalHasExactlyOneGuideForEachPlatform(t *testing.T) {
 	}
 }
 
+func TestPortalTokenAmountsKeepExactValues(t *testing.T) {
+	for _, limit := range []int{1, 999, 1_000, 1_000_000, 100_000_000, 1_000_000_000} {
+		for _, left := range []int{0, 1, limit / 2, limit - 1, limit} {
+			held := (limit - left) / 3
+			used := limit - left - held
+			row := modelRow{ID: "test", usage: usage{Requests: 1234, Used: used}}
+			page := userPage{Limit: limit, Left: left, Models: []modelRow{row}, usage: usage{Requests: 1234, Used: used, Held: held}}
+			html := renderLanding(t, page)
+			values := []int{left, used, limit, used}
+			if held > 0 {
+				values = append(values, held)
+			}
+			if strings.Count(html, "data-tokens=") != len(values) {
+				t.Fatal("Only token counts should be abbreviated")
+			}
+			for _, value := range values {
+				wantContains(t, "exact token fallback", html, fmt.Sprintf(`data-tokens="%d" title="%s Token">%s</span>`, value, number(value), number(value)))
+			}
+			wantContains(t, "exact units", html, "今日 1,234 次", fmt.Sprintf(`<progress max="%d" value="%d"`, limit, left))
+		}
+	}
+}
+
 func TestPortalSwitchKeepsGuideCommandAndDownloadInSync(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

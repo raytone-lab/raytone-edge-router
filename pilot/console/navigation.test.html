@@ -18,7 +18,11 @@ async function verify(){
   }
   throw Error('Timed out waiting for '+label);
  }
- const status={accounts:[{policy:{id:'a',name:'Demo',limit:500},requests:1,used:1,held:0}],ap:[],providers:{},models:[],day:'2026-12-21'};
+ const status={accounts:[{policy:{id:'a',name:'Demo',limit:100000000},requests:1234,used:1234567,held:1080}],ap:[],providers:{},models:[],day:'2026-12-21'};
+ for(const [limit,used,held] of [[0,0,0],[1000,900,100],[1000000000,0,0],[1000000000,1000000000,1],[1000000000,999999999,0],[1000000000,0,1]]){
+  const id='test'+status.accounts.length;
+  status.accounts.push({policy:{id,name:id,limit},used,held,requests:1});
+ }
  const audit=(id,count)=>({calls:Array.from({length:count},()=>({account:'a',model:'demo/model',device:'demo',used:1,at:1,id}))});
  let pending,enabled=true;
  win.fetch=async(path,options)=>{
@@ -47,16 +51,57 @@ async function verify(){
   const box=get(selector==='.title'?'main > div:not([hidden]) .title':selector).getBoundingClientRect();
   return [box.left,box.top,box.width];
  });
+ function checkBalances(selector){
+  const quotas=doc.querySelectorAll(selector+' .quota');
+  check(quotas.length===status.accounts.length,'Every account needs a quota cell');
+  quotas.forEach((quota,i)=>{
+   const {policy:{limit},used,held}=status.accounts[i];
+   const meter=quota.querySelector('progress');
+   if(!limit){
+    check(!meter&&!quota.textContent.includes('%'),'Accounts without a quota have no percentage');
+    return;
+   }
+   const left=Math.max(0,limit-used-held);
+   check(meter?.max===limit&&meter.value===left,'Meter must show remaining units after holds');
+   check(quota.querySelector('.quotaPercent')?.textContent===['98.76%',null,'0%','100%','0%','<0.01%','>99.99%'][i],'Only untouched and exhausted quotas can show 100% and 0%');
+   check(quota.classList.contains('low')===(left*10<=limit),'Low balance uses the unrounded ratio');
+   const exact=left.toLocaleString('zh-CN');
+   check(meter?.getAttribute('aria-valuetext').includes(exact),'Accessible balance must be exact');
+   if(selector==='#people')check(quota.querySelector('.quotaTip')?.textContent.includes(exact),'Hover must show exact remaining units');
+  });
+ }
+ for(const limit of [1,3,10,123,1000,100000000,1000000000]){
+  for(const used of [0,1,Math.floor(limit*.9),limit-1,limit,limit+1]){
+   for(const held of [0,1,Math.floor(limit/10),limit]){
+    const entry={policy:{limit},used,held};
+    const balance=win.dailyBalance(entry);
+    const left=Math.max(0,limit-used-held);
+    check(balance.left===left&&balance.low===(left*10<=limit),'Remaining and warning must include reservations');
+    check(balance.percent===win.dailyBalance({...entry,used:used+held,held:0}).percent,'Settling a reservation without other changes must preserve the percentage');
+    check((balance.percent==='0%')===(left===0)&&(balance.percent==='100%')===(left===limit),'Rounding must preserve endpoints');
+   }
+  }
+ }
  for(const width of [390,800,1024,1280]){
   frame.width=width;
   for(const source of ['providers','accounts']){
    await visit(source);
+   if(source==='accounts')checkBalances('#people');
    const before=JSON.stringify(layout());
    await visit('audit');
    check(visible()===source,'Expected '+source+' while loading audit, saw '+visible()+' at '+width+'px');
    pending(audit('current',source==='providers'?45:0));
    await until(()=>visible()==='audit','audit results');
    check(visible()==='audit'&&get('#daily').childElementCount&&get('#bills').childElementCount,'Audit must open with both sections populated');
+   checkBalances('#daily');
+   check(get('.usageRow>span').textContent==='1,234','Requests must remain exact');
+   check(['1.23M','1.08K','100M','98.76M'].every((value,i)=>doc.querySelectorAll('.usageRow [data-tokens]')[i].textContent===value),'Token units must use decimal K, M and B');
+   check(get('[data-tokens="1000000000"]').textContent==='1B','B must mean a billion');
+   get('#audit .tokenSwitch').click();
+   const columns=new Set([...doc.querySelectorAll('.usageRow')].map(row=>Array.from(row.children,c=>c.offsetLeft).join(',')));
+   check(columns.size===1,'Exact figures must keep audit columns aligned');
+   for(const n of doc.querySelectorAll('#audit [data-tokens]'))check(n.textContent===Number(n.dataset.tokens).toLocaleString('zh-CN'),'Expanded values must not use rounded units');
+   get('#audit .tokenSwitch').click();
    check(JSON.stringify(layout())===before,'Header, navigation and title must stay aligned at '+width+'px from '+source);
   }
   await visit('uplinks');
@@ -81,9 +126,25 @@ async function verify(){
   await until(()=>win.location.hash===hash&&!get('#detail').inert&&!get('main > div:not([hidden])').inert,hash);
  }
  await visit('accounts');
+ const initial=get('#people progress');
+ initial.focus();
+ status.accounts[0].held++;
+ await win.loadPage();
+ const refreshed=get('#people progress');
+ check(refreshed===doc.activeElement&&refreshed.value===initial.value-1,'Updating a focused balance must retain focus and reflect new reservations');
+ status.accounts[0].held--;
+ await win.loadPage();
+ const nearHeader=get('#people .item:nth-child(4) .quota');
+ win.scrollBy(0,nearHeader.getBoundingClientRect().top-get('header').getBoundingClientRect().bottom-4);
+ nearHeader.querySelector('progress').focus({preventScroll:true});
+ const tip=nearHeader.querySelector('.quotaTip');
+ check(tip.getBoundingClientRect().top>=get('header').getBoundingClientRect().bottom,'Quota detail must clear the sticky header');
+ win.scrollTo(0,0);
  await follow('#people .actions button','#audit/account/a');
+ check(doc.querySelectorAll('#daily .quota').length===1&&get('#daily progress').value===98764353,'Account details must use the shared daily quota');
  await follow('#audit .backLink','#accounts');
  get('#people .connections').click();
+ await nextFrame();
  check(win.location.hash==='#accounts'&&!get('#people .deviceFold').inert,'Devices must expand inside the account row');
  await follow('#people .historyLink','#accounts/sessions/a');
  await follow('#editor .item button','#audit/account/a/test');
@@ -96,7 +157,7 @@ async function verify(){
  await follow('.relayTools button:last-child','#uplinks/network');
  await follow('#detail .backLink','#uplinks/add');
  await follow('#detail .backLink','#uplinks');
- output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 4 widths, audit ordering, account and session returns, uplink switch and nested returns';
+ output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 4 widths, quota balances and units, audit ordering, account and session returns, uplink switch and nested returns';
 }
 window.addEventListener('load',()=>verify().catch(error=>{output.textContent='FAIL '+error.message}));
 </script>
