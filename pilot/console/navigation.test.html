@@ -8,8 +8,12 @@ const frame=document.querySelector('iframe'), output=document.querySelector('pre
 async function verify(){
  const win=frame.contentWindow, doc=frame.contentDocument;
  const get=selector=>doc.querySelector(selector);
+ const english=doc.documentElement.lang==='en';
+ const groupLabel=name=>english?({音频:'Audio',视频:'Video',图像:'Image',其他:'Other'})[name]||name:name;
  const failures=new Set();
  const check=(ok,message)=>{if(!ok)failures.add(message)};
+ check(get('#language').textContent===(english?'中文':'English'),'Switch must name the alternative language');
+ check(get('nav a[href="#accounts"]').textContent.trim()===(english?'Wi-Fi accounts':'Wi-Fi 账号'),'Account navigation must match the selected language');
  const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
  async function until(ready,label){
   for(let i=0;i<60;i++){
@@ -66,8 +70,9 @@ async function verify(){
    check(meter?.max===limit&&meter.value===left,'Meter must show remaining units after holds');
    check(quota.querySelector('.quotaPercent')?.textContent===['98.76%',null,'0%','100%','0%','<0.01%','>99.99%'][i],'Only untouched and exhausted quotas can show 100% and 0%');
    check(quota.classList.contains('low')===(left*10<=limit),'Low balance uses the unrounded ratio');
-   const exact=left.toLocaleString('zh-CN');
+   const exact=left.toLocaleString(english?'en-US':'zh-CN');
    check(meter?.getAttribute('aria-valuetext').includes(exact),'Accessible balance must be exact');
+   if(held)check(meter.getAttribute('aria-valuetext').includes(english?'Held ':'预留 '),'Reserved tokens must use the selected language');
    if(selector==='#people')check(quota.querySelector('.quotaTip')?.textContent.includes(exact),'Hover must show exact remaining units');
   });
  }
@@ -171,7 +176,7 @@ async function verify(){
   }
  }
  const offered=Object.values(families).flat().sort(),chosen=offered.filter((_,i)=>i%2===0);
- const rows=[offered,offered.slice(1)].map((ids,i)=>({ref:'test'+i,mask:'demo'+i,offered:ids,skip:[]}));
+ const rows=[offered,offered.slice(1)].map((ids,i)=>({ref:'test'+i,mask:'demo••••••••000'+i,offered:ids,skip:[]}));
  Object.assign(status,{catalog:{test:{name:'Test',protocol:'chat',url:'https://example.invalid/v1'}},presets:[],providers:{test:chosen},providerEnabled:{test:true},keyPools:{test:{revision:1,rows}},maxProviderModels:offered.length});
  await visit('providers');
  if(get('.supplierFold').inert){get('.supplierInfo').click();await nextFrame()}
@@ -182,8 +187,11 @@ async function verify(){
  const filterGroup=value=>{category.value=value;category.dispatchEvent(new win.Event('change'))};
  const filterText=value=>{search.value=value;search.dispatchEvent(new win.Event('input'))};
  const click=async selector=>{get(selector).click();await Promise.resolve()};
- for(const width of [390,800,1024,1280]){
+ for(const width of [320,360,390,611,800,1024,1280]){
   frame.width=width;
+  for(const mask of doc.querySelectorAll('#editor .keyMask')){
+   check(mask.clientWidth>0&&mask.scrollWidth<=mask.clientWidth,'Masked key suffix must stay visible at '+width+'px');
+  }
   for(const selector of ['.modelTools','.providerModels']){
    const element=get('#editor '+selector);
    check(element.scrollWidth===element.clientWidth,'Model filters and groups must fit at '+width+'px');
@@ -197,7 +205,7 @@ async function verify(){
     filterText(query);
     const expected=models.filter(m=>(!selected||chosen.includes(m))&&m.includes(query.toLowerCase())).sort();
     check(String(ids())===String(expected),'Grouping, query and selection must intersect without duplicates');
-    check(labels().every(label=>families[label.closest('.modelGroup').ariaLabel].includes(label.childNodes[1].textContent)),'Each result must appear under its own group');
+    check(labels().every(label=>Object.entries(families).some(([group,items])=>label.closest('.modelGroup').ariaLabel===groupLabel(group)&&items.includes(label.childNodes[1].textContent))),'Each result must appear under its own group');
     check(get('#editor .selectVisible').disabled===!expected.length,'Empty filters must not change selections');
    }
   }
@@ -227,7 +235,9 @@ async function verify(){
  await follow('#addProvider','#providers/add');
  await click('.vendorTools button');
  const dialog=get('#dialog');
- get('#content input[placeholder="供应商名称"]').value='Demo';
+ const providerName=get('#content input[placeholder]');
+ check(dialog.open&&providerName?.placeholder===(english?'Provider name':'供应商名称'),'Custom provider form must open in the selected language');
+ providerName.value='Demo';
  get('#content input[type=url]').value='https://example.invalid/v1';
  get('#content .keyEntry input').value='test-example-key';
  await click('#content .scopeHeading button:last-child');
@@ -239,10 +249,10 @@ async function verify(){
   const menu=get('.selectMenu:popover-open');
   check(dialog.contains(menu)&&menu.contains(doc.activeElement),'A custom provider menu must remain interactive inside its modal dialog');
   menu.children[[...picker.options].findIndex(o=>o.value===name)].click();
-  check(picker.value===name&&get('#content .modelGroup').ariaLabel===name,'Modal picker must filter the offered models');
+  check(picker.value===name&&get('#content .modelGroup').ariaLabel===groupLabel(name),'Modal picker must filter the offered models');
  }
  dialog.close();
- output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 4 widths, quota balances and units, audit ordering, account and session returns, uplink switch, model groups, selection and key scopes';
+ output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 320–1280px, masked keys, quota balances and units, audit ordering, account and session returns, uplink switch, model groups, selection and key scopes';
 }
 window.addEventListener('load',()=>verify().catch(error=>{output.textContent='FAIL '+error.message}));
 </script>

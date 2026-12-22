@@ -77,7 +77,7 @@ func TestCodexUnionOriginalProviderAndReversibleDefault(t *testing.T) {
 			plans := []plan{{providesKey: true}, p}
 			for _, answer := range []string{"n\n", "y\n"} {
 				var out bytes.Buffer
-				if err := configure(&b, plans, bufio.NewReader(strings.NewReader(answer)), &out); err != nil {
+				if err := chinese.configure(&b, plans, bufio.NewReader(strings.NewReader(answer)), &out); err != nil {
 					t.Fatal(err)
 				}
 				if strings.Contains(out.String(), "private provider") || strings.Contains(out.String(), "private instructions") {
@@ -138,7 +138,7 @@ func TestCodexUnionOriginalProviderAndReversibleDefault(t *testing.T) {
 				t.Fatal(err)
 			}
 			b2 := batch{root: b.root}
-			if err = configure(&b2, []plan{{providesKey: true}, refresh}, bufio.NewReader(strings.NewReader("y\n")), io.Discard); err != nil {
+			if err = chinese.configure(&b2, []plan{{providesKey: true}, refresh}, bufio.NewReader(strings.NewReader("y\n")), io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			check([]string{"next", "both", "old"})
@@ -202,17 +202,26 @@ func TestCodexMergedCatalogMembership(t *testing.T) {
 }
 
 func TestCodexWindowsDefaultRequiresAuthorizedChoiceAndConsent(t *testing.T) {
+	for _, lang := range []language{chinese, english} {
+		t.Run(string(lang), func(t *testing.T) {
+			checkCodexConsent(t, lang)
+		})
+	}
+}
+
+func checkCodexConsent(t *testing.T, lang language) {
+	t.Helper()
 	for _, choice := range []string{"", "\n", "stale\n", "selected", "selected\r\n", "old\n"} {
 		s := fixtureSystem(t, "windows")
 		putFile(t, filepath.Join(s.codex, "models_cache.json"), `{"models":[{"slug":"old","visibility":"list"}]}`)
 		ids := []string{"first", "selected", "last"}
 		plans := s.plans(ids, "private")
-		s.offerCodexDefault(plans, ids, bufio.NewReader(strings.NewReader(choice)), io.Discard)
+		s.offerCodexDefault(lang, plans, ids, bufio.NewReader(strings.NewReader(choice)), io.Discard)
 		b := batch{root: filepath.Join(s.root, "backups")}
-		if err := configure(&b, plans, bufio.NewReader(strings.NewReader("n\n")), io.Discard); err != nil || exists(s.root) {
+		if err := lang.configure(&b, plans, bufio.NewReader(strings.NewReader("n\n")), io.Discard); err != nil || exists(s.root) {
 			t.Fatal("wrote before consent")
 		}
-		if err := configure(&b, plans, bufio.NewReader(strings.NewReader("y\n")), io.Discard); err != nil {
+		if err := lang.configure(&b, plans, bufio.NewReader(strings.NewReader("y\n")), io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		path := s.targets["codexBase"][0]

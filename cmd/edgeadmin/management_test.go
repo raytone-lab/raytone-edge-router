@@ -55,6 +55,12 @@ func TestManagementBoundaries(t *testing.T) {
 		if got := send(tc.wifi, tc.host, tc.origin, tc.peer, "", "/", "").Code; got != tc.want {
 			t.Fatalf("%+v: %d", tc, got)
 		}
+		for _, path := range []string{"/i18n.js", "/uplinks.js", "/app.js"} {
+			w := send(tc.wifi, tc.host, tc.origin, tc.peer, "", path, "")
+			if w.Code != tc.want || w.Code == 200 && (!strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") || w.Body.Len() == 0) {
+				t.Fatalf("script must follow console access for %+v %s: %d", tc, path, w.Code)
+			}
+		}
 		for _, path := range []string{"/favicon.ico", "/favicon.svg", "/logos/openai.svg"} {
 			w := send(tc.wifi, tc.host, tc.origin, tc.peer, "", path, "")
 			if w.Code != tc.want || w.Code == 200 && (!strings.HasPrefix(w.Header().Get("Content-Type"), "image/svg+xml") || !strings.HasPrefix(w.Body.String(), "<svg")) {

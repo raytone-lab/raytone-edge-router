@@ -13,23 +13,34 @@ import (
 	"time"
 )
 
+const MaxModelRequests = 8
+
 const base = "http://127.0.0.1:3425/v1"
 const keys = "/magpie/admin/gateway-keys"
 
 // Ignore proxy environment and never send credentials to a redirect target.
-func client(headerTimeout time.Duration) *http.Client {
-	return &http.Client{Transport: &http.Transport{MaxConnsPerHost: 5, IdleConnTimeout: 15 * time.Second, ResponseHeaderTimeout: headerTimeout}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+func client(headerTimeout time.Duration, connections, idle int) *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{
+			MaxConnsPerHost:       connections,
+			MaxIdleConnsPerHost:   idle,
+			IdleConnTimeout:       15 * time.Second,
+			ResponseHeaderTimeout: headerTimeout,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
 
-var admin, inference = client(10 * time.Second), client(10 * time.Second)
+var admin = client(10*time.Second, 5, 0)
+var inference = client(10*time.Second, MaxModelRequests, MaxModelRequests)
 
 // Magpie allows 20 seconds for a provider catalog lookup. Keep that wait
 // separate from the shorter policy and accounting requests.
-var discovery = client(22 * time.Second)
+var discovery = client(22*time.Second, 5, 0)
 
 // Non-streaming completions can send headers only after generation. The
 // caller's request context bounds the whole exchange, including the headers.
-var completions = client(0)
+var completions = client(0, MaxModelRequests, MaxModelRequests)
 
 type Identity struct {
 	Address netip.Addr

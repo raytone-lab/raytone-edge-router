@@ -42,6 +42,15 @@ func readFile(t *testing.T, path string) string {
 	return string(data)
 }
 func TestAllClientsConsentIdempotenceAndExactRestore(t *testing.T) {
+	for _, lang := range []language{chinese, english} {
+		t.Run(string(lang), func(t *testing.T) {
+			checkAllClientPlans(t, lang)
+		})
+	}
+}
+
+func checkAllClientPlans(t *testing.T, lang language) {
+	t.Helper()
 	for _, platform := range []string{"darwin", "linux", "windows"} {
 		t.Run(platform, func(t *testing.T) {
 			s := fixtureSystem(t, platform)
@@ -81,13 +90,16 @@ func TestAllClientsConsentIdempotenceAndExactRestore(t *testing.T) {
 				if p.err != nil {
 					t.Fatal(p.name, p.err)
 				}
-				if len(p.edits) == 0 && !strings.Contains(p.hint, "手动配置") {
+				if (p.hint == "") != (p.englishHint == "") {
+					t.Fatal("incomplete client instructions", p.name)
+				}
+				if len(p.edits) == 0 && (!strings.Contains(p.hint, "手动配置") || !strings.Contains(p.englishHint, "Manual setup")) {
 					t.Fatal(p.name)
 				}
 			}
 			var output bytes.Buffer
 			for _, answer := range []string{"", "\n", "N\n", "y", "yes no\n"} {
-				if err := configure(&b, plans, bufio.NewReader(strings.NewReader(answer)), &output); err != nil || b.dir != "" || exists(s.root) {
+				if err := lang.configure(&b, plans, bufio.NewReader(strings.NewReader(answer)), &output); err != nil || b.dir != "" || exists(s.root) {
 					t.Fatal("changed without consent")
 				}
 				for p, v := range originals {
@@ -96,7 +108,7 @@ func TestAllClientsConsentIdempotenceAndExactRestore(t *testing.T) {
 					}
 				}
 			}
-			if err := configure(&b, plans, bufio.NewReader(strings.NewReader("y\n")), &output); err != nil {
+			if err := lang.configure(&b, plans, bufio.NewReader(strings.NewReader("y\n")), &output); err != nil {
 				t.Fatal(err)
 			}
 			if strings.Contains(output.String(), key) || len(b.index.Entries) != 16 {
@@ -145,7 +157,7 @@ func TestAllClientsConsentIdempotenceAndExactRestore(t *testing.T) {
 				}
 			}
 			next := batch{root: b.root}
-			if err := configure(&next, s.plans([]string{"changed"}, "different"), bufio.NewReader(strings.NewReader("yes\n")), io.Discard); err != nil {
+			if err := lang.configure(&next, s.plans([]string{"changed"}, "different"), bufio.NewReader(strings.NewReader("yes\n")), io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			for _, run := range []*batch{&next, &b} {

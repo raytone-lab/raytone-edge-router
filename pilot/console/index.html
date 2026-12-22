@@ -3,28 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>在线设备 · Raytone Edge Router</title>
+  <title data-page-title="在线设备">在线设备 · Raytone Edge Router</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
+  <script defer src="/i18n.js"></script>
   <script defer src="/uplinks.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
 <header><div class="wrap line">
   <a class="brand" href="#overview"><img src="/logos/raytone-international.svg" alt="Raytone">Edge Router</a>
-  <div class="context"><span id="preview" hidden>本地预览 · 示例数据</span><button id="logout" hidden>退出</button></div>
+  <div class="context"><span id="preview" data-i18n="本地预览 · 示例数据" hidden>本地预览 · 示例数据</span><button id="language" type="button" aria-label="切换到英文" title="切换到英文">English</button><button id="logout" data-i18n="退出" hidden>退出</button></div>
 </div></header>
-<section id="login" hidden><form><h1>管理员登录</h1>
-<label>OpenWrt 管理员密码<input type="password" autocomplete="current-password" required maxlength="512"></label>
-<button class="primary">登录</button><p role="alert"></p></form></section>
+<section id="login" hidden><form><h1 data-i18n="管理员登录">管理员登录</h1>
+<label data-i18n="OpenWrt 管理员密码">OpenWrt 管理员密码<input type="password" autocomplete="current-password" required maxlength="512"></label>
+<button class="primary" data-i18n="登录">登录</button><p role="alert"></p></form></section>
 <main class="wrap" hidden>
-  <nav aria-label="设备管理">
-    <a href="#overview"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11M9 4v4m6 2v4M6 16v4"/></svg>设备概览</a>
-    <a href="#devices"><svg class="blue" viewBox="0 0 24 24"><path id="screens" d="M10 17H3V4h18v5M7 17v3m-3 0h6m4-8h7v9h-7z"/></svg>在线设备</a>
-    <a href="#accounts"><svg class="purple" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Wi-Fi 账号</a>
-    <a href="#audit"><svg class="orange" viewBox="0 0 24 24"><path d="M5 20v-7m7 7V4m7 16V9" stroke-width="3"/></svg>用量审计</a>
-    <a href="#providers"><svg class="indigo" viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>供应商与模型</a>
-    <a href="#uplinks"><svg class="teal" viewBox="0 0 24 24"><path id="wifi" d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 20h.1"/></svg>上游 Wi-Fi</a>
+  <nav aria-label="设备管理" data-i18n-aria-label="设备管理">
+    <a href="#overview" data-i18n="设备概览"><svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11M9 4v4m6 2v4M6 16v4"/></svg>设备概览</a>
+    <a href="#devices" data-i18n="在线设备"><svg class="blue" viewBox="0 0 24 24"><path id="screens" d="M10 17H3V4h18v5M7 17v3m-3 0h6m4-8h7v9h-7z"/></svg>在线设备</a>
+    <a href="#accounts" data-i18n="Wi-Fi 账号"><svg class="purple" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Wi-Fi 账号</a>
+    <a href="#audit" data-i18n="用量审计"><svg class="orange" viewBox="0 0 24 24"><path d="M5 20v-7m7 7V4m7 16V9" stroke-width="3"/></svg>用量审计</a>
+    <a href="#providers" data-i18n="供应商与模型"><svg class="indigo" viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>供应商与模型</a>
+    <a href="#uplinks" data-i18n="上游 Wi-Fi"><svg class="teal" viewBox="0 0 24 24"><path id="wifi" d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 20h.1"/></svg>上游 Wi-Fi</a>
   </nav>
   <p id="alert" role="alert" hidden></p>
   <div id="overview" hidden>
@@ -76,31 +77,31 @@
         </g>
       </svg>
       <h1>Raytone Edge Router</h1><span class="routerModel">AX6000</span>
-      <span id="connection">正在读取设备</span>
+      <span id="connection" data-i18n="正在读取设备">正在读取设备</span>
     </div>
     <div class="metrics">
-      <a href="#devices"><svg viewBox="0 0 24 24"><use href="#screens"/></svg><b>—</b> 台<small>全部在线设备</small></a>
-      <a href="#devices"><svg viewBox="0 0 24 24"><use href="#wifi"/></svg><b>—</b> 台<small>2.4 GHz</small></a>
-      <a href="#devices"><svg viewBox="0 0 24 24"><use href="#wifi"/></svg><b>—</b> 台<small>5 GHz</small></a>
+      <a href="#devices" data-i18n="台"><svg viewBox="0 0 24 24"><use href="#screens"/></svg><b>—</b> 台<small data-i18n="全部在线设备">全部在线设备</small></a>
+      <a href="#devices" data-i18n="台"><svg viewBox="0 0 24 24"><use href="#wifi"/></svg><b>—</b> 台<small>2.4 GHz</small></a>
+      <a href="#devices" data-i18n="台"><svg viewBox="0 0 24 24"><use href="#wifi"/></svg><b>—</b> 台<small>5 GHz</small></a>
     </div>
-    <h2>网络状态</h2>
+    <h2 data-i18n="网络状态">网络状态</h2>
     <section class="networkList">
-      <div><svg class="blue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><strong>网络出口<small>IPv4 默认线路</small></strong><span id="routeStatus">—</span></div>
-      <div><svg class="orange" viewBox="0 0 24 24"><path d="M3 5h18v12h-6v3H9v-3H3zM7 5v5m5-5v5m5-5v5"/></svg><strong>有线 WAN<small>网线连接状态</small></strong><span id="wanStatus">—</span></div>
-      <a href="#uplinks"><svg class="teal" viewBox="0 0 24 24"><use href="#wifi"/></svg><strong>上游 Wi-Fi<small>无线中继与连接优先级</small></strong><span id="relayStatus"></span></a>
-      <a id="management" href="#management" hidden><svg class="indigo" viewBox="0 0 24 24"><path d="M12 3l8 3v6q0 6-8 9-8-3-8-9V6zM9 12l2 2 4-4"/></svg><strong>管理 Wi-Fi<small>开关管理员专用热点</small></strong></a>
+      <div><svg class="blue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><strong data-i18n="网络出口">网络出口<small data-i18n="IPv4 默认线路">IPv4 默认线路</small></strong><span id="routeStatus">—</span></div>
+      <div><svg class="orange" viewBox="0 0 24 24"><path d="M3 5h18v12h-6v3H9v-3H3zM7 5v5m5-5v5m5-5v5"/></svg><strong data-i18n="有线 WAN">有线 WAN<small data-i18n="网线连接状态">网线连接状态</small></strong><span id="wanStatus">—</span></div>
+      <a href="#uplinks"><svg class="teal" viewBox="0 0 24 24"><use href="#wifi"/></svg><strong data-i18n="上游 Wi-Fi">上游 Wi-Fi<small data-i18n="无线中继与连接优先级">无线中继与连接优先级</small></strong><span id="relayStatus"></span></a>
+      <a id="management" href="#management" hidden><svg class="indigo" viewBox="0 0 24 24"><path d="M12 3l8 3v6q0 6-8 9-8-3-8-9V6zM9 12l2 2 4-4"/></svg><strong data-i18n="管理 Wi-Fi">管理 Wi-Fi<small data-i18n="开关管理员专用热点">开关管理员专用热点</small></strong></a>
     </section>
   </div>
   <div id="uplinks" hidden>
-    <div class="line title"><h1>上游 Wi-Fi</h1><button class="primary" id="addUplink" disabled>添加 Wi-Fi</button></div>
+    <div class="line title"><h1 data-i18n="上游 Wi-Fi">上游 Wi-Fi</h1><button class="primary" id="addUplink" data-i18n="添加 Wi-Fi" disabled>添加 Wi-Fi</button></div>
     <section class="relayPanel">
-      <div class="line"><h2>连接优先级</h2><div class="relayAuto">断网自动切换<button id="relayAuto" role="switch" aria-label="断网自动切换" class="switch" aria-checked="false" disabled></button></div></div>
+      <div class="line"><h2 data-i18n="连接优先级">连接优先级</h2><div class="relayAuto" data-i18n="断网自动切换">断网自动切换<button id="relayAuto" role="switch" aria-label="断网自动切换" data-i18n-aria-label="断网自动切换" class="switch" aria-checked="false" disabled></button></div></div>
       <p id="relaySummary"></p>
       <template id="relayEmpty">
         <div class="relayEmpty">
           <div class="relayIllustration" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#wifi"/></svg></div>
-          <h2>添加第一个上游 Wi-Fi</h2>
-          <p>让路由器通过无线中继上网。使用有线 WAN 或仅用内网时，可跳过此步。</p>
+          <h2 data-i18n="添加第一个上游 Wi-Fi">添加第一个上游 Wi-Fi</h2>
+          <p data-i18n="让路由器通过无线中继上网。使用有线 WAN 或仅用内网时，可跳过此步。">让路由器通过无线中继上网。使用有线 WAN 或仅用内网时，可跳过此步。</p>
           <div class="relayStart"></div>
         </div>
       </template>
@@ -109,21 +110,21 @@
     <p id="relayNote" role="status"></p>
   </div>
   <div id="accounts" hidden>
-    <div class="line title"><h1>Wi-Fi 账号</h1><button class="primary" id="create">新建账号</button></div>
-    <section class="accountList"><div class="line"><h2>账号与额度 <span id="health"></span></h2><small>每日 00:00 重置 · 上海时间</small></div>
+    <div class="line title"><h1 data-i18n="Wi-Fi 账号">Wi-Fi 账号</h1><button class="primary" id="create" data-i18n="新建账号">新建账号</button></div>
+    <section class="accountList"><div class="line"><h2 data-i18n="账号与额度">账号与额度 <span id="health"></span></h2><small data-i18n="每日 00:00 重置 · 上海时间">每日 00:00 重置 · 上海时间</small></div>
       <div id="people"></div>
     </section>
-    <section class="agentSetup"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>Agent 接入</h2>
+    <section class="agentSetup"><h2 data-i18n="Agent 接入"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>Agent 接入</h2>
       <div class="agentUrl"><span>Base URL</span><code id="endpoint"></code></div>
-      <p>API Key 使用个人 Wi-Fi 密码。点击账号下的模型数量可查看模型 ID。</p></section>
+      <p data-i18n="API Key 使用个人 Wi-Fi 密码。点击账号下的模型数量可查看模型 ID。">API Key 使用个人 Wi-Fi 密码。点击账号下的模型数量可查看模型 ID。</p></section>
   </div>
-  <div id="audit" hidden><div class="line title"><h1>用量审计</h1></div>
-    <section><div class="line"><h2>今日用量</h2><span class="badge" id="usageDay"></span></div>
+  <div id="audit" hidden><div class="line title"><h1 data-i18n="用量审计">用量审计</h1></div>
+    <section><div class="line"><h2 data-i18n="今日用量">今日用量</h2><span class="badge" id="usageDay"></span></div>
       <div id="daily"></div>
     </section>
-    <section><div class="line"><h2>请求明细</h2><select aria-label="按持有人筛选" id="filter"></select></div><p id="scope"></p><div class="billViewport" role="region" aria-label="请求明细" tabindex="0"><div id="bills"></div><button id="more" hidden>查看更多</button></div></section></div>
+    <section><div class="line"><h2 data-i18n="请求明细">请求明细</h2><select aria-label="按持有人筛选" data-i18n-aria-label="按持有人筛选" id="filter"></select></div><p id="scope"></p><div class="billViewport" role="region" aria-label="请求明细" data-i18n-aria-label="请求明细" tabindex="0"><div id="bills"></div><button id="more" hidden data-i18n="查看更多">查看更多</button></div></section></div>
   <div id="providers" hidden>
-    <div class="line title"><h1>供应商与模型</h1><button class="primary" id="addProvider">添加供应商</button></div>
+    <div class="line title"><h1 data-i18n="供应商与模型">供应商与模型</h1><button class="primary" id="addProvider" data-i18n="添加供应商">添加供应商</button></div>
     <section id="providerPanel"><div id="upstreams"></div><p id="notice" role="status"></p>
       <div id="providerEmpty" hidden>
         <div class="brandArc" aria-hidden="true">
@@ -133,10 +134,10 @@
           <span><img src="/logos/openai.svg" alt=""></span>
           <span><img src="/logos/qwen-color.svg" alt=""></span>
         </div>
-        <h2>接入第一个模型供应商</h2>
-        <p>使用已有的 API Key，让不同 Wi-Fi 账号按需使用模型。</p>
+        <h2 data-i18n="接入第一个模型供应商">接入第一个模型供应商</h2>
+        <p data-i18n="使用已有的 API Key，让不同 Wi-Fi 账号按需使用模型。">使用已有的 API Key，让不同 Wi-Fi 账号按需使用模型。</p>
         <div id="firstProvider"></div>
-        <ol><li>选择供应商</li><li>添加密钥并拉取模型</li><li>为 Wi-Fi 账号授权</li></ol>
+        <ol><li data-i18n="选择供应商">选择供应商</li><li data-i18n="添加密钥并拉取模型">添加密钥并拉取模型</li><li data-i18n="为 Wi-Fi 账号授权">为 Wi-Fi 账号授权</li></ol>
       </div>
     </section>
   </div>
@@ -150,24 +151,24 @@
       <path class="copyCheck" pathLength="1" d="m4.5 12.5 5 5 10-11"/>
     </svg>
   </template>
-  <dialog id="dialog" aria-labelledby="heading"><div class="line"><h2 id="heading"></h2><button id="close">关闭</button></div><div id="content"></div><p role="alert" id="warning"></p></dialog>
-  <dialog id="confirmation" aria-labelledby="question"><form method="dialog"><h2 id="question"></h2><div class="actions"><button value="cancel" autofocus>取消</button><button value="ok" class="primary">确认</button></div></form></dialog>
+  <dialog id="dialog" aria-labelledby="heading"><div class="line"><h2 id="heading"></h2><button id="close" data-i18n="关闭">关闭</button></div><div id="content"></div><p role="alert" id="warning"></p></dialog>
+  <dialog id="confirmation" aria-labelledby="question"><form method="dialog"><h2 id="question"></h2><div class="actions"><button value="cancel" autofocus data-i18n="取消">取消</button><button value="ok" class="primary" data-i18n="确认">确认</button></div></form></dialog>
   <div id="devices" hidden>
-  <div class="line title"><h1>在线设备</h1></div>
+  <div class="line title"><h1 data-i18n="在线设备">在线设备</h1></div>
   <div id="network"></div>
-  <p id="error" role="alert" hidden>暂时无法读取设备，请检查与路由器的连接。</p>
-  <div class="cards" aria-label="选择要查看的热点">
-    <button aria-pressed="true"><span>全部热点</span><b>—</b> 台<small>同一无线地址只计一次</small></button>
-    <button aria-pressed="false"><span>2.4 GHz</span><b>—</b> 台<small>等待热点信息</small></button>
-    <button aria-pressed="false"><span>5 GHz</span><b>—</b> 台<small>等待热点信息</small></button>
+  <p id="error" role="alert" data-i18n="暂时无法读取设备，请检查与路由器的连接。" hidden>暂时无法读取设备，请检查与路由器的连接。</p>
+  <div class="cards" aria-label="选择要查看的热点" data-i18n-aria-label="选择要查看的热点">
+    <button aria-pressed="true" data-i18n="台"><span data-i18n="全部热点">全部热点</span><b>—</b> 台<small data-i18n="同一无线地址只计一次">同一无线地址只计一次</small></button>
+    <button aria-pressed="false" data-i18n="台"><span>2.4 GHz</span><b>—</b> 台<small data-i18n="等待热点信息">等待热点信息</small></button>
+    <button aria-pressed="false" data-i18n="台"><span>5 GHz</span><b>—</b> 台<small data-i18n="等待热点信息">等待热点信息</small></button>
   </div>
   <section>
-    <div class="line"><h2 id="listTitle">无线终端</h2></div>
-    <table><thead><tr><th>设备名</th><th>账号</th><th>IP 地址</th><th>频段</th><th>信号</th><th>连接时长</th></tr></thead><tbody></tbody></table>
-    <div id="empty">正在读取…</div>
+    <div class="line"><h2 id="listTitle" data-i18n="无线终端">无线终端</h2></div>
+    <table><thead><tr><th data-i18n="设备名">设备名</th><th data-i18n="账号">账号</th><th data-i18n="IP 地址">IP 地址</th><th data-i18n="频段">频段</th><th data-i18n="信号">信号</th><th data-i18n="连接时长">连接时长</th></tr></thead><tbody></tbody></table>
+    <div id="empty" data-i18n="正在读取…">正在读取…</div>
   </section>
   <section id="lab" hidden>
-    <div class="line"><h2>Raytone-Edge-Lab</h2><span class="badge">实时测试</span></div>
+    <div class="line"><h2>Raytone-Edge-Lab</h2><span class="badge" data-i18n="实时测试">实时测试</span></div>
     <strong id="counts"></strong><p id="rejoin"></p>
   </section>
   </div>

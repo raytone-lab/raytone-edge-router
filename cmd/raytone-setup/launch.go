@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -83,14 +82,14 @@ func (s system) prepareLauncher(id, model string, values object) (edit, error) {
 			command = append(command, "--provider", "custom", "--model", model)
 		}
 	default:
-		return edit{}, errors.New("不支持的启动器")
+		return edit{}, issue("不支持的启动器", "Unsupported launcher")
 	}
 	var b strings.Builder
 	if s.platform == "windows" {
 		b.WriteString("@echo off\r\nsetlocal DisableDelayedExpansion\r\nset \"RAYTONE_KEY=\"\r\nset /p \"RAYTONE_KEY=\" < \"%~dp0..\\api-key\"\r\nif not defined RAYTONE_KEY exit /b 1\r\n")
 		for _, pair := range env {
 			if strings.ContainsAny(pair[1], "\"\r\n") {
-				return edit{}, errors.New("路径含无效字符")
+				return edit{}, issue("路径含无效字符", "Path contains invalid characters")
 			}
 			fmt.Fprintf(&b, "set \"%s=%s\"\r\n", pair[0], strings.ReplaceAll(pair[1], "%", "%%"))
 		}

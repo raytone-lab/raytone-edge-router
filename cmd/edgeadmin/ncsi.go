@@ -13,7 +13,7 @@ import (
 // NCSI checks the body of its HTTP 200 response. Keep account information
 // off the probe origin. The browser navigates separately via /redirect.
 // A browser without navigation headers can still render this document.
-const windowsNotice = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=` + lanURL + `"><title>Raytone Edge Router</title><a href="` + lanURL + `">查看我的模型</a></html>`
+const windowsNotice = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=` + lanURL + `"><title>Raytone Edge Router</title><a href="` + lanURL + `">查看我的模型 · <span lang="en">View my models</span></a></html>`
 
 const ncsiURL = "http://www.msftconnecttest.com/connecttest.txt"
 

@@ -22,6 +22,19 @@ DOWNLOADS = {
 }
 
 
+MAC_LANGUAGES = {
+    'zh-Hans': {
+        'CFBundleDisplayName': 'Raytone 模型配置',
+        'NSLocalNetworkUsageDescription': '在当前 Wi-Fi 下连接 Raytone 路由器，读取授权模型列表。',
+    },
+    'en': {
+        'CFBundleDisplayName': 'Raytone Setup',
+        'NSLocalNetworkUsageDescription': 'Connect to your Raytone router over Wi-Fi to get the list of models available to your account.',
+    },
+}
+MAC_RESOURCES = {'Resources/Raytone.icns', *(f'Resources/{lang}.lproj/InfoPlist.strings' for lang in MAC_LANGUAGES)}
+
+
 def compile_setup(output, target=None, overlay=None):
     env = dict(os.environ, CGO_ENABLED='0')
     if target:
@@ -65,7 +78,7 @@ def notarized_archive(path, expected):
     data = path.read_bytes()
     folder = expected.parent / 'signed'
     app = folder / expected.name
-    layout = {'Info.plist', 'Resources/Raytone.icns', 'MacOS/Raytone-Setup', '_CodeSignature/CodeResources', 'CodeResources'}
+    layout = {'Info.plist', *MAC_RESOURCES, 'MacOS/Raytone-Setup', '_CodeSignature/CodeResources', 'CodeResources'}
     names = {expected.name + '/Contents/' + item for item in layout}
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         files = [entry for entry in archive.infolist() if not entry.is_dir()]
@@ -86,7 +99,7 @@ def notarized_archive(path, expected):
     requirement = 'anchor apple generic and certificate leaf[subject.OU] = "RZ54ZXPARL" and identifier "com.raytone.edge.setup"'
     subprocess.run(['codesign', '--verify', '--strict', '--all-architectures', '-R=' + requirement, app], check=True)
     subprocess.run(['xcrun', 'stapler', 'validate', app], stdout=subprocess.DEVNULL, check=True)
-    for name in ['Info.plist', 'Resources/Raytone.icns']:
+    for name in ['Info.plist', *MAC_RESOURCES]:
         if (app / 'Contents' / name).read_bytes() != (expected / 'Contents' / name).read_bytes():
             raise ValueError('Notarized app metadata differs from this build')
 
@@ -108,12 +121,17 @@ def mac_archive(folder, binaries, signed=None):
     (contents / 'MacOS').mkdir(parents=True)
     (contents / 'Resources').mkdir()
     (contents / 'Resources/Raytone.icns').write_bytes((ROOT / 'tools/Raytone.icns').read_bytes())
+    for lang, strings in MAC_LANGUAGES.items():
+        locale = contents / 'Resources' / f'{lang}.lproj'
+        locale.mkdir()
+        (locale / 'InfoPlist.strings').write_bytes(plistlib.dumps(strings))
     executable = contents / 'MacOS/Raytone-Setup'
     executable.write_bytes(universal_binary(binaries))
     executable.chmod(0o755)
     (contents / 'Info.plist').write_bytes(plistlib.dumps({
         'CFBundleName': 'Raytone Setup',
-        'CFBundleDisplayName': 'Raytone 模型配置',
+        'CFBundleDevelopmentRegion': 'zh-Hans',
+        **MAC_LANGUAGES['zh-Hans'],
         'CFBundleIdentifier': 'com.raytone.edge.setup',
         'CFBundleExecutable': executable.name,
         'CFBundleIconFile': 'Raytone.icns',
@@ -121,7 +139,6 @@ def mac_archive(folder, binaries, signed=None):
         'CFBundleShortVersionString': '1.0',
         'CFBundleVersion': '1',
         'LSUIElement': True,
-        'NSLocalNetworkUsageDescription': '在当前 Wi-Fi 下连接 Raytone 路由器，读取授权模型列表。',
     }))
     if signed is not None:
         return notarized_archive(signed, app)
@@ -139,7 +156,30 @@ def mac_archive(folder, binaries, signed=None):
     return buf.getvalue()
 
 
-def build_packages(output, signed=None):
+def windows_release(path, verified_sha256, unsigned):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 8 << 20:
+        raise ValueError('Expected a Windows release executable')
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != verified_sha256.lower():
+        raise ValueError('Windows executable differs from the file verified by SignTool')
+    pe = int.from_bytes(unsigned[60:64], 'little')
+    checksum = pe + 88
+    security_directory = pe + 168
+    if len(data) <= len(unsigned) + 8 or security_directory + 8 > len(unsigned):
+        raise ValueError('Missing Windows certificate table')
+    start, size = struct.unpack_from('<II', data, security_directory)
+    if start != len(unsigned) or start + size != len(data) or size % 8 or struct.unpack_from('<IHH', data, start) != (size, 0x200, 2):
+        raise ValueError('Invalid Windows certificate table')
+    if (data[:checksum] != unsigned[:checksum] or
+            data[checksum+4:security_directory] != unsigned[checksum+4:security_directory] or
+            data[security_directory+8:start] != unsigned[security_directory+8:]):
+        raise ValueError('Signed Windows application differs from this build')
+    return data
+
+
+def build_packages(output, signed=None, *, windows_exe=None, windows_sha256=None):
+    if (windows_exe is None) != (windows_sha256 is None):
+        raise ValueError('Supply both the signed Windows executable and its verified SHA-256')
     output.mkdir(parents=True, exist_ok=True)
     hashes = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -155,6 +195,8 @@ def build_packages(output, signed=None):
         offset = int.from_bytes(windows[60:64], 'little')
         if windows[:2] != b'MZ' or windows[offset:offset+6] != b'PE\0\0d\x86':
             raise ValueError('Expected a Windows x64 application')
+        if windows_exe is not None:
+            windows = windows_release(windows_exe, windows_sha256, windows)
         for target in DOWNLOADS:
             if target == 'macos-universal':
                 data = mac_archive(Path(tmp), binaries, signed)
@@ -180,5 +222,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('output', type=Path)
     parser.add_argument('--macos-archive', type=Path)
+    parser.add_argument('--windows-exe', type=Path)
+    parser.add_argument('--windows-sha256')
     args = parser.parse_args()
-    print(','.join(f'{k}:{v}' for k, v in build_packages(args.output.resolve(), args.macos_archive).items()))
+    packages = build_packages(args.output.resolve(), args.macos_archive, windows_exe=args.windows_exe, windows_sha256=args.windows_sha256)
+    print(','.join(f'{k}:{v}' for k, v in packages.items()))

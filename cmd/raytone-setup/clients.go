@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -165,10 +164,12 @@ func (s system) manual() []plan {
 	var out []plan
 	add := func(name string, cloud bool) {
 		hint := "在本机选择 OpenAI Compatible，地址填 " + baseURL + "，密钥填个人 Wi-Fi 密码，模型选上方授权 ID"
+		en := "On this computer, choose OpenAI Compatible. Enter " + baseURL + " as the base URL, use your personal Wi-Fi password as the API key and select an authorized model ID."
 		if cloud {
+			en = "Cloud services cannot reach this local network. Never submit your Wi-Fi password to a cloud service."
 			hint = "云端无法直连局域网，请勿向云端提交 Wi-Fi 密码"
 		}
-		out = append(out, plan{name: name, hint: "手动配置 · " + hint})
+		out = append(out, plan{name: name, hint: "手动配置 · " + hint, englishHint: "Manual setup · " + en})
 	}
 	for _, ext := range []struct{ name, id string }{
 		{"Cline", "saoudrizwan.claude-dev"}, {"Roo Code", "rooveterinaryinc.roo-cline"}, {"Kilo Code", "kilocode.kilo-code"}, {"GitHub Copilot", "github.copilot"},
@@ -240,7 +241,7 @@ func parseObject(data []byte) (object, error) {
 	check := json.NewDecoder(bytes.NewReader(data))
 	check.UseNumber()
 	if !utf8.Valid(data) || !json.Valid(data) || !uniqueJSON(check) || dec.Decode(&obj) != nil || obj == nil {
-		return nil, errors.New("原有 JSON 格式不支持，已保留")
+		return nil, issue("原有 JSON 格式不支持，已保留", "The existing JSON format is unsupported. The file was left unchanged.")
 	}
 	return obj, nil
 }
@@ -251,7 +252,7 @@ func section(obj object, path ...string) (object, error) {
 		}
 		next, ok := obj[name].(object)
 		if !ok {
-			return nil, fmt.Errorf("原有 %s 格式不支持，已保留", name)
+			return nil, issue(fmt.Sprintf("原有 %s 格式不支持，已保留", name), fmt.Sprintf("The existing %s format is unsupported. The file was left unchanged.", name))
 		}
 		obj = next
 	}
@@ -291,12 +292,12 @@ func whitelist(data object, models []string) error {
 		}
 		d["models"] = list
 	default:
-		return errors.New("原有模型白名单格式不支持，已保留")
+		return issue("原有模型白名单格式不支持，已保留", "The model allowlist format is unsupported. The file was left unchanged.")
 	}
 	return nil
 }
 
-var conflict = errors.New("已有不同的同名配置，已保留")
+var conflict = issue("已有不同的同名配置，已保留", "A different configuration already uses this name. It was left unchanged.")
 
 func mergeProvider(id string, data object, models []string, key string) error {
 	group := []string{"providers"}
@@ -374,10 +375,21 @@ func mergeProvider(id string, data object, models []string, key string) error {
 }
 
 type plan struct {
-	name, hint            string
-	edits                 []edit
-	err                   error
-	needsKey, providesKey bool
+	name, hint, englishHint string
+	edits                   []edit
+	err                     error
+	needsKey, providesKey   bool
+}
+
+func (p plan) label(lang language) string {
+	if p.providesKey {
+		return lang.text(p.name, "Launcher credentials")
+	}
+	return p.name
+}
+
+func (p plan) failure(err error) error {
+	return wrapIssue(p.name+" ", p.label(english)+" ", err)
 }
 
 func (s system) client(id, name string, models []string, key string) (plan, error) {
@@ -397,7 +409,7 @@ func (s system) client(id, name string, models []string, key string) (plan, erro
 		}
 	}
 	if id == "opencode" && exists(target+"c") {
-		return p, errors.New("已有 OpenCode JSONC 文件，请手动合并")
+		return p, issue("已有 OpenCode JSONC 文件，请手动合并", "An OpenCode JSONC file already exists. Merge the changes manually.")
 	}
 	if target != "" {
 		old, err := inspect(target)
@@ -440,10 +452,13 @@ func (s system) client(id, name string, models []string, key string) (plan, erro
 		p.edits = append(p.edits, launch)
 		p.needsKey = true
 		p.hint = "专用启动器 " + launch.path
+		p.englishHint = "Dedicated launcher " + launch.path
 	case "continue":
 		p.hint = "选择 Raytone - " + models[0]
+		p.englishHint = "Select Raytone - " + models[0]
 	default:
 		p.hint = "选择 raytone/" + models[0]
+		p.englishHint = "Select raytone/" + models[0]
 	}
 	return p, nil
 }
@@ -470,7 +485,7 @@ func (s system) plans(models []string, key string) []plan {
 		} else {
 			for i := range out {
 				if out[i].needsKey {
-					out[i] = plan{name: out[i].name, err: errors.New("无法安全保存启动器凭据")}
+					out[i] = plan{name: out[i].name, err: issue("无法安全保存启动器凭据", "Unable to safely save launcher credentials")}
 				}
 			}
 		}

@@ -17,6 +17,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/raytone-lab/raytone-edge-router/internal/gateway"
@@ -53,9 +54,8 @@ const streamIdle = 2 * time.Minute
 const preauthorizeAboveBytes = 256 << 10
 const maxAgentRequestBytes = 8 << 20
 
-// MaxConcurrent bounds the shared LAN listeners and the gateway caller policy.
-// A single Agent may send its title and chat requests together.
-const MaxConcurrent = 2
+const MaxConcurrent = gateway.MaxModelRequests
+const MaxConcurrentPerAccount = 2
 
 type Handler struct {
 	Reserve           Meter
@@ -64,12 +64,60 @@ type Handler struct {
 	lookup            Lookup
 	accept            func(*http.Request, string) bool
 	slots             chan struct{}
+	accountMu         sync.Mutex
+	activeByAccount   map[string]int
 	list              func(context.Context, string, gateway.Identity) (*http.Response, error)
 	chat              func(context.Context, string, gateway.Identity, json.RawMessage) (*http.Response, error)
 }
 
 func newHandler(lookup Lookup, accept func(*http.Request, string) bool) *Handler {
-	return &Handler{lookup: lookup, accept: accept, slots: make(chan struct{}, MaxConcurrent), list: gateway.Models, chat: gateway.Completions}
+	return &Handler{
+		lookup:          lookup,
+		accept:          accept,
+		slots:           make(chan struct{}, MaxConcurrent),
+		activeByAccount: make(map[string]int),
+		list:            gateway.Models,
+		chat:            gateway.Completions,
+	}
+}
+
+type requestSlot struct {
+	handler *Handler
+	account string
+}
+
+func (h *Handler) trySlot() *requestSlot {
+	select {
+	case h.slots <- struct{}{}:
+		return &requestSlot{handler: h}
+	default:
+		return nil
+	}
+}
+
+func (s *requestSlot) bind(account string) bool {
+	h := s.handler
+	h.accountMu.Lock()
+	defer h.accountMu.Unlock()
+	if h.activeByAccount[account] >= MaxConcurrentPerAccount {
+		return false
+	}
+	h.activeByAccount[account]++
+	s.account = account
+	return true
+}
+
+func (s *requestSlot) release() {
+	h := s.handler
+	if s.account != "" {
+		h.accountMu.Lock()
+		h.activeByAccount[s.account]--
+		if h.activeByAccount[s.account] == 0 {
+			delete(h.activeByAccount, s.account)
+		}
+		h.accountMu.Unlock()
+	}
+	<-h.slots
 }
 
 func fail(w http.ResponseWriter, status int, reason string) {
@@ -127,13 +175,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		failProtocol(w, proto, 401, "invalid_api_key")
 		return
 	}
-	select {
-	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
-	default:
-		failProtocol(w, proto, 429, "edge_busy")
+	slot := h.trySlot()
+	if slot == nil {
+		failProtocol(w, proto, http.StatusTooManyRequests, "edge_busy")
 		return
 	}
+	defer slot.release()
 	addr, digest := peer.Addr().Unmap(), sha256.Sum256([]byte(token))
 	var chat *chatRequest
 	timeout := streamIdle
@@ -144,7 +191,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.ContentLength <= maxAgentRequestBytes && (r.ContentLength < 0 || r.ContentLength > preauthorizeAboveBytes) {
-			if _, ok := h.authorize(r.Context(), w, proto, addr, digest); !ok {
+			if _, ok := slot.authorize(r.Context(), w, proto, addr, digest); !ok {
 				return
 			}
 		}
@@ -170,13 +217,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			failProtocol(w, proto, 400, reason)
 			return
 		}
-		// Bound long generations by the requested output budget. A stalled
-		// stream must not occupy one of the two slots for the whole window.
 		timeout = max(streamIdle, 30*time.Minute*time.Duration(chat.output)/maxOutputTokens)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
-	st, ok := h.authorize(ctx, w, proto, addr, digest)
+	st, ok := slot.authorize(ctx, w, proto, addr, digest)
 	if !ok {
 		return
 	}
@@ -283,8 +328,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Handler) authorize(ctx context.Context, w http.ResponseWriter, proto protocol, peer netip.Addr, digest Digest) (Station, bool) {
-	st, g := h.lookup(ctx, peer, digest)
+func (slot *requestSlot) authorize(ctx context.Context, w http.ResponseWriter, proto protocol, peer netip.Addr, digest Digest) (Station, bool) {
+	st, g := slot.handler.lookup(ctx, peer, digest)
 	if g.Revoked || !time.Now().Before(g.Expires) || g.Account == "" || g.CredentialVersion == "" {
 		failProtocol(w, proto, 401, "invalid_api_key")
 		return Station{}, false
@@ -295,6 +340,14 @@ func (h *Handler) authorize(ctx context.Context, w http.ResponseWriter, proto pr
 	}
 	if !st.Enabled || st.GatewayKey == "" || len(st.Models) == 0 {
 		failProtocol(w, proto, 403, "model_forbidden")
+		return Station{}, false
+	}
+	if slot.account != "" && slot.account != st.Account {
+		failProtocol(w, proto, http.StatusForbidden, "policy_changed")
+		return Station{}, false
+	}
+	if slot.account == "" && !slot.bind(st.Account) {
+		failProtocol(w, proto, http.StatusTooManyRequests, "account_busy")
 		return Station{}, false
 	}
 	return st, true

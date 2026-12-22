@@ -183,6 +183,36 @@ func serveSetup(resolve setupResolve, allowed func(agentapi.Station) bool, r *ht
 	return w
 }
 
+func TestDownloadLanguageNeverChangesAccess(t *testing.T) {
+	resolve := func(context.Context, netip.Addr) (agentapi.Station, error) {
+		return validSetupStation(), nil
+	}
+	for _, file := range setupFixtures(t) {
+		for _, tc := range []struct {
+			accept, cookie, denied, failure string
+		}{
+			{"zh-Hans", "", "当前连接", "读取账号"},
+			{"en-GB", "", "No models", "account"},
+			{"en", "zh-CN", "当前连接", "读取账号"},
+			{"zh-CN", "en", "No models", "account"},
+		} {
+			r := setupTestRequest(http.MethodGet, file.Path)
+			r.Header.Set("Accept-Language", tc.accept)
+			if tc.cookie != "" {
+				r.AddCookie(&http.Cookie{Name: portalLanguageCookie, Value: tc.cookie})
+			}
+			denied := serveSetup(resolve, func(agentapi.Station) bool { return false }, r)
+			failed := serveSetup(nil, nil, r)
+			allowed := serveSetup(resolve, func(agentapi.Station) bool { return true }, r)
+			if denied.Code != http.StatusForbidden || !strings.Contains(denied.Body.String(), tc.denied) ||
+				failed.Code != http.StatusServiceUnavailable || !strings.Contains(failed.Body.String(), tc.failure) ||
+				allowed.Code != http.StatusOK || allowed.Body.String() != file.OS {
+				t.Fatalf("%s language %q cookie %q changed the archive or access response", file.OS, tc.accept, tc.cookie)
+			}
+		}
+	}
+}
+
 func TestSetupHandlerDownloadsStaticPackagesWithSecurityHeaders(t *testing.T) {
 	valid := validSetupStation()
 	allowed := func(st agentapi.Station) bool {

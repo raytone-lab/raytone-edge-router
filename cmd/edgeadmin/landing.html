@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="{{$.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>我的模型 · Raytone Edge Router</title>
+<title>{{$.T "我的模型 · Raytone Edge Router" "My models · Raytone Edge Router"}}</title>
 <style nonce="{{.Nonce}}">
 :root{font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;color:#1d2028;--edge:#263d6314;--muted:#606a7d;--navy:#182649;--gold:#dfae39;--control:42px;background:#f1f4fa;font-variant-numeric:tabular-nums}
 *{box-sizing:border-box}
@@ -22,6 +22,7 @@ header .wrap{min-height:56px}
 .brand svg{display:block;width:102px;padding-right:10px;border-right:1px solid #18264930;box-sizing:content-box}
 .context,.note,.sub,.key,.protocol,.stats div>span,.usage,.security{color:var(--muted);font-size:12px}
 .context{gap:6px;font-weight:500}
+.header-tools{display:flex;align-items:center;gap:10px;min-width:0}
 .icon{width:18px;height:18px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;flex:none}
 .context .icon,.search .icon,.primary .icon,.copy-icon .icon{width:16px;height:16px}
 main.wrap{padding:42px 0 68px}
@@ -32,6 +33,7 @@ h2{color:var(--navy);font-size:15px;font-weight:600;min-width:0;overflow-wrap:an
 button,input{font:inherit;color:inherit}
 button,a{cursor:pointer;-webkit-tap-highlight-color:transparent}
 button{border:1px solid #dae1ed;background:white;color:var(--navy);font-size:13px;font-weight:550;border-radius:9px;padding:7px 15px}
+.language{font-size:12px;font-weight:550;line-height:1.3;padding:5px 10px;border-radius:8px;white-space:nowrap;flex:none}
 a{color:var(--navy)}
 button:focus-visible,a:focus-visible,.search:focus-within{outline:2px solid #6598ed;outline-offset:2px}
 .primary{justify-content:center;gap:7px;text-decoration:none;font-size:13px;font-weight:550;border:1px solid transparent;background:var(--navy);color:white;border-radius:9px;padding:7px 15px;box-shadow:0 2px 4px #18264916}
@@ -221,6 +223,9 @@ input::placeholder{color:var(--muted)}
  .os-option{gap:5px;min-height:40px}
 }
 @media(max-width:440px){
+ .header-tools{gap:7px}
+ .context{font-size:11px;gap:4px}
+ .language{padding:4px 8px;font-size:11px}
  .brand{gap:6px;font-size:12px}.brand svg{width:70px;padding-right:6px}
  .setup-entry{padding-inline:10px}
  .play-entry{padding:7px 9px;font-size:12px}
@@ -231,6 +236,8 @@ input::placeholder{color:var(--muted)}
  .command code{font-size:12px}
 }
 @media(max-width:370px){
+ .header-tools{gap:5px}
+ .brand svg{width:58px}
  .action .key{flex-basis:100%;border:0}
  .os-option svg{display:none}
  .modal-actions .primary{width:100%}
@@ -248,7 +255,10 @@ input::placeholder{color:var(--muted)}
 <body>
 <header><div class="wrap line">
   <div class="brand"><span role="img" aria-label="Raytone">{{template "raytone-international" .}}</span>Edge Router</div>
-  <span class="context"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 20h.1"/></svg>AX6000</span>
+  <div class="header-tools">
+    <span class="context"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 20h.1"/></svg>AX6000</span>
+    <button type="button" class="language" id="language" aria-label="{{$.T "切换到英文" "Switch to Chinese"}}" title="{{$.T "切换到英文" "Switch to Chinese"}}">{{if $.English}}中文{{else}}English{{end}}</button>
+  </div>
 </div></header>
 {{define "copy"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5V3H3v13h2"/><rect x="8" y="8" width="12" height="13" rx="1.5"/></svg>{{end}}
 {{define "download"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>{{end}}
@@ -265,158 +275,168 @@ input::placeholder{color:var(--muted)}
 </defs></svg>
 <div class="top">
   <div class="title line">
-    <h1>我的模型</h1>
+    <h1>{{$.T "我的模型" "My models"}}</h1>
     {{if not .SetupUnavailable}}
     <div data-setup-entry>
-      <button type="button" class="primary setup-entry" data-setup-open aria-haspopup="dialog" aria-controls="setup-dialog">{{template "download"}}一键配置模型客户端</button>
+      <button type="button" class="primary setup-entry" data-setup-open aria-haspopup="dialog" aria-controls="setup-dialog">{{template "download"}}{{$.T "一键配置模型客户端" "Set up model client"}}</button>
     </div>
     {{end}}
   </div>
   <section class="summary">
     <div class="line">
       <h2><svg class="icon tile purple" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="owner">{{.Name}}</span></h2>
-      <span class="sub">每日 00:00 重置 · 上海时间</span>
+      <span class="sub">{{$.T "每日 00:00 重置 · 上海时间" "Resets daily at 00:00 · Shanghai time"}}</span>
     </div>
     <div class="usage{{if .LowBalance}} low{{end}}">
-      <div class="line">今日剩余 Token<button type="button" class="tokenSwitch" title="K 为千，M 为百万，B 为十亿" hidden>显示完整数值</button></div>
+      <div class="line">{{$.T "今日剩余 Token" "Tokens left today"}}<button type="button" class="tokenSwitch" title="{{$.T "K 为千，M 为百万，B 为十亿" "K = thousand, M = million, B = billion"}}" hidden>{{$.T "显示完整数值" "Show full values"}}</button></div>
       {{$percent := .RemainingPercent}}
       <div class="line"><strong>{{template "tokens" .Left}}</strong><span class="percent">{{$percent}}</span></div>
-      {{if gt .Limit 0}}<progress max="{{.Limit}}" value="{{.Left}}" aria-label="今日剩余 Token 比例" aria-valuetext="{{$percent}}"></progress>{{end}}
+      {{if gt .Limit 0}}<progress max="{{.Limit}}" value="{{.Left}}" aria-label="{{$.T "今日剩余 Token 比例" "Remaining token share for today"}}" aria-valuetext="{{$percent}}"></progress>{{end}}
     </div>
     <div class="stats">
-      <div><span>今日已用 Token</span><strong>{{template "tokens" .Used}}</strong></div>
-      <div><span>每日额度</span><strong>{{template "tokens" .Limit}}</strong></div>
-      <div><span>今日请求</span><strong>{{number .Requests}}</strong></div>
+      <div><span>{{$.T "今日已用 Token" "Used today"}}</span><strong>{{template "tokens" .Used}}</strong></div>
+      <div><span>{{$.T "每日额度" "Daily limit"}}</span><strong>{{template "tokens" .Limit}}</strong></div>
+      <div><span>{{$.T "今日请求" "Requests today"}}</span><strong>{{number .Requests}}</strong></div>
     </div>
-    {{if .Held}}<p class="held">待结算预留 {{template "tokens" .Held}} Token</p>{{end}}
+    {{if .Held}}<p class="held">{{if $.English}}{{template "tokens" .Held}} token{{if ne .Held 1}}s{{end}} pending{{else}}待结算预留 {{template "tokens" .Held}} Token{{end}}</p>{{end}}
   </section>
   <section class="access">
     <div class="line">
-      <h2><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>Agent 接入</h2>
+      <h2><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>{{$.T "Agent 接入" "Agent access"}}</h2>
       <span class="protocol">Chat Completions</span>
     </div>
     <div>
-      <button class="action" data-copy="endpoint" aria-label="复制 Base URL" title="复制地址"><span class="key">Base URL</span><code id="endpoint">{{.URL}}</code><span class="copy-icon">{{template "copy"}}</span></button>
-      <p class="note">API Key 使用当前 Wi-Fi 的个人密码。</p>
+      <button class="action" data-copy="endpoint" aria-label="{{$.T "复制 Base URL" "Copy Base URL"}}" title="{{$.T "复制地址" "Copy address"}}"><span class="key">Base URL</span><code id="endpoint">{{.URL}}</code><span class="copy-icon">{{template "copy"}}</span></button>
+      <p class="note">{{$.T "API Key 使用当前 Wi-Fi 的个人密码。" "Use your personal Wi-Fi password as the API key."}}</p>
     </div>
     {{if not .SetupUnavailable}}
     <div class="setup-url">
-      <button class="action" data-copy="setup-link" aria-label="复制电脑配置页地址" title="复制地址，在电脑浏览器中打开"><span class="key">电脑配置页</span><code id="setup-link">http://192.168.8.1:18885/#setup</code><span class="copy-icon">{{template "copy"}}</span></button>
-      <noscript><p class="note setup-url">直接下载：<a href="/setup-windows.exe" download="raytone-setup-windows.exe">Windows</a> · <a href="/setup-macos.zip" download="raytone-setup-macos.zip">macOS</a> · <a href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz">Linux x64</a> · <a href="/setup-linux-arm64.tar.gz" download="raytone-setup-linux-arm64.tar.gz">Linux ARM64</a></p></noscript>
+      <button class="action" data-copy="setup-link" aria-label="{{$.T "复制电脑配置页地址" "Copy computer setup page address"}}" title="{{$.T "复制地址，在电脑浏览器中打开" "Copy address to open in a desktop browser"}}"><span class="key">{{$.T "电脑配置页" "Computer setup page"}}</span><code id="setup-link">http://192.168.8.1:18885/#setup</code><span class="copy-icon">{{template "copy"}}</span></button>
+      <noscript><p class="note setup-url">{{$.T "直接下载：" "Direct download: "}}<a href="/setup-windows.exe" download="raytone-setup-windows.exe">Windows</a> · <a href="/setup-macos.zip" download="raytone-setup-macos.zip">macOS</a> · <a href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz">Linux x64</a> · <a href="/setup-linux-arm64.tar.gz" download="raytone-setup-linux-arm64.tar.gz">Linux ARM64</a></p></noscript>
     </div>
     {{end}}
   </section>
 </div>
 <section class="catalog">
   <div class="line catalog-head">
-    <h2><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>可用模型<span class="count">{{len .Models}}</span></h2>
+    <h2><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>{{$.T "可用模型" "Available models"}}<span class="count">{{len .Models}}</span></h2>
     <div class="catalog-tools">
-      <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="搜索模型" placeholder="搜索模型" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-      <button type="button" class="play-entry" data-playground-open aria-haspopup="dialog" aria-controls="playground-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>试用模型</button>
+      <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="{{$.T "搜索模型" "Search models"}}" placeholder="{{$.T "搜索模型" "Search models"}}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <button type="button" class="play-entry" data-playground-open aria-haspopup="dialog" aria-controls="playground-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>{{$.T "试用模型" "Try a model"}}</button>
     </div>
   </div>
   <div class="grid">
-    {{range $i,$m := .Models}}<button class="row" data-copy="model-{{$i}}" aria-label="复制 {{.ID}} 模型 ID" title="复制模型 ID">
+    {{range $i,$m := .Models}}<button class="row" data-copy="model-{{$i}}" aria-label="{{$.T (printf "复制 %s 模型 ID" .ID) (printf "Copy %s model ID" .ID)}}" title="{{$.T "复制模型 ID" "Copy model ID"}}">
       <span class="badge" aria-hidden="true">{{with .Mark}}<svg><use href="#mark-{{.}}"/></svg>{{else}}{{printf "%.1s" .ID}}{{end}}</span>
-      <span><code id="model-{{$i}}">{{.ID}}</code>{{if .Requests}}<small id="usage-{{$i}}">今日 {{number .Requests}} 次 · {{template "tokens" .Used}} Token</small>{{end}}</span>
+      <span><code id="model-{{$i}}">{{.ID}}</code>{{if .Requests}}<small id="usage-{{$i}}">{{if $.English}}{{number .Requests}} request{{if ne .Requests 1}}s{{end}} today · {{template "tokens" .Used}} token{{if ne .Used 1}}s{{end}}{{else}}今日 {{number .Requests}} 次 · {{template "tokens" .Used}} Token{{end}}</small>{{end}}</span>
       {{template "copy"}}
     </button>{{end}}
   </div>
-  <p id="empty" class="note" hidden>没有匹配的模型</p>
-  {{if .Other.Requests}}<p class="note">今日合计还包含当前不可用的模型，共 {{number .Other.Requests}} 次请求，已用 {{template "tokens" .Other.Used}} Token。</p>{{end}}
+  <p id="empty" class="note" hidden>{{$.T "没有匹配的模型" "No matching models"}}</p>
+  <p class="note">{{if $.English}}The router handles up to {{deviceLimit}} model requests at once, with a limit of {{accountLimit}} per account. The playground and API share these limits. Excess requests are rejected without queuing.<br>Use the local HTTP API only on a trusted network. When you use a cloud model, your request is sent to the model provider.{{else}}整机最多同时处理 {{deviceLimit}} 个模型请求，每个账号最多 {{accountLimit}} 个。网页试用和 API 共用名额，超出限制的请求不排队。<br>本地接口使用 HTTP，仅适用于可信局域网。调用云端模型时，请求内容会发送给相应的模型供应商。{{end}}</p>
+  {{if .Other.Requests}}<p id="other-usage" class="note">{{if $.English}}Today’s totals include {{number .Other.Requests}} request{{if ne .Other.Requests 1}}s{{end}} and {{template "tokens" .Other.Used}} token{{if ne .Other.Used 1}}s{{end}} for models that are currently unavailable.{{else}}今日合计还包含当前不可用的模型，共 {{number .Other.Requests}} 次请求，已用 {{template "tokens" .Other.Used}} Token。{{end}}</p>{{end}}
 </section>
 {{if not .SetupUnavailable}}
 <dialog id="setup-dialog" class="modal" aria-labelledby="setup-dialog-title" aria-describedby="setup-description" data-auto-open="{{if and .Welcome (ne .Platform "mobile")}}true{{else}}false{{end}}" data-platform="{{.Platform}}">
 <div class="modal-head line">
- <h2 id="setup-dialog-title" tabindex="-1" autofocus><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3M7 10l3 3 6-6"/></svg>一键配置模型客户端</h2>
- <button type="button" class="close" data-setup-close aria-label="关闭配置面板" title="关闭"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+ <h2 id="setup-dialog-title" tabindex="-1" autofocus><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3M7 10l3 3 6-6"/></svg>{{$.T "一键配置模型客户端" "Set up model client"}}</h2>
+ <button type="button" class="close" data-setup-close aria-label="{{$.T "关闭配置面板" "Close setup panel"}}" title="{{$.T "关闭" "Close"}}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
 </div>
-<p class="note intro" id="setup-description">自动检测 Claude Code、Codex、OpenCode、OpenClaw 等客户端。预览后，确认一次即可批量配置。</p>
-<div class="os-switch" role="group" aria-label="切换系统">
+<p class="note intro" id="setup-description">{{$.T "自动检测 Claude Code、Codex、OpenCode、OpenClaw 等客户端。预览后，确认一次即可批量配置。" "Automatically detects Claude Code, Codex, OpenCode, OpenClaw, and more. Preview the changes, then confirm once to configure them all."}}</p>
+<div class="os-switch" role="group" aria-label="{{$.T "切换系统" "Choose operating system"}}">
  <a class="os-option{{if eq .Platform "windows"}} matched{{end}}" data-setup-os="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if eq .Platform "windows"}} aria-current="true"{{end}}><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M1 1h8.3v8.3H1zm9.7 0H19v8.3h-8.3zM1 10.7h8.3V19H1zm9.7 0H19V19h-8.3z"/></svg>Windows</a>
  <a class="os-option{{if eq .Platform "macos"}} matched{{end}}" data-setup-os="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if eq .Platform "macos"}} aria-current="true"{{end}}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.9 1c.1 2.5-1.9 5.1-4.5 5.1-.2-2.4 1.9-4.9 4.5-5.1ZM20.9 8c-3.9 2.4-3.2 7.3.6 8.8-.7 2.1-3 6.2-5.2 6.2-1.4 0-2.1-1-4-1s-2.7 1-4.1 1c-2.4 0-6.1-6.1-6.1-10.5 0-3.7 2.5-6.4 5.8-6.4 1.8 0 3 1.2 4.4 1.2 1.2 0 2.6-1.2 4.6-1.2 1.5 0 3 .6 4 1.9Z"/></svg>macOS</a>
  <a class="os-option{{if eq .Platform "linux"}} matched{{end}}" data-setup-os="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if eq .Platform "linux"}} aria-current="true"{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Linux</a>
 </div>
 <div class="guide" aria-live="polite">
  <div data-guide="windows" aria-hidden="{{ne .Platform "windows"}}">
-  <p class="note">下载后双击运行，按提示配置。</p>
-  <div class="command file-info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></svg>测试版未签名，请核对来源。</div>
+  <p class="note">{{$.T "下载后双击运行，按提示配置。" "Download, double-click to run, and follow the prompts."}}</p>
+  <div class="command file-info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></svg>{{$.T "运行前请核对数字签名和发布者。" "Verify the digital signature and publisher before running."}}</div>
  </div>
  <div data-guide="macos" aria-hidden="{{ne .Platform "macos"}}">
-  <p class="note">解压后双击 Raytone Setup，在浏览器中完成配置。</p>
-  <div class="command file-info">通用版，兼容 Apple 芯片和 Intel 处理器。</div>
+  <p class="note">{{$.T "解压后双击 Raytone Setup，在浏览器中完成配置。" "Unzip, double-click Raytone Setup, and finish setup in your browser."}}</p>
+  <div class="command file-info">{{$.T "通用版，兼容 Apple 芯片和 Intel 处理器。" "Universal build for Apple silicon and Intel processors."}}</div>
  </div>
  <div data-guide="linux" aria-hidden="{{ne .Platform "linux"}}">
-  <p class="note">解压后运行 Raytone-Setup，在浏览器中完成配置。</p>
-  <div class="command file-info"><label for="linux-cpu">处理器</label><select id="linux-cpu"><option value="amd64">x64（Intel / AMD）</option><option value="arm64">ARM64（AArch64）</option></select></div>
+  <p class="note">{{$.T "解压后运行 Raytone-Setup，在浏览器中完成配置。" "Unzip, run Raytone-Setup, and finish setup in your browser."}}</p>
+  <div class="command file-info"><label for="linux-cpu">{{$.T "处理器" "Processor"}}</label><select id="linux-cpu"><option value="amd64">{{$.T "x64（Intel / AMD）" "x64 (Intel / AMD)"}}</option><option value="arm64">ARM64 (AArch64)</option></select></div>
  </div>
  <div data-guide="manual" aria-hidden="{{or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}}">
-  <p class="note" data-setup-hint>{{if eq .Platform "mobile"}}检测到移动端，请在电脑上打开本页。{{else}}未能识别当前系统，请手动选择。{{end}}</p>
-  <div class="command"><code id="setup-address">http://192.168.8.1:18885/#setup</code><button type="button" data-copy="setup-address" aria-label="复制电脑配置页地址">{{template "copy"}}复制</button></div>
+  <p class="note" data-setup-hint>{{if eq .Platform "mobile"}}{{$.T "检测到移动端，请在电脑上打开本页。" "Mobile device detected. Open this page on a computer."}}{{else}}{{$.T "未能识别当前系统，请手动选择。" "Could not detect your operating system. Select one manually."}}{{end}}</p>
+  <div class="command"><code id="setup-address">http://192.168.8.1:18885/#setup</code><button type="button" data-copy="setup-address" aria-label="{{$.T "复制电脑配置页地址" "Copy computer setup page address"}}">{{template "copy"}}{{$.T "复制" "Copy"}}</button></div>
  </div>
 </div>
-<p class="security"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span>仅在可信 Wi-Fi 下运行。工具通过路由器 /v1/models 校验个人 Wi-Fi 密码，确认后将密码以明文保存在本机配置中。</span></p>
+<p class="security"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span>{{$.T "仅在可信 Wi-Fi 下运行。工具通过路由器 /v1/models 校验个人 Wi-Fi 密码，确认后将密码以明文保存在本机配置中。" "Run only on trusted Wi-Fi. The tool checks your personal Wi-Fi password through the router /v1/models endpoint, then stores it in plain text in the local configuration after confirmation."}}</span></p>
 <div class="modal-actions">
  <span role="status" id="setup-feedback"></span>
- <button type="button" class="skip" data-setup-close>稍后配置</button>
- <a class="primary" data-setup-download="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if ne .Platform "windows"}} hidden{{end}}>{{template "download"}}下载 Windows x64 配置工具</a>
- <a class="primary" data-setup-download="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if ne .Platform "macos"}} hidden{{end}}>{{template "download"}}下载 macOS 配置工具</a>
- <a class="primary" data-setup-download="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if ne .Platform "linux"}} hidden{{end}}>{{template "download"}}下载 Linux 配置工具</a>
- <span class="note" data-setup-choose{{if or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}} hidden{{end}}>请选择电脑系统</span>
+ <button type="button" class="skip" data-setup-close>{{$.T "稍后配置" "Set up later"}}</button>
+ <a class="primary" data-setup-download="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if ne .Platform "windows"}} hidden{{end}}>{{template "download"}}{{$.T "下载 Windows x64 配置工具" "Download Windows x64 setup tool"}}</a>
+ <a class="primary" data-setup-download="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if ne .Platform "macos"}} hidden{{end}}>{{template "download"}}{{$.T "下载 macOS 配置工具" "Download macOS setup tool"}}</a>
+ <a class="primary" data-setup-download="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if ne .Platform "linux"}} hidden{{end}}>{{template "download"}}{{$.T "下载 Linux 配置工具" "Download Linux setup tool"}}</a>
+ <span class="note" data-setup-choose{{if or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}} hidden{{end}}>{{$.T "请选择电脑系统" "Choose your computer OS"}}</span>
 </div>
 </dialog>
 {{end}}
 <dialog id="playground-dialog" class="modal playground" aria-labelledby="playground-title" data-proof="{{.Proof}}">
 <div class="modal-head line">
- <h2 id="playground-title" tabindex="-1"><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 11h5"/></svg>模型试用<span class="playground-tag">Playground</span></h2>
- <button type="button" class="close" data-playground-close aria-label="关闭模型试用" title="关闭"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+ <h2 id="playground-title" tabindex="-1"><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 11h5"/></svg>{{$.T "模型试用" "Try a model"}}<span class="playground-tag">Playground</span></h2>
+ <button type="button" class="close" data-playground-close aria-label="{{$.T "关闭模型试用" "Close model playground"}}" title="{{$.T "关闭" "Close"}}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
 </div>
 <div class="playground-field">
- <label for="playground-model">模型</label>
+ <label for="playground-model">{{$.T "模型" "Model"}}</label>
  <div class="model-select">
   <span class="badge" id="playground-model-badge" aria-hidden="true">{{$found := false}}{{range .Models}}{{if and (not $found) .PlaygroundEligible}}{{$found = true}}{{with .Mark}}<svg><use href="#mark-{{.}}"/></svg>{{else}}{{printf "%.1s" .ID}}{{end}}{{end}}{{end}}</span>
-  <select id="playground-model" aria-label="选择试用模型">{{$selected := false}}{{range .Models}}{{if .PlaygroundEligible}}<option value="{{.ID}}"{{if not $selected}} selected{{end}} data-mark="{{.Mark}}">{{.ID}}</option>{{$selected = true}}{{end}}{{end}}</select>
+  <select id="playground-model" aria-label="{{$.T "选择试用模型" "Select a model to try"}}">{{$selected := false}}{{range .Models}}{{if .PlaygroundEligible}}<option value="{{.ID}}"{{if not $selected}} selected{{end}} data-mark="{{.Mark}}">{{.ID}}</option>{{$selected = true}}{{end}}{{end}}</select>
  </div>
 </div>
 <div class="playground-field">
- <label for="playground-prompt">问题</label>
- <textarea id="playground-prompt" rows="3" maxlength="2000" placeholder="输入要测试的问题" spellcheck="false" autocomplete="off">用一句话解释，为什么天空是蓝色的？</textarea>
+ <label for="playground-prompt">{{$.T "问题" "Prompt"}}</label>
+ <textarea id="playground-prompt" rows="3" maxlength="2000" placeholder="{{$.T "输入要测试的问题" "Enter a question to test"}}" spellcheck="false" autocomplete="off">{{$.T "用一句话解释，为什么天空是蓝色的？" "In one sentence, why is the sky blue?"}}</textarea>
 </div>
-<div class="playground-wait" id="playground-waiting" role="status" hidden><span class="playground-spinner" aria-hidden="true"></span><span>正在等待模型回复…</span></div>
+<div class="playground-wait" id="playground-waiting" role="status" hidden><span class="playground-spinner" aria-hidden="true"></span><span>{{$.T "正在等待模型回复…" "Waiting for the model…"}}</span></div>
 <p class="playground-error" id="playground-error" role="alert" hidden></p>
 <p class="playground-notice" id="playground-notice" role="status" hidden></p>
 <section class="playground-reply" id="playground-reply" aria-labelledby="playground-reply-title" hidden>
  <div class="playground-reply-head">
-  <strong id="playground-reply-title">模型回复</strong>
-  <button type="button" class="playground-copy" id="playground-copy">{{template "copy"}}复制</button>
+  <strong id="playground-reply-title">{{$.T "模型回复" "Model reply"}}</strong>
+  <button type="button" class="playground-copy" id="playground-copy">{{template "copy"}}{{$.T "复制" "Copy"}}</button>
  </div>
  <p class="playground-feedback" id="playground-feedback" role="status"></p>
  <p class="playground-meta" id="playground-meta"></p>
  <pre id="playground-reply-text" tabindex="0"></pre>
 </section>
 <div class="modal-actions playground-actions">
- <span class="note">试用会计入今日用量</span>
+ <span class="note">{{$.T "试用会计入今日用量" "Playground usage counts toward your daily usage."}}</span>
  <div class="playground-actions-buttons">
-  <button type="button" class="primary playground-send" id="playground-send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg><span id="playground-send-label">发送测试</span></button>
-  <button type="button" class="playground-stop" id="playground-stop" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>停止</button>
+  <button type="button" class="primary playground-send" id="playground-send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg><span id="playground-send-label">{{$.T "发送测试" "Send test"}}</span></button>
+  <button type="button" class="playground-stop" id="playground-stop" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>{{$.T "停止" "Stop"}}</button>
  </div>
 </div>
 </dialog>
 {{else}}
-<section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>当前连接没有可用模型</h1><p class="note">请用管理员分配的个人密码连接 Wi-Fi，并确认账号已开通模型。</p></section>
+<section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>{{$.T "当前连接没有可用模型" "No models available on this connection"}}</h1><p class="note">{{$.T "请用管理员分配的个人密码连接 Wi-Fi，并确认账号已开通模型。" "Connect to Wi-Fi with the personal password assigned by your administrator, and confirm model access is enabled for your account."}}</p></section>
 {{end}}
 </main>
 <div role="status" id="feedback"></div>
 <script nonce="{{.Nonce}}">
 const main=document.querySelector('main'),feedback=document.getElementById('feedback');
+const ENGLISH={{$.English}};
+const languageButton=document.getElementById('language');
+function switchLanguage(){
+ document.cookie='raytone_lang='+(ENGLISH?'zh-CN':'en')+'; Path=/; Max-Age=31536000; SameSite=Lax';
+ location.reload();
+}
+if(languageButton) languageButton.addEventListener('click',switchLanguage);
+const UNAVAILABLE_TITLE={{$.T "当前连接没有可用模型" "No models available on this connection"}};
+const UNAVAILABLE_VERIFY={{$.T "暂时无法验证当前连接，请稍后重试。" "Unable to verify this connection right now. Please try again later."}};
 const timers=new WeakMap();
 const compactTokens=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2});
 let fullTokens=false;
 let pageRefresh=()=>{};
 let busy=false,content=signature(main);
-const PLAYGROUND_PROMPT='用一句话解释，为什么天空是蓝色的？';
-const PLAYGROUND_STOPPED='已停止等待，已产生的用量仍会计入今日额度';
-const PLAYGROUND_INVALID='模型响应无效，请稍后重试。';
+const PLAYGROUND_PROMPT={{$.T "用一句话解释，为什么天空是蓝色的？" "In one sentence, why is the sky blue?"}};
+const PLAYGROUND_STOPPED={{$.T "已停止等待，已产生的用量仍会计入今日额度" "Stopped waiting. Usage already incurred still counts toward your daily quota."}};
+const PLAYGROUND_INVALID={{$.T "模型响应无效，请稍后重试。" "Invalid model response. Please try again later."}};
 const MARK_OK=new Set(['deepseek','glm','kimi','qwen','gpt','claude']);
 const play={state:'idle',seq:0,controller:null,started:0,reply:'',model:''};
 const wiredDialogs=new WeakSet();
@@ -424,11 +444,12 @@ function renderTokens(){
  const toggle=main.querySelector('.tokenSwitch');
  if(!toggle)return;
  toggle.hidden=false;
- const toggleText=fullTokens?'显示简写':'显示完整数值';
+ const toggleText=fullTokens?{{$.T "显示简写" "Show shorthand"}}:{{$.T "显示完整数值" "Show full values"}};
  if(toggle.textContent!==toggleText) toggle.textContent=toggleText;
  for(const n of main.querySelectorAll('[data-tokens]')){
   const value=Number(n.dataset.tokens);
-  const text=fullTokens?value.toLocaleString('zh-CN'):compactTokens.format(value);
+  const text=fullTokens?value.toLocaleString(ENGLISH?'en-US':'zh-CN'):compactTokens.format(value);
+  if(ENGLISH)n.title=value.toLocaleString('en-US')+(value===1?' token':' tokens');
   if(n.textContent!==text) n.textContent=text;
  }
 }
@@ -472,9 +493,9 @@ main.addEventListener('click',async e=>{
   try {ok=document.execCommand('copy')} catch {}
   if(ok) selection.removeAllRanges();
  }
- const label=(field.id==='endpoint'||field.id==='setup-link'||field.id==='setup-address')?'已复制地址':'已复制模型 ID';
+ const label=(field.id==='endpoint'||field.id==='setup-link'||field.id==='setup-address')?{{$.T "已复制地址" "Address copied"}}:{{$.T "已复制模型 ID" "Model ID copied"}};
  const status=button.closest('dialog')?document.getElementById('setup-feedback'):feedback;
- status.textContent=ok?label:'已选中，请手动复制';
+ status.textContent=ok?label:{{$.T "已选中，请手动复制" "Selected. Copy manually."}};
  clearTimeout(timers.get(status));
  timers.set(status,setTimeout(()=>{status.textContent=''},1600));
 });
@@ -545,7 +566,7 @@ function applySetup(value){
   group.setAttribute('aria-hidden',String(group.dataset.guide!==guide));
  }
  const hint=main.querySelector('[data-setup-hint]');
- if(hint && os==='mobile') hint.textContent='检测到移动端，请在电脑上打开本页。';
+ if(hint && os==='mobile') hint.textContent={{$.T "检测到移动端，请在电脑上打开本页。" "Mobile device detected. Open this page on a computer."}};
 }
 applySetup(selected);
 main.addEventListener('click',e=>{
@@ -633,7 +654,7 @@ function clearPlaygroundReply(){
  const send=document.getElementById('playground-send');
  if(send && play.state!=='waiting') send.disabled=false;
  const label=document.getElementById('playground-send-label');
- if(label && play.state!=='waiting') label.textContent='发送测试';
+ if(label && play.state!=='waiting') label.textContent={{$.T "发送测试" "Send test"}};
 }
 function setPlaygroundWaiting(waiting){
  const waitingNode=document.getElementById('playground-waiting');
@@ -643,7 +664,7 @@ function setPlaygroundWaiting(waiting){
  const stop=document.getElementById('playground-stop');
  if(stop) stop.hidden=!waiting;
  const label=document.getElementById('playground-send-label');
- if(label) label.textContent=waiting?'发送中…':(play.reply?'再次发送':'发送测试');
+ if(label) label.textContent=waiting?{{$.T "发送中…" "Sending…"}}:(play.reply?{{$.T "再次发送" "Send again"}}:{{$.T "发送测试" "Send test"}});
  const select=document.getElementById('playground-model');
  if(select) select.disabled=waiting;
  const prompt=document.getElementById('playground-prompt');
@@ -673,7 +694,7 @@ function resetPlayground(){
  const stop=document.getElementById('playground-stop');
  if(stop) stop.hidden=true;
  const label=document.getElementById('playground-send-label');
- if(label) label.textContent='发送测试';
+ if(label) label.textContent={{$.T "发送测试" "Send test"}};
  const status=document.getElementById('playground-feedback');
  if(status){
   status.textContent='';
@@ -754,9 +775,9 @@ function showPlaygroundReply(text,usage,elapsed){
  const meta=document.getElementById('playground-meta');
  if(body) body.textContent=text;
  if(meta){
-  const parts=[(Math.max(0,Number(elapsed)||0)/1000).toFixed(1)+' 秒'];
+  const parts=[(Math.max(0,Number(elapsed)||0)/1000).toFixed(1)+{{$.T " 秒" "s"}}];
   const total=usage && typeof usage==='object'?Math.trunc(Number(usage.total_tokens)):NaN;
-  if(Number.isFinite(total) && total>0) parts.push(total+' Token');
+  if(Number.isFinite(total) && total>0) parts.push(total+(ENGLISH?(total===1?' token':' tokens'):' Token'));
   meta.textContent=parts.join(' · ');
  }
  if(reply) reply.hidden=false;
@@ -775,14 +796,14 @@ async function sendPlayground(){
  if(!dialog) return;
  const select=document.getElementById('playground-model');
  const prompt=document.getElementById('playground-prompt');
- if(!select || !select.value){showPlaygroundError('没有可试用的模型，请刷新页面后重试。');return}
+ if(!select || !select.value){showPlaygroundError({{$.T "没有可试用的模型，请刷新页面后重试。" "No model is available for the playground. Refresh the page and try again."}});return}
  if(!prompt) return;
  const model=select.value;
  const text=prompt.value;
- if(!text.trim()){showPlaygroundError('请输入问题。');return}
- if(Array.from(text).length>2000){showPlaygroundError('问题不能超过 2000 个字符。');return}
+ if(!text.trim()){showPlaygroundError({{$.T "请输入问题。" "Enter a question."}});return}
+ if(Array.from(text).length>2000){showPlaygroundError({{$.T "问题不能超过 2000 个字符。" "Question must be 2,000 characters or fewer."}});return}
  const proof=dialog.dataset?dialog.dataset.proof:'';
- if(!proof){showPlaygroundError('试用页面已失效，请刷新后重试。');return}
+ if(!proof){showPlaygroundError({{$.T "试用页面已失效，请刷新后重试。" "The playground page has expired. Refresh and try again."}});return}
  play.seq++;
  if(play.controller) play.controller.abort();
  clearPlaygroundMessages();
@@ -801,7 +822,7 @@ async function sendPlayground(){
    play.controller=null;
    play.state='idle';
    setPlaygroundWaiting(false);
-   const message=data && typeof data.error==='string' && data.error ? data.error : '试用失败，请稍后重试。';
+   const message=data && typeof data.error==='string' && data.error ? data.error : {{$.T "试用失败，请稍后重试。" "Playground failed. Please try again later."}};
    showPlaygroundError(message);
    if(response.status===401 || response.status===403) pageRefresh();
    return;
@@ -824,7 +845,7 @@ async function sendPlayground(){
   play.state='idle';
   setPlaygroundWaiting(false);
   if(error && error.name==='AbortError') showPlaygroundNotice(PLAYGROUND_STOPPED);
-  else showPlaygroundError('网络异常，请检查 Wi-Fi 连接后重试。');
+  else showPlaygroundError({{$.T "网络异常，请检查 Wi-Fi 连接后重试。" "Network error. Check your Wi-Fi connection and try again."}});
  }
 }
 async function copyPlaygroundReply(){
@@ -843,7 +864,7 @@ async function copyPlaygroundReply(){
  }
  const status=document.getElementById('playground-feedback');
  if(status){
-  status.textContent=ok?'已复制回复':'已选中，请手动复制';
+  status.textContent=ok?{{$.T "已复制回复" "Reply copied"}}:{{$.T "已选中，请手动复制" "Selected. Copy manually."}};
   if(timers.has(status)) clearTimeout(timers.get(status));
   timers.set(status,setTimeout(()=>{status.textContent=''},1600));
  }
@@ -923,7 +944,7 @@ function updateView(next,nextHTML){
   if(top && nextTop) top.replaceWith(nextTop);
   const grid=main.querySelector('.grid'),nextGrid=next.querySelector('.grid');
   if(grid && nextGrid) grid.replaceWith(nextGrid);
-  const note=main.querySelector('.catalog > .note:not(#empty)'),nextNote=next.querySelector('.catalog > .note:not(#empty)');
+  const note=main.querySelector('#other-usage'),nextNote=next.querySelector('#other-usage');
   if(note && nextNote) note.replaceWith(nextNote);
   else if(note) note.remove();
   else if(nextNote && main.querySelector('.catalog')) main.querySelector('.catalog').append(nextNote);
@@ -944,7 +965,7 @@ function clearPrivate(){
  if(setup && setup.open && typeof setup.close==='function') setup.close();
  setMainView('');
  content='';
- main.innerHTML='<section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>当前连接没有可用模型</h1><p class="note">暂时无法验证当前连接，请稍后重试。</p></section>';
+ main.innerHTML='<section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>'+UNAVAILABLE_TITLE+'</h1><p class="note">'+UNAVAILABLE_VERIFY+'</p></section>';
 }
 wirePlayground();
 syncPlaygroundModels();
@@ -966,7 +987,13 @@ if (location.protocol!=='file:') {
    const res=await fetch('/',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)});
    if(res.status!==200 && res.status!==403) throw Error();
    const html=await res.text();
-   next=new DOMParser().parseFromString(html,'text/html').querySelector('main');
+   const page=new DOMParser().parseFromString(html,'text/html');
+   if(page.documentElement.lang!==document.documentElement.lang){
+    clearPrivate();
+    location.reload();
+    return;
+   }
+   next=page.querySelector('main');
    if(!next) throw Error();
    nextHTML=signature(next);
   } catch {

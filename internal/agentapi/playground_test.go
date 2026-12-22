@@ -328,17 +328,20 @@ func TestPlaygroundSharesConcurrencySlots(t *testing.T) {
 		chatCalls++
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"choices":[{"index":0,"message":{"content":"ok"}}]}`))}, nil
 	}
-	h.slots <- struct{}{}
-	h.slots <- struct{}{}
+	for range MaxConcurrent {
+		h.slots <- struct{}{}
+	}
 	reply, status, code := h.Playground(context.Background(), st, "model", "问题")
 	if status != 429 || code != "edge_busy" || reply.Text != "" || chatCalls != 0 {
 		t.Fatalf("busy handler accepted: %d %s %+v", status, code, reply)
 	}
 	<-h.slots
-	if _, status, code := h.Playground(context.Background(), st, "model", "问题"); status != 200 || code != "" || chatCalls != 1 || len(h.slots) != 1 {
+	if _, status, code := h.Playground(context.Background(), st, "model", "问题"); status != 200 || code != "" || chatCalls != 1 || len(h.slots) != MaxConcurrent-1 {
 		t.Fatalf("freed slot not reusable: %d %s %d", status, code, len(h.slots))
 	}
-	<-h.slots
+	for range MaxConcurrent - 1 {
+		<-h.slots
+	}
 	if len(h.slots) != 0 {
 		t.Fatal("slot leaked")
 	}

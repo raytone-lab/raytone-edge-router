@@ -3,5 +3,5 @@ package console
 
 import "embed"
 
-//go:embed index.html app.css app.js uplinks.js favicon.svg logos
+//go:embed index.html app.css i18n.js app.js uplinks.js favicon.svg logos
 var Assets embed.FS

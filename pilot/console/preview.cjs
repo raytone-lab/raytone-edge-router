@@ -192,7 +192,7 @@ http.createServer(async (request,response)=>{
   }catch{return response.writeHead(400).end(JSON.stringify(invalid))}
  }
  const file = path==='/'?'/index.html':path;
- if(method!=='GET'||!/^\/(index\.html|navigation\.test\.html|app\.css|app\.js|uplinks\.js|favicon\.svg|logos\/[\w.-]+\.svg)$/.test(file))return response.writeHead(404).end();
+ if(method!=='GET'||!/^\/(index\.html|navigation\.test\.html|app\.css|i18n\.js|app\.js|uplinks\.js|favicon\.svg|logos\/[\w.-]+\.svg)$/.test(file))return response.writeHead(404).end();
  fs.readFile(__dirname+file,'utf8',(error,text)=>{
   if(error)return response.writeHead(404).end();
   const type = {html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml'}[file.split('.').pop()];

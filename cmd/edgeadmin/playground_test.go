@@ -248,7 +248,8 @@ func TestPlaygroundHandlerSafeErrorMessages(t *testing.T) {
 		{"resolve", 503, "resolve_failed", 0, "", 503, "暂时无法验证当前连接，请稍后重试。"},
 		{"model", 0, "", 403, "model_forbidden", 403, "该模型当前不可用，请重新选择模型。"},
 		{"policy", 0, "", 403, "policy_changed", 403, "该模型当前不可用，请重新选择模型。"},
-		{"busy", 0, "", 429, "edge_busy", 429, "当前试用请求较多，请稍后再试。"},
+		{"busy", 0, "", 429, "edge_busy", 429, "整机已有 8 个模型请求正在处理，请稍后再试。"},
+		{"account-busy", 0, "", 429, "account_busy", 429, "你的账号已有 2 个模型请求正在处理，请稍后再试。"},
 		{"budget", 0, "", 429, "daily_budget", 429, "今日额度不足，无法继续试用。"},
 		{"rate-limit", 0, "", 429, "rate_limited", 429, "当前试用请求较多，请稍后再试。"},
 		{"gateway", 0, "", 503, "gateway_unavailable", 503, "模型服务暂时不可用，请稍后重试。"},
@@ -718,13 +719,16 @@ main.querySelector=function(sel){
   if(sel==='.count')return count;
   if(sel==='#owner')return owner;
   if(sel==='.catalog')return catalog;
+  if(sel==='#other-usage')return catalog.children.find(node=>node.id==='other-usage');
   if(sel==='[data-playground-open]')return entry;
   if(sel==='#setup-dialog')return setupFake;
   return null;
 };
 main.replaceChildren=function(...nodes){this.children=nodes;this.replacedWithChildren=nodes};
 dialog.querySelector=function(sel){if(sel==='#playground-model')return select;return null};
+let nextLanguage='zh-CN',reloads=0;
 const document={
+  documentElement:{lang:'zh-CN'},
   hidden:false,
   getElementById(id){return Object.prototype.hasOwnProperty.call(byId,id)?byId[id]:null},
   querySelector(sel){return sel==='main'?main:null},
@@ -736,7 +740,7 @@ const document={
 const context={
   document,
   window:{addEventListener(){},getSelection(){return null}},
-  location:{protocol:'http:',hash:''},
+  location:{protocol:'http:',hash:'',reload(){reloads++}},
   navigator:{userAgent:'Windows NT 10.0',platform:'Win32',maxTouchPoints:0},
   requestAnimationFrame(){},
   setInterval(fn){intervalFn=fn},
@@ -744,7 +748,7 @@ const context={
   clearTimeout(){},
   AbortController,AbortSignal,
   fetch(url,opts){if(url==='/'){pageCalls++;return pageFetch(url,opts)}fetchCalls++;return fetchImpl(url,opts)},
-  DOMParser:function(){this.parseFromString=()=>({querySelector:sel=>sel==='main'?nextMain:null})},
+  DOMParser:function(){this.parseFromString=()=>({documentElement:{lang:nextLanguage},querySelector:sel=>sel==='main'?nextMain:null})},
   console
 };
 vm.createContext(context);
@@ -760,6 +764,19 @@ function page(view,html,dialog){
 (async()=>{
   assert.equal(fetchCalls,0);
   assert.equal(pageCalls,0);
+  const limits=makeElement('p','limits');
+  catalog.append(limits);
+  for(const requests of [0,1,2,0,0,3]){
+    const next=page('view-1','usage-'+requests,dialog);
+    const usage=requests?makeElement('p','other-usage'):null;
+    if(usage)usage.textContent=String(requests);
+    const find=next.querySelector;
+    next.querySelector=sel=>sel==='#other-usage'?usage:find(sel);
+    context.updateView(next,next.innerHTML);
+    assert.equal(catalog.children[0],limits);
+    assert.equal(catalog.children.length,requests?2:1);
+    if(requests)assert.equal(catalog.children[1].textContent,String(requests));
+  }
   rows[0].hidden=true;
   click({closest:sel=>sel==='[data-playground-open]'?entry:null});
   assert.equal(dialog.open,true);
@@ -938,6 +955,14 @@ function page(view,html,dialog){
   assert.equal(reply.hidden,true);
   assert.equal(replyText.textContent,'');
   assert.ok(main.innerHTML.includes('暂时无法验证'));
+  assert.equal(reloads,0);
+  nextLanguage='en';
+  nextMain=page('view-2','private-data',null);
+  pageFetch=()=>pageResponse(200,'<main></main>');
+  await intervalFn();
+  assert.equal(reloads,1);
+  assert.equal(main.dataset.view,'');
+  assert.ok(!main.innerHTML.includes('private-data'));
 })().catch(error=>{console.error(error);process.exit(1)});
 `)
 	run.Stdin = strings.NewReader(js)

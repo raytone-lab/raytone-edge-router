@@ -73,11 +73,13 @@ func (h *Handler) Playground(ctx context.Context, st Station, model, prompt stri
 	if h.Reserve == nil {
 		return PlaygroundReply{}, http.StatusServiceUnavailable, "ledger_unavailable"
 	}
-	select {
-	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
-	default:
+	slot := h.trySlot()
+	if slot == nil {
 		return PlaygroundReply{}, http.StatusTooManyRequests, "edge_busy"
+	}
+	defer slot.release()
+	if !slot.bind(st.Account) {
+		return PlaygroundReply{}, http.StatusTooManyRequests, "account_busy"
 	}
 	raw, err := json.Marshal(map[string]any{
 		"model":      model,

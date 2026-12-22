@@ -32,12 +32,12 @@ const maxFile = 16 << 20
 
 func safePath(path string) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return errors.New("路径必须是规范的绝对路径")
+		return issue("路径必须是规范的绝对路径", "Path must be a canonical absolute path")
 	}
 	for p := path; ; p = filepath.Dir(p) {
 		st, err := os.Lstat(p)
 		if err == nil && st.Mode()&os.ModeSymlink != 0 {
-			return errors.New("检测到符号链接，已跳过")
+			return issue("检测到符号链接，已跳过", "Skipped a symbolic link.")
 		}
 		if err != nil && !os.IsNotExist(err) {
 			return err
@@ -60,7 +60,7 @@ func inspect(path string) (snapshot, error) {
 		return snapshot{}, err
 	}
 	if !st.Mode().IsRegular() || st.Size() > maxFile {
-		return snapshot{}, errors.New("文件类型或大小不支持")
+		return snapshot{}, issue("文件类型或大小不支持", "File type or size is unsupported")
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -69,11 +69,11 @@ func inspect(path string) (snapshot, error) {
 	defer f.Close()
 	actual, err := f.Stat()
 	if err != nil || !os.SameFile(st, actual) {
-		return snapshot{}, errors.New("文件已变化")
+		return snapshot{}, issue("文件已变化", "File has changed")
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
 	if err != nil || len(data) > maxFile {
-		return snapshot{}, errors.New("无法安全读取文件")
+		return snapshot{}, issue("无法安全读取文件", "Unable to read file safely")
 	}
 	return snapshot{true, st.Mode().Perm(), data}, nil
 }
@@ -87,14 +87,14 @@ func (e edit) verify() error {
 		return err
 	}
 	if current.exists != e.old.exists || current.mode != e.old.mode || !bytes.Equal(current.data, e.old.data) {
-		return errors.New("文件已被修改，已跳过")
+		return issue("文件已被修改，已跳过", "Skipped the file because it has changed.")
 	}
 	return nil
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	if len(data) > maxFile {
-		return errors.New("配置文件过大")
+		return issue("配置文件过大", "Config file is too large")
 	}
 	if err := safePath(path); err != nil {
 		return err
@@ -220,12 +220,12 @@ func (b *batch) apply(e edit) error {
 func readBackup(root, dir string) (string, manifest, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil || filepath.Dir(abs) != root || abs == root {
-		return "", manifest{}, errors.New("备份目录不在允许范围内")
+		return "", manifest{}, issue("备份目录不在允许范围内", "Backup directory is outside the allowed location")
 	}
 	raw, err := inspect(filepath.Join(abs, "manifest.json"))
 	var m manifest
 	if err != nil || !raw.exists || json.Unmarshal(raw.data, &m) != nil || m.Version != 2 || len(m.Entries) == 0 || len(m.Entries) > 64 {
-		return "", manifest{}, errors.New("备份清单无效")
+		return "", manifest{}, issue("备份清单无效", "Backup manifest is invalid")
 	}
 	return abs, m, nil
 }
@@ -244,7 +244,7 @@ func restore(root, dir string, allowed map[string]bool) (int, error) {
 	}
 	if linked {
 		if _, err := restoreFiles(abs, m, allowed, true, false); err != nil {
-			return 0, fmt.Errorf("为保留 Codex 引用的文件，本批次未恢复。%w", err)
+			return 0, wrapIssue("为保留 Codex 引用的文件，本批次未恢复。", "Batch not restored to preserve files referenced by Codex. ", err)
 		}
 	}
 	return restoreFiles(abs, m, allowed, false, linked)
@@ -260,7 +260,7 @@ func restoreFiles(abs string, m manifest, allowed map[string]bool, validateOnly,
 		}
 		r := m.Entries[i]
 		if !allowed[r.Path] || seen[r.Path] || r.Existed == nil || len(r.WrittenHash) != 64 {
-			problems = append(problems, errors.New("备份含无效或重复目标"))
+			problems = append(problems, issue("备份含无效或重复目标", "Backup contains invalid or duplicate targets"))
 			continue
 		}
 		seen[r.Path] = true
@@ -273,18 +273,18 @@ func restoreFiles(abs string, m manifest, allowed map[string]bool, validateOnly,
 			continue
 		}
 		if !current.exists || checksum(current.data) != r.WrittenHash {
-			problems = append(problems, fmt.Errorf("文件缺失或后来已修改，跳过 %s", r.Path))
+			problems = append(problems, issue(fmt.Sprintf("文件缺失或后来已修改，跳过 %s", r.Path), fmt.Sprintf("Skipped a missing or modified file %s", r.Path)))
 			continue
 		}
 		if *r.Existed {
 			rel := "files/" + strconv.Itoa(i)
 			if filepath.ToSlash(r.Backup) != rel {
-				problems = append(problems, errors.New("无效的备份路径"))
+				problems = append(problems, issue("无效的备份路径", "Invalid backup path"))
 				continue
 			}
 			original, readErr := inspect(filepath.Join(abs, rel))
 			if readErr != nil || !original.exists || checksum(original.data) != r.OriginalHash {
-				problems = append(problems, errors.New("备份文件校验失败"))
+				problems = append(problems, issue("备份文件校验失败", "Backup file verification failed"))
 				continue
 			}
 			if !validateOnly {

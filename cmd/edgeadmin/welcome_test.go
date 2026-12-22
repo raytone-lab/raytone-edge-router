@@ -145,6 +145,9 @@ func TestWindowsProbeThenBrowser(t *testing.T) {
 			if tc.want == 307 && location != lanURL {
 				t.Fatal("wrong portal target")
 			}
+			if tc.want == 200 {
+				wantContains(t, "probe fallback", w.Body.String(), "查看我的模型", "View my models")
+			}
 			if tc.want == 200 && (location != "" || !strings.Contains(w.Body.String(), lanURL) || strings.Contains(w.Body.String(), "Microsoft Connect Test")) {
 				t.Fatal("unexpected probe body")
 			}

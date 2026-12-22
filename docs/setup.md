@@ -17,6 +17,10 @@
 
 Linux 用户可在下载前切换「处理器」。不确定时，请查看系统设置中的处理器信息。请先完整解压，再从文件管理器打开程序。双击无反应时，可检查文件属性中的「允许作为程序执行」，再右键选择「作为程序运行」。桌面环境需要默认浏览器及 `xdg-open` 或 `gio`。
 
+浏览器向导会按浏览器的语言偏好显示中文或英文。点击右上角的「English」或「中文」即可切换，当前输入、模型选择和预览都会保留。允许保存 Cookie 时，同一浏览器下次打开向导会记住你的选择。
+
+Windows 窗口和各平台的 `--cli` 模式会读取终端的语言设置。Windows 未设置语言环境变量时会使用系统显示语言。可设置环境变量 `RAYTONE_SETUP_LANG=en` 或 `RAYTONE_SETUP_LANG=zh-CN` 指定终端语言。
+
 ## 预览和确认
 
 1. macOS 和 Linux 会自动打开本机浏览器向导。输入当前个人 Wi-Fi 密码，点击「检测客户端」。程序向路由器校验密码，获取授权模型，再检测本机客户端。预览不会写入文件。
@@ -24,7 +28,7 @@ Linux 用户可在下载前切换「处理器」。不确定时，请查看系�
 3. 点击「确认配置」后，程序会先备份再写入。点击「取消」可放弃预览。请按完成页提示重新打开客户端或使用专用启动器。向导只监听 `127.0.0.1` 的临时端口，关闭页面或超时后会退出。如需再次配置，请重新打开程序。
 4. 如需撤销，重新打开程序，在首页选择「恢复本机备份」。恢复无需联网，也无需再次输入密码。
 
-Windows 在窗口中隐藏密码输入，检测到 Codex 时可输入模型 ID 或直接回车保留原设置。预览后输入 `y` 确认，直接回车取消。Windows 测试版尚未签名，请向管理员核对文件的 SHA-256 并遵守单位安全策略。旧版脚本已下线，请从当前页面下载对应程序。
+Windows 在窗口中隐藏密码输入，检测到 Codex 时可输入模型 ID 或直接回车保留原设置。预览后输入 `y` 确认，直接回车取消。运行前请在文件属性中检查数字签名是否有效，并核对发布者为 Shenzhen iSoftStone Information Technology Company Limited。旧版脚本已下线，请从当前页面下载对应程序。
 
 下载和路由器 API 使用局域网 HTTP，请只在可信 Wi-Fi 下使用。个人密码同时用作 API Key，确认后会以明文存入本机配置或启动器使用的凭据文件。请保护配置目录和备份，避免同步到云端或提交到代码仓库。切换 Wi-Fi 后请先确认路由器身份。
 
@@ -46,10 +50,12 @@ Windows 在窗口中隐藏密码输入，检测到 Codex 时可输入模型 ID �
 
 开发时，在有 Python 3 和 Go 的构建机上运行 `python3 -B tools/build_setup.py /tmp/raytone-setup`。默认构建的 Mac 包仅供开发测试，在 macOS 上使用临时签名。普通用户发布包需由管理 Mac 使用 Raytone 的 Developer ID 和加固运行时签名，提交 Apple 公证，通过后把票据附到应用并重新压缩。签名与公证独立于构建命令。
 
-配对管理机将公证后的 ZIP 存在仓库本地的 `.local/raytone-setup-macos.zip`。正式构建时使用以下命令，配对管理机上的 `pilot/update_edge.py` 也会执行这项校验。
+Windows 开发包未签名。将当前构建清单中 `windows-amd64` 对应的文件复制到签名机，命名为 `raytone-setup-windows.exe`。在签名机核对文件 SHA-256 后，使用公司的 EV 代码签名证书和 SHA-256 时间戳签名。执行 `signtool verify /pa /all /tw /v raytone-setup-windows.exe`，确认无错误和警告，核对发布者及时间戳，再用 `Get-FileHash -Algorithm SHA256 raytone-setup-windows.exe` 记录成品摘要。
+
+在配对管理机的 `.local/` 下保存已公证的 `raytone-setup-macos.zip`、已签名的 `raytone-setup-windows.exe` 及签名机验签后提供的纯摘要文件 `raytone-setup-windows.sha256`。管理机按此摘要核对成品，并逐字节比对当前构建与签名包的程序内容，仅允许签名涉及的 PE 校验和、证书目录和附加的证书表有差异。Windows 信任链和时间戳由签名机验证。正式构建命令如下。
 
 ~~~sh
-python3 -B tools/build_setup.py /tmp/raytone-setup --macos-archive .local/raytone-setup-macos.zip
+python3 -B tools/build_setup.py /tmp/raytone-setup --macos-archive .local/raytone-setup-macos.zip --windows-exe .local/raytone-setup-windows.exe --windows-sha256 "$(cat .local/raytone-setup-windows.sha256)"
 ~~~
 
 构建会核对应用结构、权限、团队签名、公证票据、图标、Info.plist 和两个架构的 Go 构建 ID。若程序源码、依赖或工具链变更导致构建 ID 不匹配，请重新签名和公证当前版本。成功后会原样采用已验证的 ZIP。

@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"strconv"
 	"strings"
@@ -17,12 +16,12 @@ const continueProvider = "openai"
 const continueModelPrefix = "Raytone - "
 
 var (
-	continueErrInput      = errors.New("配置编码异常，已保留")
-	continueErrJSONModels = errors.New("models 应为数组，已保留")
-	continueErrYAML       = errors.New("YAML 格式不支持，已保留")
-	continueErrYAMLShape  = errors.New("无法安全合并 YAML，已保留")
-	continueErrYAMLInline = errors.New("暂不支持此 models 格式，已保留")
-	continueErrModels     = errors.New("没有可用模型")
+	continueErrInput      = issue("配置编码异常，已保留", "The file encoding is invalid. The file was left unchanged.")
+	continueErrJSONModels = issue("models 应为数组，已保留", "The models field must be an array. The file was left unchanged.")
+	continueErrYAML       = issue("YAML 格式不支持，已保留", "The YAML format is unsupported. The file was left unchanged.")
+	continueErrYAMLShape  = issue("无法安全合并 YAML，已保留", "Could not safely merge YAML. The file was left unchanged.")
+	continueErrYAMLInline = issue("暂不支持此 models 格式，已保留", "This models format is unsupported. The file was left unchanged.")
+	continueErrModels     = issue("没有可用模型", "No models available")
 )
 
 func mergeContinue(original []byte, isJSON bool, models []string, key string) ([]byte, error) {

@@ -17,7 +17,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from build_setup import DOWNLOADS, ROOT, build_packages, compile_setup, linux_archive
+from build_setup import DOWNLOADS, ROOT, build_packages, compile_setup, linux_archive, windows_release
 
 
 class StandaloneSetup(unittest.TestCase):
@@ -57,6 +57,12 @@ class StandaloneSetup(unittest.TestCase):
                         info = plistlib.loads(archive.read(base + 'Info.plist'))
                         self.assertEqual(info['CFBundleIdentifier'], 'com.raytone.edge.setup')
                         self.assertEqual(archive.read(base + 'Resources/' + info['CFBundleIconFile'])[:4], b'icns')
+                        for locale, label, text in [('en', 'Raytone Setup', 'Wi-Fi'), ('zh-Hans', 'Raytone 模型配置', '授权模型')]:
+                            resource = base + 'Resources/' + locale + '.lproj/InfoPlist.strings'
+                            values = plistlib.loads(archive.read(resource))
+                            self.assertEqual(values['CFBundleDisplayName'], label)
+                            self.assertIn(text, values['NSLocalNetworkUsageDescription'])
+                            self.assertEqual(archive.getinfo(resource).external_attr >> 16, 0o100644)
                         entry = base + 'MacOS/' + info['CFBundleExecutable']
                         self.assertEqual([i.filename for i in archive.infolist() if (i.external_attr >> 16) & 0o111], [entry])
                         binary = archive.read(entry)
@@ -67,6 +73,33 @@ class StandaloneSetup(unittest.TestCase):
                             self.assertEqual(offset % (1 << align), 0)
                             self.assertLessEqual(offset + size, len(binary))
                             self.assertEqual(struct.unpack_from('<II', binary, offset), (0xfeedfacf, cpu))
+
+    def test_windows_release_binds_verified_digest_and_exact_build(self):
+        with tempfile.TemporaryDirectory() as temp:
+            exe = Path(temp) / 'setup.exe'
+            pe = 128
+            unsigned = bytearray(512)
+            struct.pack_into('<I', unsigned, 60, pe)
+            unsigned[pe:pe+6] = bytes.fromhex('504500006486')
+            signed = unsigned + struct.pack('<IHH8s', 16, 0x200, 2, b'fixture')
+            struct.pack_into('<I', signed, pe+88, 123)
+            struct.pack_into('<II', signed, pe+168, len(unsigned), 16)
+            exe.write_bytes(signed)
+            digest = hashlib.sha256(signed).hexdigest()
+            self.assertEqual(windows_release(exe, digest, unsigned), signed)
+            for index in range(len(signed)):
+                changed = signed.copy()
+                changed[index] ^= 1
+                exe.write_bytes(changed)
+                with self.assertRaises(ValueError):
+                    windows_release(exe, digest, unsigned)
+                if index < len(unsigned) and not pe+88 <= index < pe+92:
+                    with self.assertRaises(ValueError):
+                        windows_release(exe, hashlib.sha256(changed).hexdigest(), unsigned)
+            for invalid in [unsigned, signed[:-1], signed + b'extra']:
+                exe.write_bytes(invalid)
+                with self.assertRaises(ValueError):
+                    windows_release(exe, hashlib.sha256(invalid).hexdigest(), unsigned)
 
     def test_standalone_without_external_runtime(self):
         requests = []
@@ -102,18 +135,19 @@ class StandaloneSetup(unittest.TestCase):
             app = folder / "测试 user's setup (1)"
             compile_setup(app, overlay=overlay)
             (folder / '.env').write_text('XDG_CONFIG_HOME=/invalid\n')
-            for proxy_var in ['HTTP_PROXY', 'http_proxy']:
+            for proxy_var, language in [('HTTP_PROXY', 'zh-CN'), ('http_proxy', 'en')]:
+                english = language == 'en'
                 home = folder / proxy_var.replace('HTTP', 'upper').replace('http', 'lower')
                 home.mkdir()
                 conf = home / '.config/opencode/opencode.json'
                 conf.parent.mkdir(parents=True)
                 conf.write_text('{"username":"demo"}')
-                env = {'PATH': '', 'HOME': str(home), 'USERPROFILE': str(home), 'TMPDIR': temp, 'TERM': 'dumb',
+                env = {'RAYTONE_SETUP_LANG': language, 'PATH': '', 'HOME': str(home), 'USERPROFILE': str(home), 'TMPDIR': temp, 'TERM': 'dumb',
                        'NO_PROXY': 'example.invalid', 'no_proxy': 'example.invalid', proxy_var: f'http://127.0.0.1:{proxy}'}
                 initial = sorted(home.rglob('*'))
                 result = subprocess.run([app, "--cli"], cwd=folder, env=env, input=b'test-only\n', capture_output=True, timeout=10)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn('交互式终端'.encode(), result.stdout)
+                self.assertIn(('interactive terminal' if english else '交互式终端').encode(), result.stdout)
                 self.assertEqual(initial, sorted(home.rglob('*')))
                 for action in ['cancel', 'accept', 'repeat']:
                     master, slave = pty.openpty()
@@ -132,7 +166,7 @@ class StandaloneSetup(unittest.TestCase):
                                         output += chunk
                                 self.assertIn(prompt, output.decode(errors='replace'))
                                 os.write(master, value + b'\r')
-                            respond('输入已隐藏', b'test-onlx\x7fy')
+                            respond('input hidden' if english else '输入已隐藏', b'test-onlx\x7fy')
                             if action != 'repeat':
                                 respond('[y/N]', b'y' if action == 'accept' else b'n')
                             limit = time.monotonic() + 6
@@ -160,7 +194,7 @@ class StandaloneSetup(unittest.TestCase):
                         self.assertEqual(initial, sorted(home.rglob('*')))
                     elif action == 'accept':
                         self.assertIn('local-test-model', conf.read_text())
-                        restore = output.decode().split("恢复命令 ", 1)[1].strip()
+                        restore = output.decode().split("Restore command " if english else "恢复命令 ", 1)[1].strip()
                         self.assertEqual(shlex.split(restore)[:2], [str(app), '--restore'])
                         self.assertNotIn('node.exe', output.decode())
                         written = conf.stat().st_mtime_ns
@@ -169,5 +203,6 @@ class StandaloneSetup(unittest.TestCase):
                         self.assertNotIn(b'[y/N]', output)
                 backup, = (home / '.config/raytone-edge/backups').iterdir()
                 self.assertEqual(shlex.split(restore)[2], str(backup))
-                subprocess.run(shlex.split(restore), env=env, cwd=folder, check=True, timeout=8, capture_output=True)
+                result = subprocess.run(shlex.split(restore), env=env, cwd=folder, check=True, timeout=8, capture_output=True)
+                self.assertIn(('Restored' if english else '已恢复').encode(), result.stdout)
                 self.assertEqual(conf.read_text(), '{"username":"demo"}')

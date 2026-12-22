@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -184,106 +185,110 @@ func servePlayground(w http.ResponseWriter, r *http.Request, peer netip.Addr, ve
 	header.Set("Referrer-Policy", "no-referrer")
 	header.Set("Cross-Origin-Resource-Policy", "same-origin")
 	header.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	lang := portalLanguage(r)
+	text := lang.T
 	fail := func(status int, message string) {
+		header.Set("Content-Language", lang.Lang())
 		playgroundJSON(w, status, map[string]string{"error": message})
 	}
 	if verify == nil || sender == nil {
-		fail(http.StatusNotFound, "当前连接无法使用模型试用。")
+		fail(http.StatusNotFound, text("当前连接无法使用模型试用。", "Model playground is unavailable on this connection."))
 		return
 	}
 	if r.Method != http.MethodPost {
 		header.Set("Allow", http.MethodPost)
-		fail(http.StatusMethodNotAllowed, "请求方式无效。")
+		fail(http.StatusMethodNotAllowed, text("请求方式无效。", "Invalid request method."))
 		return
 	}
 	if r.URL == nil || r.URL.EscapedPath() != "/playground" || r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.Fragment != "" || r.URL.IsAbs() {
-		fail(http.StatusNotFound, "请求地址无效。")
+		fail(http.StatusNotFound, text("请求地址无效。", "Invalid request address."))
 		return
 	}
 	origins := r.Header.Values("Origin")
 	if r.TLS != nil || r.Host != lanAddress || len(origins) != 1 || origins[0] != lanOrigin {
-		fail(http.StatusForbidden, "请求来源无效。")
+		fail(http.StatusForbidden, text("请求来源无效。", "Invalid request origin."))
 		return
 	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		fail(http.StatusForbidden, "请求来源无效。")
+		fail(http.StatusForbidden, text("请求来源无效。", "Invalid request origin."))
 		return
 	}
 	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" && mode != "cors" && mode != "same-origin" {
-		fail(http.StatusForbidden, "请求来源无效。")
+		fail(http.StatusForbidden, text("请求来源无效。", "Invalid request origin."))
 		return
 	}
 	if dest := r.Header.Get("Sec-Fetch-Dest"); dest != "" && dest != "empty" {
-		fail(http.StatusForbidden, "请求来源无效。")
+		fail(http.StatusForbidden, text("请求来源无效。", "Invalid request origin."))
 		return
 	}
 	if r.Header.Get("Purpose") != "" || r.Header.Get("Sec-Purpose") != "" {
-		fail(http.StatusForbidden, "请求来源无效。")
+		fail(http.StatusForbidden, text("请求来源无效。", "Invalid request origin."))
 		return
 	}
 	if ref := r.Header.Get("Referer"); ref != "" {
 		u, err := url.Parse(ref)
 		if err != nil || u.Scheme != "http" || u.Host != lanAddress || u.User != nil || u.Opaque != "" {
-			fail(http.StatusForbidden, "请求来源无效。")
+			fail(http.StatusForbidden, text("请求来源无效。", "Invalid request origin."))
 			return
 		}
 	}
 	if len(r.Header.Values("Content-Encoding")) != 0 {
-		fail(http.StatusUnsupportedMediaType, "请求格式无效。")
+		fail(http.StatusUnsupportedMediaType, text("请求格式无效。", "Invalid request format."))
 		return
 	}
 	types := r.Header.Values("Content-Type")
 	if len(types) != 1 {
-		fail(http.StatusUnsupportedMediaType, "请求格式无效。")
+		fail(http.StatusUnsupportedMediaType, text("请求格式无效。", "Invalid request format."))
 		return
 	}
 	media, _, err := mime.ParseMediaType(types[0])
 	if err != nil || media != "application/json" {
-		fail(http.StatusUnsupportedMediaType, "请求格式无效。")
+		fail(http.StatusUnsupportedMediaType, text("请求格式无效。", "Invalid request format."))
 		return
 	}
 	proofs := r.Header.Values("X-Edge-Playground")
 	if len(proofs) != 1 || len(proofs[0]) < 16 || len(proofs[0]) > 128 {
-		fail(http.StatusUnauthorized, "试用页面已失效，请刷新后重试。")
+		fail(http.StatusUnauthorized, text("试用页面已失效，请刷新后重试。", "The playground page has expired. Refresh and try again."))
 		return
 	}
 	if r.ContentLength > playgroundBodyLimit {
-		fail(http.StatusRequestEntityTooLarge, "请求内容过大。")
+		fail(http.StatusRequestEntityTooLarge, text("请求内容过大。", "Request body is too large."))
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, playgroundBodyLimit))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			fail(http.StatusRequestEntityTooLarge, "请求内容过大。")
+			fail(http.StatusRequestEntityTooLarge, text("请求内容过大。", "Request body is too large."))
 		} else {
-			fail(http.StatusBadRequest, "请求内容读取失败。")
+			fail(http.StatusBadRequest, text("请求内容读取失败。", "Failed to read request body."))
 		}
 		return
 	}
 	if r.ContentLength >= 0 && int64(len(data)) != r.ContentLength {
-		fail(http.StatusBadRequest, "请求内容不完整。")
+		fail(http.StatusBadRequest, text("请求内容不完整。", "Incomplete request body."))
 		return
 	}
+	invalidInput := text("请输入有效的模型和问题，问题不超过 2000 个字符。", fmt.Sprintf("Enter a valid model and question (up to %d characters).", agentapi.PlaygroundMaxPrompt))
 	if !utf8.Valid(data) {
-		fail(http.StatusBadRequest, "请输入有效的模型和问题，问题不超过 2000 个字符。")
+		fail(http.StatusBadRequest, invalidInput)
 		return
 	}
 	input, ok := decodePlaygroundInput(data)
 	if !ok || strings.TrimSpace(input.Model) == "" || len(input.Model) > 256 || strings.TrimSpace(input.Prompt) == "" || !utf8.ValidString(input.Prompt) || utf8.RuneCountInString(input.Prompt) > agentapi.PlaygroundMaxPrompt {
-		fail(http.StatusBadRequest, "请输入有效的模型和问题，问题不超过 2000 个字符。")
+		fail(http.StatusBadRequest, invalidInput)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	st, status, code := verify(ctx, peer, proofs[0])
 	cancel()
 	if status != 0 {
-		fail(status, playgroundMessage(code))
+		fail(status, playgroundMessage(lang, code))
 		return
 	}
 	reply, status, code := sender.Playground(r.Context(), st, input.Model, input.Prompt)
 	if status != 0 && status != http.StatusOK {
-		fail(status, playgroundMessage(code))
+		fail(status, playgroundMessage(lang, code))
 		return
 	}
 	playgroundJSON(w, http.StatusOK, reply)
@@ -343,28 +348,39 @@ func (b *service) playgroundRelease(id string) {
 	}
 }
 
-func playgroundMessage(code string) string {
+func playgroundMessage(lang portalLocale, code string) string {
+	text := lang.T
 	switch code {
 	case "proof_invalid":
-		return "试用页面已失效，请刷新后重试。"
+		return text("试用页面已失效，请刷新后重试。", "The playground page has expired. Refresh and try again.")
 	case "session_changed", "not_authorized", "wifi_binding_required":
-		return "当前连接或账号状态已变化，请确认 Wi-Fi 连接后刷新页面。"
+		return text("当前连接或账号状态已变化，请确认 Wi-Fi 连接后刷新页面。", "The connection or account state has changed. Check your Wi-Fi connection and refresh the page.")
 	case "resolve_failed":
-		return "暂时无法验证当前连接，请稍后重试。"
+		return text("暂时无法验证当前连接，请稍后重试。", "Unable to verify this connection right now. Please try again later.")
 	case "model_forbidden", "policy_changed":
-		return "该模型当前不可用，请重新选择模型。"
+		return text("该模型当前不可用，请重新选择模型。", "This model is currently unavailable. Select another model.")
 	case "daily_budget":
-		return "今日额度不足，无法继续试用。"
-	case "edge_busy", "rate_limited":
-		return "当前试用请求较多，请稍后再试。"
+		return text("今日额度不足，无法继续试用。", "Daily quota is insufficient for this playground request.")
+	case "edge_busy":
+		return text(
+			fmt.Sprintf("整机已有 %d 个模型请求正在处理，请稍后再试。", agentapi.MaxConcurrent),
+			fmt.Sprintf("The router is already handling %d model requests. Please try again later.", agentapi.MaxConcurrent),
+		)
+	case "account_busy":
+		return text(
+			fmt.Sprintf("你的账号已有 %d 个模型请求正在处理，请稍后再试。", agentapi.MaxConcurrentPerAccount),
+			fmt.Sprintf("Your account already has %d model requests in progress. Please try again later.", agentapi.MaxConcurrentPerAccount),
+		)
+	case "rate_limited":
+		return text("当前试用请求较多，请稍后再试。", "Too many playground requests right now. Please try again later.")
 	case "gateway_unavailable", "upstream_unavailable", "ledger_unavailable":
-		return "模型服务暂时不可用，请稍后重试。"
+		return text("模型服务暂时不可用，请稍后重试。", "The model service is temporarily unavailable. Please try again later.")
 	case "request_timeout":
-		return "模型响应超时，请稍后重试。"
+		return text("模型响应超时，请稍后重试。", "The model response timed out. Please try again later.")
 	case "upstream_error":
-		return "模型响应异常，请稍后重试。"
+		return text("模型响应异常，请稍后重试。", "The model returned an invalid response. Please try again later.")
 	case "invalid_request":
-		return "请输入有效的模型和问题。"
+		return text("请输入有效的模型和问题。", "Enter a valid model and question.")
 	}
-	return "试用失败，请稍后重试。"
+	return text("试用失败，请稍后重试。", "Playground failed. Please try again later.")
 }

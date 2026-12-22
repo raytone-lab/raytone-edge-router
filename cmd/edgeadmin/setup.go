@@ -216,18 +216,18 @@ func setupHandler(resolve setupResolve, allowed func(agentapi.Station) bool) htt
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		if resolve == nil || allowed == nil {
-			http.Error(w, "暂时无法读取账号，请稍后重试。", http.StatusServiceUnavailable)
+			http.Error(w, portalLanguage(r).T("暂时无法读取账号，请稍后重试。", "Unable to read your account. Please try again later."), http.StatusServiceUnavailable)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
 		st, err := resolve(ctx, peer)
 		if err != nil || ctx.Err() != nil {
-			http.Error(w, "暂时无法读取账号，请稍后重试。", http.StatusServiceUnavailable)
+			http.Error(w, portalLanguage(r).T("暂时无法读取账号，请稍后重试。", "Unable to read your account. Please try again later."), http.StatusServiceUnavailable)
 			return
 		}
 		if !allowed(st) {
-			http.Error(w, "当前连接没有可用模型。", http.StatusForbidden)
+			http.Error(w, portalLanguage(r).T("当前连接没有可用模型。", "No models are available on this connection."), http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Content-Disposition", `attachment; filename="`+download.Filename+`"`)

@@ -18,10 +18,13 @@ header>div{width:min(96%,980px);height:62px;margin:auto;padding:0 12px}
 .brand{font-size:18px;font-weight:650;letter-spacing:-.5px}
 .brand svg{width:32px;height:32px}
 .brand small{border-left:1px solid #c9cfda;padding-left:12px;margin-left:4px;font-size:13px;font-weight:500;letter-spacing:0}
+.header-actions{display:flex;align-items:center;gap:4px;flex:none;margin-left:auto}
+#language{padding:5px 10px;min-height:32px;font-size:12px}
 main{max-width:668px;width:94%;margin:clamp(28px,9vh,98px) auto 48px}
 .steps{margin:0 auto 22px;max-width:440px;gap:16px;padding:0 8px}
 .steps i{flex:1;height:1px;background:#c5cedf}
 .stage{color:var(--muted);font-size:13px;gap:7px;font-weight:500}
+.stage strong{font-weight:inherit}
 .stage span{border-radius:50%;width:24px;text-align:center;font:600 12px/24px system-ui;background:#ffffffcf;border:1px solid var(--edge)}
 .stage[aria-current]{color:var(--navy);font-weight:650}
 .stage[aria-current] span{background:var(--navy);color:white}
@@ -66,37 +69,39 @@ summary{cursor:pointer;font-size:13px;font-weight:550}
 #result:empty{display:none}
 #codex small{display:block;margin:6px 0 15px}
 @media(max-width:560px){article{padding:22px 18px}h1{font-size:20px}.stage{gap:4px;font-size:12px}.steps{gap:6px}.brand small{font-size:12px}.primary{padding-inline:14px}}
+@media(max-width:440px){.brand small{display:none}.stage span{flex:none}.stage{line-height:1.3}.client .row{flex-wrap:wrap}}
+@media(max-width:380px){header>div{padding:0 8px}.brand{font-size:16px;gap:6px}.brand svg{width:26px;height:26px}.brand small{padding-left:8px;margin-left:0;font-size:11px}button{padding:8px 11px}.primary{padding-inline:12px}#language{padding:6px 8px}.header-actions{gap:2px}}
 </style>
 <script src="/app.js" defer></script>
 </head>
 <body>
-<header><div><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><path d="M14 3h12M7 9h16M3 15h24M2 21h13M3 27h21M8 33h9M15 38h10"/><path stroke="var(--gold)" d="M29 9h3M33 15h4M21 21h17M30 27h7M23 33h9"/></svg>Raytone<small>模型客户端配置</small></div><button class="text" id="exit">退出向导</button></div></header>
+<header><div><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><path d="M14 3h12M7 9h16M3 15h24M2 21h13M3 27h21M8 33h9M15 38h10"/><path stroke="var(--gold)" d="M29 9h3M33 15h4M21 21h17M30 27h7M23 33h9"/></svg>Raytone<small id="brandSub">模型客户端配置</small></div><div class="header-actions"><button type="button" id="language" aria-label="切换到英文">English</button><button type="button" class="text" id="exit">退出向导</button></div></div></header>
 <main>
-<div class="steps" id="steps"><div class="stage" aria-current="step"><span>1</span>连接路由器</div><i></i><div class="stage"><span>2</span>预览改动</div><i></i><div class="stage"><span>3</span>完成</div></div>
+<div class="steps" id="steps"><div class="stage" aria-current="step"><span>1</span><strong data-stage="1">连接路由器</strong></div><i></i><div class="stage"><span>2</span><strong data-stage="2">预览改动</strong></div><i></i><div class="stage"><span>3</span><strong data-stage="3">完成</strong></div></div>
 <article>
 <h1 id="title" tabindex="-1">连接你的 Raytone 路由器</h1>
 <p id="intro">输入连接当前 Wi-Fi 时使用的个人密码，查看可用模型和本机客户端。</p>
 <form id="login" autocomplete="off">
-<label for="password">个人 Wi-Fi 密码</label>
+<label for="password" id="pwLabel">个人 Wi-Fi 密码</label>
 <div class="field"><input type="password" id="password" placeholder="输入个人密码" required maxlength="512" autocomplete="off" spellcheck="false"><button type="button" id="show" class="text" aria-pressed="false">显示</button></div>
-<div class="notice"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span>请确认已连接可信 Wi-Fi。程序通过局域网 HTTP 向 ` + host + ` 校验密码。预览时不会修改配置。</span></div>
-<div class="actions"><button type="button" class="text" id="backups">恢复本机备份</button><button class="primary">检测客户端</button></div>
+<div class="notice"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span id="loginNotice" data-host="` + host + `"></span></div>
+<div class="actions"><button type="button" class="text" id="backups">恢复本机备份</button><button class="primary" id="detect">检测客户端</button></div>
 </form>
 <section id="choose" hidden>
-<label for="history">备份时间（本地时间）</label><select id="history"></select>
-<div class="actions"><button data-cancel>返回</button><button id="inspect" class="primary">查看恢复内容</button></div>
+<label for="history" id="chooseLabel">备份时间（本地时间）</label><select id="history"></select>
+<div class="actions"><button type="button" data-cancel="back">返回</button><button type="button" id="inspect" class="primary">查看恢复内容</button></div>
 </section>
 <section id="review" hidden>
 <details id="models"><summary id="model-count"></summary><div id="ids"></div></details>
-<div id="codex" hidden><label for="choice">Codex 默认模型</label><select id="choice"></select><small>选择路由器模型会切换普通 Codex 的供应商。原模型会保留，使用原供应商时请另开 codex -p original。</small></div>
+<div id="codex" hidden><label for="choice" id="codexLabel">Codex 默认模型</label><select id="choice"></select><small id="codexHint">选择路由器模型会切换普通 Codex 的供应商。原模型会保留，使用原供应商时请另开 codex -p original。</small></div>
 <div id="clients"></div>
 <div class="notice" id="warning"></div>
-<div class="actions"><button data-cancel>取消</button><button class="primary" id="apply">确认配置</button></div>
+<div class="actions"><button type="button" data-cancel="cancel">取消</button><button type="button" class="primary" id="apply">确认配置</button></div>
 </section>
 <section id="done" hidden>
 <div id="result"></div>
 <div id="tips"></div>
-<div class="actions"><button data-cancel>返回首页</button><button class="primary" id="finish">完成并退出</button></div>
+<div class="actions"><button type="button" data-cancel="home">返回首页</button><button type="button" class="primary" id="finish">完成并退出</button></div>
 </section>
 <div role="alert" id="alert"></div><div role="status" id="busy" hidden>正在处理，请稍候…</div>
 </article>
@@ -110,35 +115,82 @@ const $=id=>document.getElementById(id);
 const token=location.hash.slice(1);
 const expires=Date.now()+14*60*1000;
 history.replaceState(null,'','/');
-let busy=false,closed=false,restoring=false,ticket='',picked='',preview=[];
 const post=(action,data={})=>fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Raytone-Session':token},body:JSON.stringify({Action:action,...data}),credentials:'omit',keepalive:action==='close'});
-function mask(){
-  $('password').type='password';
-  $('show').textContent='显示';
-  $('show').setAttribute('aria-pressed','false');
+const messages={
+  'zh-CN':{
+    sub:'模型客户端配置',title:'模型客户端配置 · Raytone',exit:'退出向导',lang:'English',langAria:'切换到英文',busy:'正在处理，请稍候…',footer:'向导只在本机运行，关闭页面后自动退出',
+    s1:'连接路由器',s2:'预览改动',s3:'完成',
+    loginTitle:'连接你的 Raytone 路由器',loginIntro:'输入连接当前 Wi-Fi 时使用的个人密码，查看可用模型和本机客户端。',
+    pwLabel:'个人 Wi-Fi 密码',pwPlaceholder:'输入个人密码',show:'显示',hide:'隐藏',
+    loginNotice:'请确认已连接可信 Wi-Fi。程序通过局域网 HTTP 向 {host} 校验密码。预览时不会修改配置。',
+    backups:'恢复本机备份',detect:'检测客户端',historyLabel:'备份时间（本地时间）',inspect:'查看恢复内容',
+    codexLabel:'Codex 默认模型',codexHint:'选择路由器模型会切换普通 Codex 的供应商。原模型会保留，使用原供应商时请另开 codex -p original。',
+    back:'返回',cancel:'取消',apply:'确认配置',confirmRestore:'确认恢复',finish:'完成并退出',home:'返回首页',
+    files:n=>'查看 '+n+' 个文件',fileCount:n=>'本次将修改 '+n+' 个文件。请确认下方内容。',
+    noChanges:'当前没有需要写入的更改。',noClients:'未检测到支持的客户端。请先安装并启动客户端，再返回重试。',
+    restoreTitle:'确认要恢复的文件',reviewTitle:'检查客户端配置',restoreWarn:'将还原以下文件并移除当时新增的文件。如有后续修改，程序会停止恢复。',configWarn:'写入前会备份原文件。个人 Wi-Fi 密码将以明文保存在本机配置或启动器凭据中，请勿分享。',
+    models:n=>'可用模型（'+n+'）',keepDefault:'保留当前默认设置',
+    doneTimeout:'本次配置已超时',doneConnect:'本次连接已结束',doneExit:'配置向导已退出',doneBad:'请从配置程序打开向导',doneClose:'可以关闭此页面。如需继续，请重新打开配置程序。',
+    doneRestored:'已恢复原配置',doneWritten:'客户端配置完成',donePartial:'仅完成部分操作',doneFail:'未能完成操作',
+    doneRestoredLine:n=>'已恢复 '+n+' 个文件。'+(n?'请重新打开相关客户端。':''),
+    doneWrittenLine:n=>'已写入 '+n+' 个文件。'+(n?'请重新打开相关客户端。':''),
+    backupDir:'备份目录',noBackups:'本机还没有配置备份。',
+    chooseTitle:'恢复本机备份',chooseIntro:'请选择要撤销的配置记录。若有多次更改，请从最新一次开始。',
+    status:{'已跳过':'已跳过','手动配置':'手动配置','无需修改':'无需修改','待写入':'待写入','恢复原文件':'恢复原文件','移除新增文件':'移除新增文件'}
+  },
+  en:{
+    sub:'Client setup',title:'Client setup · Raytone',exit:'Exit wizard',lang:'中文',langAria:'Switch to Chinese',busy:'Working…',footer:'The wizard runs locally and exits when this page closes',
+    s1:'Connect',s2:'Review',s3:'Done',
+    loginTitle:'Connect to your Raytone router',loginIntro:'Enter your personal Wi-Fi password to see available models and the clients installed on this computer.',
+    pwLabel:'Personal Wi-Fi password',pwPlaceholder:'Enter personal password',show:'Show',hide:'Hide',
+    loginNotice:'Use only trusted Wi-Fi. The wizard verifies your password over HTTP at {host}. Previewing changes leaves your files untouched.',
+    backups:'Restore local backup',detect:'Detect clients',historyLabel:'Backup time (local time)',inspect:'View restore details',
+    codexLabel:'Default Codex model',codexHint:'Selecting a router model changes the default provider for Codex. Your original model is kept. Run codex -p original to use the original provider.',
+    back:'Back',cancel:'Cancel',apply:'Apply configuration',confirmRestore:'Confirm restore',finish:'Finish and exit',home:'Back to start',
+    files:n=>'View '+n+(n===1?' file':' files'),
+    fileCount:n=>n===1?'1 file will be changed. Please confirm the details below.':n+' files will be changed. Please confirm the details below.',
+    noChanges:'There are no changes to write.',noClients:'No supported clients found. Install and launch a client, then come back and try again.',
+    restoreTitle:'Confirm files to restore',reviewTitle:'Review client configuration',restoreWarn:'This will restore the original files and remove files created during setup. If a file has changed since then, the restore will stop.',configWarn:'Original files are backed up before writing. Your personal Wi-Fi password is stored in plain text in local configuration files or launcher credentials. Do not share it.',
+    models:n=>'Available models ('+n+')',keepDefault:'Keep current default',
+    doneTimeout:'This setup has timed out',doneConnect:'The connection has ended',doneExit:'The setup wizard has exited',doneBad:'Open the wizard from the setup program',doneClose:'You can close this page. To continue, reopen the setup program.',
+    doneRestored:'Configuration restored',doneWritten:'Client configuration complete',donePartial:'Only part of the operation completed',doneFail:'The operation could not be completed',
+    doneRestoredLine:n=>n+(n===1?' file has':' files have')+' been restored.'+(n?' Restart the affected clients.':''),
+    doneWrittenLine:n=>n+(n===1?' file has':' files have')+' been written.'+(n?' Restart the affected clients.':''),
+    backupDir:'Backup directory',noBackups:'No configuration backups on this computer yet.',
+    chooseTitle:'Restore local backup',chooseIntro:'Choose the configuration record to undo. If there were multiple changes, start from the most recent one.',
+    status:{'已跳过':'Skipped','手动配置':'Manual setup','无需修改':'Up to date','待写入':'Ready to write','恢复原文件':'Restore original','移除新增文件':'Remove new file'}
+  }
+};
+const preference='raytone_setup_lang=';
+function detectLanguage(){
+  try{
+    const value=document.cookie.split(';').map(s=>s.trim()).find(s=>s.startsWith(preference))?.slice(preference.length);
+    if(value==='en'||value==='zh-CN')return value;
+  }catch{}
+  for(const tag of [...(navigator.languages||[]),navigator.language]){
+    if(/^en(-[a-z0-9]{1,8})*$/i.test(tag))return 'en';
+    if(/^zh(-[a-z0-9]{1,8})*$/i.test(tag))return 'zh-CN';
+  }
+  return 'zh-CN';
 }
-function screen(name,title,intro,stage){
-  for(const id of ['login','choose','review','done']) $(id).hidden=id!==name;
-  $('steps').hidden=!stage;
-  document.querySelectorAll('.stage').forEach((el,i)=>{
-    if(i+1===stage) el.setAttribute('aria-current','step');
-    else el.removeAttribute('aria-current');
-  });
-  $('title').textContent=title;
-  $('intro').textContent=intro;
-  $('title').focus();
+let lang=detectLanguage();
+const dict=()=>messages[lang];
+const localized=(item,key)=>lang==='en'&&item['English'+key]||item[key];
+let busy=false,closed=false,restoring=false,picked='',view='login';
+let preview=null,result=null,activeError=null;
+function backupDate(name){
+  const m=/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-.+$/.exec(name);
+  if(!m)return name;
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]));
+  if(isNaN(d.getTime()))return name;
+  return d.toLocaleString(lang==='en'?'en-US':'zh-CN');
 }
-function end(message){
-  closed=true;
-  $('password').value='';
-  $('exit').hidden=true;
-  document.querySelector('footer').hidden=true;
-  screen('',message,'可以关闭此页面。如需继续，请重新打开配置程序。',0);
-}
+
 async function request(action,data,success){
   if(busy||closed)return;
-  if(Date.now()>=expires)return end('本次配置已超时');
+  if(Date.now()>=expires)return end('doneTimeout');
   busy=true;
+  activeError=null;
   $('alert').textContent='';
   $('busy').hidden=false;
   const controls=document.querySelectorAll('button:not(:disabled),select:not(:disabled),input:not(:disabled)');
@@ -148,13 +200,14 @@ async function request(action,data,success){
     if(!response.ok)throw Error();
     const v=await response.json();
     if(v.Error && action!=='apply'){
-      $('alert').textContent=v.Error;
+      activeError=v;
+      renderError();
       if(action==='codex') $('choice').value=picked;
       return;
     }
     success(v);
   }catch{
-    end('本次连接已结束');
+    end('doneConnect');
   }finally{
     $('busy').hidden=true;
     controls.forEach(b=>b.disabled=false);
@@ -167,98 +220,173 @@ function element(tag,text,cls=''){
   el.className=cls;
   return el;
 }
-function clients(list,summary=false){
-  const target=$(summary?'tips':'clients');
+
+function renderClients(clientItems,summary=false){
+  const target=summary?$('tips'):$('clients');
+  const expanded=Array.from(target.querySelectorAll('details'),el=>el.open);
+  let index=0;
   target.replaceChildren();
-  for(const item of list){
+  for(const item of clientItems){
     if(summary && (!item.Hint||item.Status==='已跳过'))continue;
     const box=element('div','','client');
     const row=element('div','','row');
-    row.append(element('h2',item.Name));
+    row.append(element('h2',localized(item,'Name')));
     if(!summary){
       const color=item.Status==='已跳过'||item.Status==='手动配置'?'warn':item.Status==='无需修改'?'ok':'';
-      row.append(element('span',item.Status,'badge '+color));
+      row.append(element('span',dict().status[item.Status]||item.Status,'badge '+color));
     }
     box.append(row);
-    if(item.Hint)box.append(element('small',item.Hint));
+    const hint=localized(item,'Hint');
+    if(hint)box.append(element('small',hint));
     if(!summary && item.Paths){
       const detail=element('details','');
-      detail.append(element('summary','查看 '+item.Paths.length+' 个文件'));
+      detail.open=!!expanded[index++];
+      detail.append(element('summary',dict().files(item.Paths.length)));
       for(const path of item.Paths) detail.append(element('div',path));
       box.append(detail);
     }
     target.append(box);
   }
 }
+
+function renderError(){
+  $('alert').textContent=activeError==='noBackups'?dict().noBackups:activeError?localized(activeError,'Error'):'';
+}
+function renderPassword(){
+  const shown=$('password').type==='text';
+  $('show').textContent=shown?dict().hide:dict().show;
+  $('show').setAttribute('aria-pressed',String(shown));
+}
+function render(){
+  const d=dict();
+  document.documentElement.lang=lang;
+  document.title=d.title;
+  $('brandSub').textContent=d.sub;
+  $('language').textContent=d.lang;
+  $('language').title=d.langAria;
+  $('language').setAttribute('aria-label',d.langAria);
+  for(const id of ['exit','backups','detect','inspect','codexLabel','codexHint','pwLabel','finish','busy']) $(id).textContent=d[id];
+  $('password').placeholder=d.pwPlaceholder;
+  $('loginNotice').textContent=d.loginNotice.replace('{host}',$('loginNotice').dataset.host);
+  $('chooseLabel').textContent=d.historyLabel;
+  document.querySelector('footer').textContent=d.footer;
+  for(const b of document.querySelectorAll('[data-cancel]'))b.textContent=d[b.dataset.cancel];
+  for(const b of document.querySelectorAll('[data-stage]'))b.textContent=d['s'+b.dataset.stage];
+  renderPassword();
+  renderError();
+  let title=d[view+'Title'],intro=d[view+'Intro'];
+  if(closed){
+    title=d[view];
+    intro=d.doneClose;
+  }else if(view==='choose'){
+    for(const option of $('history').options)option.textContent=backupDate(option.value)+'  ·  '+option.value.slice(-6);
+  }else if(view==='review'){
+    const clients=preview.Clients||[];
+    title=restoring?d.restoreTitle:d.reviewTitle;
+    intro=!clients.length?d.noClients:preview.Count?d.fileCount(preview.Count):d.noChanges;
+    $('apply').textContent=restoring?d.confirmRestore:d.apply;
+    $('warning').textContent=restoring?d.restoreWarn:d.configWarn;
+    if(!restoring){
+      $('model-count').textContent=d.models(preview.Models.length);
+      if(preview.Codex)$('choice').options[0].textContent=d.keepDefault;
+    }
+    renderClients(clients);
+  }else if(view==='done'){
+    title=result.Error?(result.Count?d.donePartial:d.doneFail):restoring?d.doneRestored:d.doneWritten;
+    intro=restoring?d.doneRestoredLine(result.Count):d.doneWrittenLine(result.Count);
+    $('result').textContent=result.Backup?d.backupDir+'\n'+result.Backup:'';
+    renderClients(restoring||result.Error?[]:preview.Clients||[],true);
+  }
+  $('title').textContent=title;
+  $('intro').textContent=intro;
+}
+function screen(name,stage=0){
+  view=name;
+  for(const id of ['login','choose','review','done'])$(id).hidden=id!==name;
+  $('steps').hidden=!stage;
+  document.querySelectorAll('.stage').forEach((el,i)=>{
+    if(i+1===stage)el.setAttribute('aria-current','step');
+    else el.removeAttribute('aria-current');
+  });
+  render();
+  $('title').focus();
+}
+function clearInput(){
+  $('password').value='';
+  $('password').type='password';
+  renderPassword();
+}
+function reset(){
+  clearInput();
+  restoring=false;
+  picked='';
+  preview=result=activeError=null;
+  for(const id of ['history','choice','ids','clients','result','tips'])$(id).replaceChildren();
+  $('models').open=false;
+}
+function end(key){
+  closed=true;
+  reset();
+  $('exit').hidden=true;
+  document.querySelector('footer').hidden=true;
+  screen(key);
+}
 function review(v){
-  ticket=v.Ticket;
-  preview=v.Clients||[];
+  preview=v;
   $('models').hidden=restoring;
   $('codex').hidden=!v.Codex;
   if(!restoring){
-    $('model-count').textContent='可用模型（'+v.Models.length+'）';
     $('ids').replaceChildren(...v.Models.map(id=>element('span',id)));
     if(v.Codex){
-      $('choice').replaceChildren(new Option('保留当前默认设置',''),...v.Models.map(id=>new Option(id,id)));
+      $('choice').replaceChildren(new Option(dict().keepDefault,''),...v.Models.map(id=>new Option(id,id)));
       $('choice').value=picked;
     }
   }
-  clients(preview);
   $('apply').hidden=!v.Count;
-  $('apply').textContent=restoring?'确认恢复':'确认配置';
   $('warning').hidden=!v.Count;
-  $('warning').textContent=restoring?'将还原以下文件并移除当时新增的文件。如有后续修改，程序会停止恢复。':'写入前会备份原文件。个人 Wi-Fi 密码将以明文保存在本机配置或启动器凭据中，请勿分享。';
-  let line=v.Count?'本次将修改 '+v.Count+' 个文件。请确认下方内容。':'当前没有需要写入的更改。';
-  if(!preview.length)line='未检测到支持的客户端。请先安装并启动客户端，再返回重试。';
-  screen('review',restoring?'确认要恢复的文件':'检查客户端配置',line,restoring?0:2);
+  screen('review',restoring?0:2);
 }
+$('language').onclick=()=>{
+  lang=lang==='en'?'zh-CN':'en';
+  try{document.cookie=preference+lang+'; Path=/; Max-Age=31536000; SameSite=Lax'}catch{}
+  render();
+};
 $('show').onclick=()=>{
-  if($('password').type==='text')return mask();
-  $('password').type='text';
-  $('show').textContent='隐藏';
-  $('show').setAttribute('aria-pressed','true');
+  const input=$('password');
+  input.type=input.type==='text'?'password':'text';
+  renderPassword();
 };
 $('login').onsubmit=e=>{
   e.preventDefault();
-  const password=$('password').value;
-  $('password').value='';
-  mask();
-  restoring=false;
-  picked='';
-  request('preview',{Password:password},review);
+  const key=$('password').value;
+  clearInput();
+  request('preview',{Password:key},review);
 };
 $('choice').onchange=()=>{
   const model=$('choice').value;
-  request('codex',{Ticket:ticket,Model:model},v=>{picked=model;review(v)});
+  request('codex',{Ticket:preview.Ticket,Model:model},v=>{picked=model;review(v)});
 };
-$('apply').onclick=()=>request('apply',{Ticket:ticket},v=>{
-  ticket='';
-  const verb=restoring?'恢复':'写入';
-  const title=v.Error?(v.Count?'仅完成部分操作':'未能完成操作'):restoring?'已恢复原配置':'客户端配置完成';
-  screen('done',title,'已'+verb+' '+v.Count+' 个文件。'+(v.Count?'请重新打开相关客户端。':''),restoring?0:3);
-  $('result').textContent=v.Backup?'备份目录\n'+v.Backup:'';
-  $('alert').textContent=v.Error||'';
-  clients(restoring||v.Error?[]:preview,true);
+$('apply').onclick=()=>request('apply',{Ticket:preview.Ticket},v=>{
+  result=v;
+  preview.Ticket='';
+  activeError=v.Error?v:null;
+  screen('done',restoring?0:3);
 });
 $('backups').onclick=()=>request('backups',{},v=>{
   const items=v.Backups||[];
-  if(!items.length){$('alert').textContent='本机还没有配置备份。';return}
-  $('history').replaceChildren(...items.map(name=>{
-    const t=name.replace(/^(....)(..)(..)T(..)(..)(..)Z-.+$/,'$1-$2-$3T$4:$5:$6Z');
-    return new Option(new Date(t).toLocaleString()+'  ·  '+name.slice(-6),name);
-  }));
+  if(!items.length){activeError='noBackups';renderError();return}
+  clearInput();
+  $('history').replaceChildren(...items.map(name=>new Option(name,name)));
   restoring=true;
-  screen('choose','恢复本机备份','请选择要撤销的配置记录。若有多次更改，请从最新一次开始。',0);
+  screen('choose');
 });
 $('inspect').onclick=()=>request('restore',{Backup:$('history').value},review);
 for(const b of document.querySelectorAll('[data-cancel]'))b.onclick=()=>request('reset',{},()=>{
-  preview=[];
-  ticket='';
-  $('password').value='';
-  mask();
-  screen('login','连接你的 Raytone 路由器','输入连接当前 Wi-Fi 时使用的个人密码，查看可用模型和本机客户端。',1);
+  reset();
+  screen('login',1);
 });
-$('exit').onclick=$('finish').onclick=()=>request('close',{},()=>end('配置向导已退出'));
+$('exit').onclick=$('finish').onclick=()=>request('close',{},()=>end('doneExit'));
 window.addEventListener('pagehide',()=>{if(!closed)post('close').catch(()=>{})});
-if(!/^[a-f0-9]{64}$/.test(token))end('请从配置程序打开向导');
-setTimeout(()=>{if(!closed&&!busy)end('本次配置已超时')},expires-Date.now());`
+if(!/^[a-f0-9]{64}$/.test(token))end('doneBad');
+else render();
+setTimeout(()=>{if(!closed&&!busy)end('doneTimeout')},expires-Date.now());`

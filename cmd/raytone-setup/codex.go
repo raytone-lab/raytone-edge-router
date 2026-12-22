@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -119,7 +118,7 @@ func readOriginal(data []byte) ([]catalogModel, error) {
 		Models []catalogModel `json:"models"`
 	}
 	if json.Unmarshal(data, &catalog) != nil || len(catalog.Models) == 0 {
-		return nil, errors.New("原模型目录无效，保留 Codex 配置")
+		return nil, issue("原模型目录无效，保留 Codex 配置", "The original model catalog is invalid. Codex settings were left unchanged.")
 	}
 	var visible []catalogModel
 	for _, m := range catalog.Models {
@@ -236,7 +235,7 @@ func (s system) originalProfile(cfg codexSettings, managed bool) ([]edit, []cata
 		return nil, nil, err
 	}
 	if !original.exists {
-		return nil, nil, errors.New("缺少原模型目录，请先运行一次普通 codex 并打开 /model")
+		return nil, nil, issue("缺少原模型目录，请先运行一次普通 codex 并打开 /model", "The original model catalog is missing. Run codex without a profile and open /model first.")
 	}
 	items, err := readOriginal(original.data)
 	if err != nil {
@@ -244,7 +243,7 @@ func (s system) originalProfile(cfg codexSettings, managed bool) ([]edit, []cata
 	}
 	if cfg.Model == "" {
 		if len(items) == 0 {
-			return nil, nil, errors.New("无法识别原默认模型")
+			return nil, nil, issue("无法识别原默认模型", "Unable to identify the original default model")
 		}
 		cfg.Model = items[0].Slug
 	}
@@ -259,7 +258,7 @@ func (s system) originalProfile(cfg codexSettings, managed bool) ([]edit, []cata
 
 func (s system) codexPlan(models []string, switchDefault bool, preferred string) (plan, error) {
 	if len(models) == 0 || preferred != "" && !slices.Contains(models, preferred) {
-		return plan{}, errors.New("请选择当前账号已授权的模型 ID")
+		return plan{}, issue("请选择当前账号已授权的模型 ID", "Please choose a model ID authorized for this account")
 	}
 	p := plan{name: "Codex", needsKey: true}
 	catalog, err := s.codexEdit("codexCatalog")
@@ -279,7 +278,7 @@ func (s system) codexPlan(models []string, switchDefault bool, preferred string)
 	}
 	var cfg codexSettings
 	if toml.Unmarshal(base.old.data, &cfg) != nil {
-		return p, errors.New("无法安全解析 Codex 配置，已保留")
+		return p, issue("无法安全解析 Codex 配置，已保留", "Could not safely parse the Codex settings. They were left unchanged.")
 	}
 	launch, err := s.prepareLauncher("codex", models[0], nil)
 	if err != nil {
@@ -298,6 +297,7 @@ func (s system) codexPlan(models []string, switchDefault bool, preferred string)
 	}
 	var original []catalogModel
 	p.hint = "专用启动器 " + launch.path
+	p.englishHint = "Dedicated launcher " + launch.path
 	if switchDefault || managed {
 		p.edits, original, err = s.originalProfile(cfg, managed)
 		if err != nil {
@@ -314,6 +314,7 @@ func (s system) codexPlan(models []string, switchDefault bool, preferred string)
 			return p, err
 		}
 		p.hint = "普通 codex 默认走 Raytone Wi-Fi，模型为 " + goal.Model + "。使用原供应商请另开 codex -p original，/model 仅切换模型。"
+		p.englishHint = "Codex will use " + goal.Model + " through Raytone Wi-Fi by default. Run codex -p original to use your original provider. /model only switches models."
 		models = append([]string{goal.Model}, slices.DeleteFunc(slices.Clone(models), func(id string) bool { return id == goal.Model })...)
 	}
 	catalog.data, err = s.mergedCatalog(models, original)
@@ -342,7 +343,7 @@ func (s system) codexPlan(models []string, switchDefault bool, preferred string)
 	return p, nil
 }
 
-func (s system) offerCodexDefault(plans []plan, models []string, in *bufio.Reader, out io.Writer) {
+func (s system) offerCodexDefault(lang language, plans []plan, models []string, in *bufio.Reader, out io.Writer) {
 	if s.platform != "windows" {
 		return
 	}
@@ -350,8 +351,8 @@ func (s system) offerCodexDefault(plans []plan, models []string, in *bufio.Reade
 		if p.name != "Codex" || p.err != nil || slices.ContainsFunc(p.edits, func(e edit) bool { return e.path == s.targets["codexBase"][0] }) {
 			continue
 		}
-		fmt.Fprintln(out, "如需让普通 codex 默认走路由器，请输入上方授权模型 ID。原模型将合并显示，用 codex -p original 切回原供应商。")
-		fmt.Fprint(out, "直接回车保留现有默认配置，仅添加专用启动器。模型 ID ")
+		fmt.Fprintln(out, lang.text("如需让普通 codex 默认走路由器，请输入上方授权模型 ID。原模型将合并显示，用 codex -p original 切回原供应商。", "Enter an authorized model ID to use the router by default in Codex. Your original models will remain listed. Run codex -p original to use your original provider."))
+		fmt.Fprint(out, lang.text("直接回车保留现有默认配置，仅添加专用启动器。模型 ID ", "Press Enter to keep your current default and add only the dedicated launcher. Model ID "))
 		line, err := in.ReadString('\n')
 		id := strings.TrimSpace(line)
 		if err != nil || id == "" {
@@ -359,7 +360,7 @@ func (s system) offerCodexDefault(plans []plan, models []string, in *bufio.Reade
 		}
 		selected, err := s.codexPlan(models, true, id)
 		if err != nil {
-			fmt.Fprintln(out, "保留普通 codex 原配置。", err)
+			fmt.Fprintln(out, lang.text("保留普通 codex 原配置。", "Codex settings were left unchanged."), lang.describe(err))
 			return
 		}
 		plans[i] = selected
@@ -367,13 +368,13 @@ func (s system) offerCodexDefault(plans []plan, models []string, in *bufio.Reade
 	}
 }
 
-func (s system) setCodexDefault(b *batch, in *bufio.Reader, preferred string) error {
+func (s system) setCodexDefault(lang language, b *batch, in *bufio.Reader, preferred string) error {
 	key, err := s.codexEdit("key")
 	if err != nil || !key.old.exists || len(key.old.data) == 0 || len(key.old.data) > 2048 {
-		return errors.New("请先运行一键配置，保存个人凭据")
+		return issue("请先运行一键配置，保存个人凭据", "Run one-click setup first to save personal credentials")
 	}
 	key.data, key.mode = key.old.data, key.old.mode
-	fmt.Println("使用本机已保存的个人 Wi-Fi 凭据向", host, "获取模型，只更新 Codex。")
+	fmt.Printf(lang.text("使用本机已保存的个人 Wi-Fi 凭据向 %s 获取模型，只更新 Codex。\n", "Fetching models from %s with your saved Wi-Fi credentials. Only Codex will be updated.\n"), host)
 	ids, err := s.fetchModels(string(key.data))
 	if err != nil {
 		return err
@@ -382,6 +383,6 @@ func (s system) setCodexDefault(b *batch, in *bufio.Reader, preferred string) er
 	if err != nil {
 		return err
 	}
-	fmt.Println("路由器模型", strings.Join(ids, "、"))
-	return configure(b, []plan{{name: "已保存的个人凭据", providesKey: true, edits: []edit{key}}, p}, in, os.Stdout)
+	fmt.Println(lang.text("路由器模型", "Router models"), strings.Join(ids, lang.text("、", ", ")))
+	return lang.configure(b, []plan{{name: "已保存的个人凭据", providesKey: true, edits: []edit{key}}, p}, in, os.Stdout)
 }

@@ -145,3 +145,12 @@ for(const platform of ['Linux x86_64','Linux aarch64','Linux arm64','']){
 		t.Fatalf("switching systems: %v %s", err, out)
 	}
 }
+
+func TestPortalModelLimits(t *testing.T) {
+	for _, platform := range []string{"windows", "macos", "mobile", "linux", ""} {
+		for _, unavailable := range []bool{true, false} {
+			html := renderLanding(t, userPage{Models: []modelRow{{ID: "demo"}}, Platform: platform, SetupUnavailable: unavailable})
+			wantContains(t, "model limits", html, "整机最多同时处理 8 个模型请求", "每个账号最多 2 个", "超出限制的请求不排队", "可信局域网", "相应的模型供应商")
+		}
+	}
+}

@@ -5,8 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -27,6 +25,8 @@ type desktopRequest struct {
 
 type clientPreview struct {
 	Name, Hint, Status string
+	EnglishName        string `json:",omitempty"`
+	EnglishHint        string `json:",omitempty"`
 	Paths              []string
 }
 
@@ -34,6 +34,7 @@ type desktopView struct {
 	Models, Backups       []string
 	Clients               []clientPreview
 	Ticket, Error, Backup string
+	EnglishError          string `json:",omitempty"`
 	Count                 int
 	Codex                 bool
 }
@@ -77,13 +78,15 @@ var backupName = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{16}$`)
 func (d *desktopSession) preview(p pendingChange) desktopView {
 	v := desktopView{Models: p.models}
 	for _, item := range p.plans {
-		client := clientPreview{Name: item.name, Hint: item.hint, Status: "无需修改"}
+		client := clientPreview{Name: item.name, Hint: item.hint, EnglishHint: item.englishHint, Status: "无需修改"}
 		if item.providesKey {
 			client.Name = "专用启动器的密码文件"
+			client.EnglishName = "Launcher credential file"
 		}
 		switch {
 		case item.err != nil:
 			client.Status, client.Hint = "已跳过", item.err.Error()
+			client.EnglishHint = english.describe(item.err)
 		case len(item.edits) == 0:
 			client.Status = "手动配置"
 		default:
@@ -136,7 +139,7 @@ func (d *desktopSession) handle(q desktopRequest) (desktopView, error) {
 	case "restore":
 		d.pending = pendingChange{}
 		if !backupName.MatchString(q.Backup) {
-			return v, errors.New("请选择本机备份")
+			return v, issue("请选择本机备份", "Please choose a local backup")
 		}
 		dir, m, err := readBackup(root, filepath.Join(root, q.Backup))
 		if err != nil {
@@ -158,7 +161,7 @@ func (d *desktopSession) handle(q desktopRequest) (desktopView, error) {
 	case "preview":
 		d.pending = pendingChange{}
 		if len(q.Password) == 0 || len(q.Password) > 2048 || len([]rune(q.Password)) > 512 || strings.IndexFunc(q.Password, func(r rune) bool { return r < 32 || r == 127 }) >= 0 {
-			return v, errors.New("请输入个人 Wi-Fi 密码")
+			return v, issue("请输入个人 Wi-Fi 密码", "Please enter your personal Wi-Fi password")
 		}
 		ids, err := d.fetch(&d.system, q.Password)
 		if err != nil {
@@ -170,7 +173,7 @@ func (d *desktopSession) handle(q desktopRequest) (desktopView, error) {
 		return d.preview(pendingChange{plans: d.system.plans(ids, q.Password), models: ids}), nil
 	case "codex":
 		if q.Ticket == "" || q.Ticket != p.ticket || p.folder != "" {
-			return v, errors.New("请重新检测客户端")
+			return v, issue("请重新检测客户端", "Scan for clients again.")
 		}
 		for i, item := range p.plans {
 			if item.name != "Codex" || item.err != nil {
@@ -183,10 +186,10 @@ func (d *desktopSession) handle(q desktopRequest) (desktopView, error) {
 			p.plans[i] = choice
 			return d.preview(p), nil
 		}
-		return v, errors.New("未检测到可配置的 Codex")
+		return v, issue("未检测到可配置的 Codex", "No configurable Codex installation was found.")
 	case "apply":
 		if q.Ticket == "" || q.Ticket != p.ticket {
-			return v, errors.New("预览已失效，请重新检测")
+			return v, issue("预览已失效，请重新检测", "This preview has expired. Scan for clients again.")
 		}
 		d.pending = pendingChange{}
 		if p.folder != "" {
@@ -201,7 +204,7 @@ func (d *desktopSession) handle(q desktopRequest) (desktopView, error) {
 		for _, item := range p.plans {
 			for _, file := range item.edits {
 				if err := file.verify(); err != nil {
-					return v, fmt.Errorf("%s %w", item.name, err)
+					return v, item.failure(err)
 				}
 			}
 		}
@@ -213,7 +216,7 @@ func (d *desktopSession) handle(q desktopRequest) (desktopView, error) {
 		}
 		return v, err
 	default:
-		return v, errors.New("不支持此操作")
+		return v, issue("不支持此操作", "This operation is not supported")
 	}
 	return v, nil
 }
@@ -243,7 +246,7 @@ func (d *desktopSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var q desktopRequest
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
 	if err != nil || json.Unmarshal(raw, &q) != nil {
-		http.Error(w, "请求无效", http.StatusBadRequest)
+		http.Error(w, "请求无效 / Invalid request", http.StatusBadRequest)
 		return
 	}
 	d.mu.Lock()
@@ -257,6 +260,7 @@ func (d *desktopSession) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v, err := d.handle(q)
 	if err != nil {
 		v.Error = err.Error()
+		v.EnglishError = english.describe(err)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(v)
@@ -271,7 +275,7 @@ func openDesktop(url string) error {
 			return nil
 		}
 	}
-	return errors.New("请在安装了默认浏览器和 xdg-open 或 gio 的 Linux 桌面上运行")
+	return issue("请在安装了默认浏览器和 xdg-open 或 gio 的 Linux 桌面上运行", "Run on a Linux desktop with a default browser and xdg-open or gio installed")
 }
 
 func runDesktop(s system) error {
