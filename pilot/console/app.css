@@ -103,7 +103,7 @@ dialog:has(.modelList){width:min(820px,95vw)}
 @media(max-width:610px){.modelList label{min-height:36px;padding:6px 9px;font-size:12px}.modelList{gap:6px}}
 .storedKey{margin:18px 0 12px}.storedKey>strong{font-size:14px}
 .keyList{border:1px solid var(--edge);border-radius:10px;margin-top:7px;max-height:min(42vh,405px);overflow:auto;overscroll-behavior:contain}
-.keyRow{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 30px 30px minmax(76px,1fr) 48px 48px 80px;padding:5px 9px;gap:2px;font-size:13px}
+.keyRow{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) max-content 30px minmax(76px,1fr) 48px 48px 80px;padding:5px 9px;gap:2px;font-size:13px}
 .keyRow+.keyRow{border-top:1px solid #e9efee}.keyRow:hover{background:#f7faf9}
 .keyRow button,.keyMore,.addKey{padding:5px;border:0;background:transparent;color:var(--green);font-size:13px;white-space:nowrap}
 .keyRow button:hover,.addKey:hover,.keyMore:hover{background:#e7f5f1}
@@ -111,8 +111,6 @@ dialog:has(.modelList){width:min(820px,95vw)}
 .keyRow .keyMask[aria-pressed=true]{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;background:#e7f5f1}
 .agentUrl{display:flex;align-items:center;gap:5px;margin:10px 0}
 #endpoint{overflow-wrap:anywhere;min-width:0;user-select:all}
-#copyUrl{flex:none;width:30px;border:0;padding:0;border-radius:7px}
-#copyUrl:hover,.keyIcon.copied{background:#e7f5f1;color:var(--green)}
 .keyIcon{display:grid;place-items:center;color:#54716c;height:30px}.keyIcon svg{width:16px;height:16px;stroke:currentColor;stroke-linejoin:round;fill:none;stroke-width:1.8}
 .keyRow small{font-size:12px;color:var(--muted);padding-left:6px}.keyRow .failed{color:#a34422}.keyRow.off .keyMask{color:#748582}.keyRow.off{background:#f8f9f9}
 span.prefer{background:#e3f5ed;color:#086655;font-weight:600;padding:2px 9px;border-radius:6px;justify-self:center}
@@ -286,7 +284,41 @@ button{border-color:#dae1ed;font-size:13px}button:hover{background:#f3f5fa;borde
 .badge,.cards button[aria-pressed=true],.usageRow[aria-pressed=true]{background:#e8effb;color:#295397;border-color:#cbd9f2}
 .cards button[aria-pressed=true] small{color:#536784}
 .hero{text-align:center;color:var(--muted);font-size:13px}
-.hero svg{width:218px;display:block;margin:-4px auto 12px;filter:drop-shadow(0 9px 6px #23344b29)}
+.hero svg{width:274px;display:block;margin:-4px auto 8px;filter:drop-shadow(0 5px 5px #23344b14)}
+.routerModel{display:block}
+.routerLight{fill:#687688}
+.ledSweep{opacity:0}
+.hero:has(#connection.online) .routerLight{fill:#51efbd;filter:drop-shadow(0 0 2.5px #22e5a69c)}
+@media(prefers-reduced-motion:no-preference){
+ .hero>svg{transform-origin:50% 75%;animation:routerReveal .88s both}
+ .lidReflection{animation:routerReflection .76s .14s cubic-bezier(.3,.1,.2,1) backwards}
+ .hero h1,.routerModel,#connection,#overview .metrics a,#overview>h2,#overview .networkList,#overview .resetDemo{
+  animation:overviewRise .46s cubic-bezier(.2,.8,.22,1) .18s backwards
+ }
+ .routerModel{animation-delay:.25s}
+ #connection{animation-delay:.32s}
+ #overview .metrics a{animation-delay:.35s}
+ #overview .metrics a:nth-child(2){animation-delay:.39s}
+ #overview .metrics a:nth-child(3){animation-delay:.43s}
+ #overview>h2,#overview .networkList,#overview .resetDemo{animation-delay:.47s}
+ @keyframes routerReveal{
+  0%{opacity:0;transform:perspective(680px) translateY(-16px) rotateX(15deg) rotateY(-14deg) scale(.8);animation-timing-function:cubic-bezier(.18,.72,.26,1)}
+  65%{opacity:1;transform:perspective(680px) translateY(1px) rotateX(0) rotateY(0) scale(1.012);animation-timing-function:ease-out}
+  100%{opacity:1;transform:none}
+ }
+ @keyframes routerReflection{
+  0%{opacity:0;transform:translateX(-260px)}
+  25%,70%{opacity:.62}
+  100%{opacity:0;transform:translateX(260px)}
+ }
+ @keyframes overviewRise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+ .hero:has(#connection.online) .ledSweep{opacity:1;animation:lightTravel 2.8s ease-in-out infinite}
+ .hero:has(#connection.online) .ledStrip{animation:lightPulse 2.8s ease-in-out infinite}
+ .hero:has(#connection.online) .routerLight circle{animation:lightPulse 2.8s ease-in-out infinite;animation-delay:.28s}
+ .hero:has(#connection.online) .routerLight .ledOuter{animation-delay:.56s}
+ @keyframes lightTravel{from{transform:translateX(-38px)}80%,to{transform:translateX(38px)}}
+ @keyframes lightPulse{0%,90%,100%{opacity:.32}40%{opacity:1}}
+}
 .hero h1{color:#191c24;margin-bottom:2px}
 #connection{display:block;width:fit-content;margin:10px auto 0;font-size:12px;padding:3px 9px;border-radius:6px;background:#e9edf4}
 #connection.online{color:#16825d;background:#28a97810}
@@ -398,8 +430,8 @@ main:has(#detail:not([hidden]))>div{display:none}
 .agentSetup h2{display:flex;align-items:center;gap:9px;color:var(--navy)}
 .agentSetup svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .agentUrl{gap:14px;background:#eff3fa;border:1px solid var(--edge);border-radius:10px;margin:16px 0 10px;padding:9px 12px;color:var(--navy)}
-.agentUrl span{font-size:12px;color:var(--muted);white-space:nowrap;border-right:1px solid #d4dce9;padding-right:14px}
-#endpoint{font-size:13px}#copyUrl{margin-left:auto;color:var(--navy)}.agentSetup p{margin:0}
+.agentUrl>span{font-size:12px;color:var(--muted);white-space:nowrap;border-right:1px solid #d4dce9;padding-right:14px}
+#endpoint{font-size:13px}#copyUrl{margin-left:auto}.agentSetup p{margin:0}
 #providerEmpty{text-align:center;padding:86px 24px 36px;background:radial-gradient(ellipse at 50% 0%,#e6edf9,transparent 65%)}
 .brandArc{display:flex;align-items:center;justify-content:center;padding:0 0 46px}
 .brandArc span{display:grid;align-items:center;height:92px;padding-inline:7px}
@@ -418,7 +450,7 @@ main:has(#detail:not([hidden]))>div{display:none}
  #people .quota{margin-top:14px}#people .actions button{padding-inline:9px}
  #providerEmpty{padding:56px 15px 30px}.brandArc span{padding-inline:3px;height:74px}.brandArc img{width:40px;height:40px;padding:9px;border-radius:12px}.brandArc span:nth-child(3) img{width:54px;height:54px;padding:11px;border-radius:16px}
  #providerEmpty ol{flex-direction:column;align-items:start;gap:12px;margin-top:28px;padding-left:12px}
- .agentUrl{gap:8px}.agentUrl span{padding-right:8px}
+ .agentUrl{gap:8px}.agentUrl>span{padding-right:8px}
  #editor .keyEntry>input:not([type=checkbox]),#content .keyEntry>input:not([type=checkbox]){flex:1 1 140px}
  .keyEntry button{padding-inline:11px}
 }
@@ -553,17 +585,41 @@ button:not(:disabled):active,.metrics a:active,.backLink:active{background-image
 .supplierKey .off,.relayRow .badge{color:var(--muted);background:#edf0f5}
 .supplierKey button{display:inline-flex;align-items:center;justify-content:center;gap:5px;background:transparent;border:0;padding:5px 8px;color:var(--navy);font-size:13px;box-shadow:none}
 .supplierKey button:hover{background:#edf3fb}
-.supplierKey .keyIcon{min-width:76px}
-.supplierKey .copied{color:#147552}
-.supplierKey .copied span{display:none}
-.supplierKey .copied:after{content:'已复制'}
 .relayRow .badge{display:inline-flex;align-items:center;justify-content:center;width:76px;height:30px;padding:0;white-space:nowrap}
 @media(max-width:520px){
  .supplierKey{padding:8px;gap:6px;grid-template-columns:52px minmax(0,1fr) auto auto}
- .supplierKey .keyIcon{min-width:30px;padding:4px}
- .supplierKey .keyIcon span,.supplierKey .copied:after{display:none}
  .supplierKey code{font-size:12px}
  .supplierKey button{padding-inline:4px}
+}
+button.copyAction{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:none;height:32px;padding:0 4px;color:var(--navy);white-space:nowrap;font-size:13px;font-weight:550;line-height:1.4}
+button.copyAction,button.copyAction:is(:hover,:active){background:none;border:0;box-shadow:none}
+.copyAction svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.copyCaption{display:grid;align-items:center;justify-items:start}
+.copyCaption>span{grid-area:1/1}
+.copyCheck{stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:1}
+.copyCaption>span:last-child,.copied .copySheets,.copied .copyCaption>span:first-child{opacity:0}
+.copied .copyCheck{stroke-dashoffset:0}
+.copied .copyCaption>span:last-child{opacity:1}
+button.copyAction.copied{color:#087653}
+button.copyAction:focus-visible{outline:2px solid #7e9dc9;outline-offset:2px}
+@media(hover:hover){
+ button.copyAction:not(.copied,:disabled):hover{color:#305eaa}
+}
+@media(prefers-reduced-motion:no-preference){
+ .copySheets,.copySheets path,.copySheets rect,.copyCaption>span{transition:opacity .16s ease,transform .28s cubic-bezier(.22,.9,.32,1.16)}
+ .copySheets{transform-origin:center}
+ .copyAction:not(:disabled):hover .copySheets path{transform:translate(-1px,-1px)}
+ .copyAction:not(:disabled):hover .copySheets rect{transform:translate(1px,1px)}
+ .copied .copySheets{transform:scale(.72)}
+ .copyCheck{transition:stroke-dashoffset .14s ease-in}
+ .copied .copyCheck{transition:stroke-dashoffset .28s cubic-bezier(.32,.05,.2,1) .08s}
+ .copyCaption>span:last-child{transform:translateY(4px)}
+ .copied .copyCaption>span:first-child{transform:translateY(-4px)}
+ .copied .copyCaption>span:last-child{transform:none;transition-delay:.08s}
+}
+@media(max-width:610px){
+ .keyRow .copyAction{padding:0}
+ .keyRow .copyCaption{display:none}
 }
 .keyLabel{gap:4px;flex-wrap:wrap}
 .keyLabel small{white-space:nowrap;background:#fff3d9;color:#865709;border-radius:5px;padding:2px 6px}
@@ -578,6 +634,14 @@ button:not(:disabled):active,.metrics a:active,.backLink:active{background-image
 .relayName small,.supplierTotals small{display:block;margin-top:4px}
 .relayRow{transition:background-color .2s}
 .relayRow:hover{background:#f4f7fc}
+.relayRow.sortable{padding-left:20px;user-select:none;-webkit-user-select:none;cursor:grab}
+.sortable .relayRank{position:relative;touch-action:none}
+.sortable .relayRank:before{content:'';position:absolute;left:-20px;width:12px;height:18px;background:radial-gradient(circle,#8291aa 1.2px,transparent 1.4px) 0 0/6px 6px;opacity:.65}
+.sorting .relayRow.dragging{position:relative;z-index:3;background:white;box-shadow:0 8px 24px #18264920,0 0 0 1px #cbd9ed;cursor:grabbing;animation:none;transition:none}
+.sorting .relayRow:not(.dragging){pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ .relayRow.sortable:not(.dragging){transition:transform .22s cubic-bezier(.22,.8,.25,1),background-color .2s,box-shadow .2s}
+}
 @media(prefers-reduced-motion:no-preference){
  .relayRow.justSaved{animation:savedRelay 2s ease-out}
  @keyframes savedRelay{from,25%{background:#e3f6ed}to{background:transparent}}

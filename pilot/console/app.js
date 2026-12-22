@@ -262,7 +262,7 @@ function rootTab(){return location.hash.split('/')[0]||'#overview'}
 let pageMotion;
 function enterPage(page){
  pageMotion?.cancel();
- if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(page.id==='overview'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  pageMotion=page.animate([
   {opacity:.18,transform:'translateY(10px)'},
   {opacity:1,transform:'translateY(0)'}
@@ -476,36 +476,37 @@ async function copyText(value){
   buffer.value='';buffer.remove();focus?.focus({preventScroll:true});
  }
 }
-async function copyField(source,btn){
- const label=btn.textContent;
- try{await copyText(source.textContent);btn.textContent='已复制'}
- catch{window.getSelection().selectAllChildren(source);btn.textContent='请手动复制'}
- btn.disabled=true;setTimeout(()=>{btn.disabled=false;btn.textContent=label},1800);
-}
-const copyPath='M8 8 H20 V21 H8 Z M5 16 H3 V3 H15 V5';
-function copied(btn){
- const path=btn.querySelector('path'),label=btn.title;
- if(!btn.classList.contains('copied')){
-  path.setAttribute('d','M4 12l5 5 11-11');btn.classList.add('copied');
-  btn.setAttribute('aria-label','已复制');
+function copyButton(label,source,caption='复制'){
+ let resetTimer;
+ const control=button('',async()=>{
+  const value=typeof source==='function'?await source():source.textContent;
+  if(!value||!control.isConnected||document.hidden)return;
+  try{await copyText(value)}catch{
+   reset();
+   if(typeof source==='function')throw Error('复制失败，请在供应商设置中点击密钥查看并手动复制。');
+   window.getSelection().selectAllChildren(source);
+   throw Error('已选中内容，请手动复制。');
+  }
+  clearTimeout(resetTimer);
+  control.classList.add('copied');
+  control.setAttribute('aria-label','已复制');
+  resetTimer=setTimeout(reset,1700);
+ },'copyAction');
+ function reset(){
+  control.classList.remove('copied');
+  control.setAttribute('aria-label',label);
  }
- clearTimeout(btn.resetTimer);
- btn.resetTimer=setTimeout(()=>{
-  path.setAttribute('d',copyPath);btn.classList.remove('copied');btn.setAttribute('aria-label',label);
- },1400);
+ control.title=label;control.setAttribute('aria-label',label);
+ control.append($('#copyIcon').content.cloneNode(true));
+ const text=node('span','');text.className='copyCaption';text.setAttribute('aria-hidden','true');
+ text.append(node('span',caption),node('span','已复制'));control.append(text);
+ return control;
 }
-const copyUrl=iconButton('复制 Base URL',copyPath,async()=>{
- const source=$('#endpoint');
- try{await copyText(source.textContent)}catch{
-  const selection=window.getSelection();selection.selectAllChildren(source);
-  throw Error('地址已选中，请手动复制。');
- }
- copied(copyUrl);
-});
+const copyUrl=copyButton('复制 Base URL',$('#endpoint'));
 copyUrl.id='copyUrl';$('#endpoint').after(copyUrl);
 function showPassword(holder,pass){
  const code=node('code',pass);code.className='pass';
- const copy=button('复制密码',()=>copyField(code,copy),'primary');
+ const copy=copyButton('复制密码',code,'复制密码');
  openDialog(`${holder} 的 Wi-Fi 密码`,code,copy,node('p','开通模型后，Agent 的 API Key 也填这份密码。'));
  setTimeout(()=>{if(code.isConnected)modal.close()},30000);
 }
@@ -616,16 +617,6 @@ function brandIcon(id,name){
 }
 let savedSupplier='';
 let replacementTarget=null;
-function keyCopyButton(mask,read,withLabel=false){
- const copy=iconButton(`复制完整密钥 ${mask}`,copyPath,async()=>{
-  const value=await read();
-  if(!value||!copy.isConnected||document.hidden)return;
-  try{await copyText(value)}catch{throw Error('复制失败，请在供应商设置中点击密钥查看并手动复制。')}
-  copied(copy);
- });
- if(withLabel)copy.append(node('span','复制'));
- return copy;
-}
 function providers(){
  const focusId=savedSupplier;savedSupplier='';
  const configured=Object.keys(state.providers);
@@ -690,11 +681,11 @@ function providers(){
     const line=node('div','');line.className='supplierKey';
     const status=node('span',key.off?'已停用':index?'备用':'首选');
     status.className=key.off?'off':index?'standby':'preferred';
-    const copy=keyCopyButton(key.mask,async()=>{
+    const copy=copyButton('复制完整密钥 '+key.mask,async()=>{
      const version=pageVersion;
      const result=await api({action:'reveal-provider',provider:{id,ref:key.ref}});
      if(version===pageVersion&&!fold.inert)return result.key;
-    },true);
+    });
     copy.disabled=!direct&&!demoMode;
     const replace=button('更换',()=>{
      replacementTarget={id,ref:key.ref};location.hash=settings;
@@ -845,7 +836,7 @@ function providerForm(id='',variants=[],tabs=null){
     mask.textContent=value;mask.setAttribute('aria-pressed','true');showing={field:mask,mask:row.mask};hideTimer=setTimeout(hide,30000);
    },'keyMask');
    mask.title='点击查看完整密钥';mask.setAttribute('aria-pressed','false');mask.disabled=!direct&&!demoMode&&!row.key;
-   const copy=keyCopyButton(row.mask,()=>readKey(row));copy.disabled=mask.disabled;
+   const copy=copyButton('复制完整密钥 '+row.mask,()=>readKey(row));copy.disabled=mask.disabled;
    const edit=iconButton('更换密钥','M4 16L17 3l4 4L8 20l-5 1z M14 6l4 4',()=>editKey(row));
    const info=button('',()=>showScope(scope===row?null:row),'keyCount');
    row.info=info;updateCount(row);

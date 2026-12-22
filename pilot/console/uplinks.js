@@ -55,6 +55,78 @@ function createUplinkPage(){
    if(id===epoch&&!state.conflict){note.textContent='';auto.disabled=false}
   }
  }
+ function startDrag(event){
+  if(!event.isPrimary||event.button!==0||busy||auto.disabled||list.classList.contains('sorting'))return;
+  if(event.target.closest('button')||event.pointerType!=='mouse'&&!event.target.closest('.relayRank'))return;
+  const row=event.currentTarget,rows=[...list.querySelectorAll('.relayRow')];
+  const from=rows.indexOf(row),network=state.items[from],pointer=event.pointerId;
+  const boxes=rows.map(item=>item.getBoundingClientRect());
+  const origin=boxes[from],startScroll=window.scrollY,version=pageVersion;
+  const top=$('header').getBoundingClientRect().bottom;
+  let target=from,clientY=event.clientY,frame,dragging=false;
+  const controller=new AbortController(),options={signal:controller.signal};
+  row.setPointerCapture(pointer);
+  function place(offset){
+   row.style.transform=`translateY(${offset}px)`;
+   const next=boxes.reduce((position,box,index)=>{
+    const edge=index<from?origin.top:origin.bottom;
+    return position+Number(index!==from&&edge+offset>box.top+box.height/2);
+   },0);
+   if(next===target)return;
+   target=next;
+   rows.forEach((item,index)=>{
+    const shift=index>=target&&index<from?1:index>from&&index<=target?-1:0;
+    if(index!==from)item.style.transform=`translateY(${shift*origin.height}px)`;
+    item.querySelector('.relayRank').textContent=String(1+(index===from?target:index+shift));
+   });
+  }
+  function follow(){
+   const delta=clientY-event.clientY+window.scrollY-startScroll;
+   place(Math.max(boxes[0].top-origin.top,Math.min(delta,boxes.at(-1).bottom-origin.bottom)));
+  }
+  function update(){
+   if(version!==pageVersion||!row.isConnected)return cancel();
+   const speed=clientY<top+40?Math.max(-14,(clientY-top-40)/3):Math.min(14,Math.max(0,(clientY-innerHeight+40)/3));
+   if(speed)window.scrollBy(0,speed);
+   follow();
+   frame=requestAnimationFrame(update);
+  }
+  function reset(){
+   list.classList.remove('sorting');
+   rows.forEach((item,index)=>{
+    item.style.removeProperty('transform');
+    item.querySelector('.relayRank').textContent=String(index+1);
+   });
+  }
+  function finish(save){
+   controller.abort();cancelAnimationFrame(frame);
+   if(row.hasPointerCapture(pointer))row.releasePointerCapture(pointer);
+   if(!dragging)return;
+   row.classList.remove('dragging');
+   if(!save||target===from||busy||version!==pageVersion)return reset();
+   const offset=target<from?boxes[target].top-origin.top:boxes[target].bottom-origin.bottom;
+   row.style.transform=`translateY(${offset}px)`;
+   act(async()=>{
+    try{await change({action:'move',id:network.id,position:target+1})}
+    finally{reset()}
+   });
+  }
+  function cancel(){finish(false)}
+  row.addEventListener('pointermove',move=>{
+   if(move.pointerId!==pointer)return;
+   clientY=move.clientY;
+   if(dragging||Math.abs(clientY-event.clientY)<5)return;
+   dragging=true;list.classList.add('sorting');row.classList.add('dragging');update();
+  },options);
+  row.addEventListener('pointerup',end=>{
+   if(end.pointerId!==pointer)return;
+   if(dragging){clientY=end.clientY;follow()}
+   finish(true);
+  },options);
+  row.addEventListener('lostpointercapture',end=>{if(end.pointerId===pointer)cancel()},options);
+  window.addEventListener('keydown',key=>{if(key.key==='Escape')cancel()},options);
+  for(const type of ['blur','resize','hashchange'])window.addEventListener(type,cancel,options);
+ }
  function render(data,saved){
   state=data;
   auto.setAttribute('aria-checked',String(data.enabled));
@@ -72,6 +144,10 @@ function createUplinkPage(){
   data.items.forEach((w,i)=>{
    const row=node('div','');row.className='relayRow';
    const rank=node('span',String(i+1));rank.className='relayRank';
+   if(!data.conflict&&data.items.length>1){
+    row.classList.add('sortable');rank.title='上下拖动调整连接优先级';
+    row.addEventListener('pointerdown',startDrag);
+   }
    const desc=tag(w.ssid,summary(w));desc.className='relayName';
    const moves=node('div','');moves.className='relayMoves';
    for(const step of [-1,1]){
