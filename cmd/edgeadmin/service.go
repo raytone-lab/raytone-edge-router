@@ -231,6 +231,7 @@ func main() {
 	}, lanAddress)
 	api.Reserve = b.reserve
 	api.RateLimited = b.rateLimited
+	api.PlaygroundRelease = b.playgroundRelease
 	serve := func(addr string, handler http.Handler) {
 		srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 130 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 		// The management bridge may come up late or have no active AP.

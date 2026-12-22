@@ -434,8 +434,8 @@ func TestLandingCompactEntryAndSingleDialogInvariants(t *testing.T) {
 		{"linux", "/setup-linux-amd64.tar.gz", "运行 Raytone-Setup"},
 	} {
 		html := renderLanding(t, userPage{Welcome: true, Platform: tc.platform, Models: model})
-		if strings.Count(html, "<dialog") != 1 || strings.Count(html, `id="setup-dialog"`) != 1 || strings.Count(html, `data-setup-entry`) != 1 {
-			t.Fatal("expected one compact entry and one dialog", tc.platform)
+		if strings.Count(html, "<dialog") != 2 || strings.Count(html, `id="setup-dialog"`) != 1 || strings.Count(html, `id="playground-dialog"`) != 1 || strings.Count(html, `data-setup-entry`) != 1 {
+			t.Fatal("expected one compact entry and one dialog per feature", tc.platform)
 		}
 		dialog, outside := renderDialog(t, html)
 		wantContains(t, "compact entry", outside, `data-setup-entry`, `data-setup-open`, `http://192.168.8.1:18885/`)
@@ -645,7 +645,7 @@ func TestSetupAvailabilityMatchesEveryEntry(t *testing.T) {
 			wantContains(t, "ARM64 fallback", html, `href="/setup-linux-arm64.tar.gz"`, `value="arm64"`)
 			wantNotContains(t, "runtime dependency", html, ".ps1", ".cjs", "node.exe", "Node.js", "PowerShell", "Bun")
 			page.SetupUnavailable = true
-			wantNotContains(t, "missing files", renderLanding(t, page), `href="/setup-`, `<dialog`, `data-setup-entry`)
+			wantNotContains(t, "missing files", renderLanding(t, page), `href="/setup-`, `id="setup-dialog"`, `data-setup-entry`)
 		}
 	}
 }

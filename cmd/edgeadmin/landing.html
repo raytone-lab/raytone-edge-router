@@ -65,6 +65,11 @@ code{font:500 13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;ove
 .catalog{margin-top:18px;padding-block:18px 12px}
 .count{border-radius:7px;background:#e9edf6;color:var(--navy);padding:2px 8px;font-size:12px;font-weight:550}
 .search{border:1px solid #d7dfec;border-radius:10px;background:#ffffffdf;color:var(--muted);padding:0 11px;width:min(250px,48%);gap:7px}
+.catalog-head{display:flex;align-items:center;gap:10px}
+.catalog-tools{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;margin-left:auto}
+.catalog-tools .search{width:250px;max-width:42vw;flex:none}
+.play-entry{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:none;border:1px solid #c9d2f2;border-radius:10px;background:#eef2ff;color:#33448a;font-size:13px;font-weight:550;padding:7px 12px;min-height:36px}
+.play-entry .icon{width:15px;height:15px}
 input{width:100%;min-width:0;border:0;padding:8px 0;background:transparent;outline:none;font-size:13px;color:var(--navy)}
 input::placeholder{color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:22px;margin-top:16px;border-top:1px solid var(--edge)}
@@ -89,6 +94,36 @@ input::placeholder{color:var(--muted)}
 .modal .note{margin-top:12px;font-size:13px}
 .modal .intro{text-wrap:pretty}
 .modal-actions .note{margin:0 auto 0 0;order:-1;line-height:38px}
+.playground .modal-head h2{display:flex;align-items:center;gap:7px;min-width:0}
+.playground-tag{color:var(--muted);font-size:12px;font-weight:500}
+.playground-field{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+.playground-field label{font-size:12px;font-weight:550;color:var(--muted)}
+.model-select{display:flex;align-items:center;gap:10px;border:1px solid #d7dfec;border-radius:10px;background:#ffffffdf;padding:5px 10px;min-height:44px;min-width:0}
+.model-select:focus-within{outline:2px solid #6598ed;outline-offset:2px}
+.model-select .badge{flex:none}
+.model-select select{flex:1;min-width:0;width:100%;border:0;background:transparent;font:inherit;font-size:13px;color:var(--navy);padding:6px 0;outline:none}
+.playground-field,.model-select,.playground-reply,.playground-actions-buttons{min-width:0}
+.playground textarea{display:block;width:100%;min-height:86px;max-width:100%;resize:vertical;border:1px solid #d7dfec;border-radius:10px;background:#ffffffdf;padding:10px 12px;font:inherit;font-size:14px;line-height:1.6;color:var(--navy);outline:none}
+.playground textarea:focus-visible{outline:2px solid #6598ed;outline-offset:2px}
+.playground textarea::placeholder{color:var(--muted)}
+.playground-wait{display:flex;align-items:center;gap:8px;margin-top:14px;color:var(--muted);font-size:13px}
+.playground-spinner{width:14px;height:14px;flex:none;border:2px solid #d7dfec;border-top-color:#6675d8;border-radius:50%}
+.playground-error{margin-top:12px;color:#b6441f;font-size:13px;overflow-wrap:anywhere}
+.playground-notice{margin-top:12px;color:var(--muted);font-size:13px}
+.playground-reply{margin-top:16px;border:1px solid var(--edge);border-radius:12px;background:#f6f8fc;padding:12px 14px}
+.playground-reply-head{display:flex;align-items:center;gap:10px}
+.playground-reply-head strong{color:var(--navy);font-size:13px;font-weight:600}
+.playground-copy{display:inline-flex;align-items:center;gap:5px;margin-left:auto;padding:4px 8px;font-size:12px;border-radius:8px;background:white;flex:none}
+.playground-copy .icon{width:14px;height:14px}
+.playground-feedback{margin-top:6px;color:#4a5aa8;font-size:12px;overflow-wrap:anywhere}
+.playground-feedback:empty{display:none}
+.playground-meta{margin-top:5px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.playground-reply pre{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:inherit;font-size:14px;line-height:1.65;color:#1d2028;max-width:100%;max-height:240px;overflow:auto}
+.playground-actions{gap:10px}
+.playground-actions-buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.playground-stop{display:inline-flex;align-items:center;gap:6px;min-height:38px}
+.playground-send .icon,.playground-stop .icon{width:15px;height:15px}
+.playground-send:disabled{opacity:.65;cursor:default}
 .guide{display:grid;grid-template-columns:minmax(0,1fr);margin-top:14px}
 .guide>div{display:contents}
 .guide .note{grid-area:1/1;margin:0}
@@ -121,6 +156,7 @@ input::placeholder{color:var(--muted)}
 #setup-feedback:empty{display:none}
 @media(hover:hover){
  button:hover{background:#f3f5fa;border-color:#a8b2c7}
+ .play-entry:hover{background:#e5ebff;border-color:#aebaf0}
  .primary:hover{background:#293b65;border-color:transparent}
  .row:hover{background:#f1f5fb;border-color:var(--edge)}
  .row:hover .icon,.os-option:hover,.close:hover{color:var(--navy)}
@@ -133,6 +169,8 @@ input::placeholder{color:var(--muted)}
  .modal[open]::backdrop{animation:fade .18s ease-out}
  @keyframes arrive{from{opacity:0;transform:translateY(9px) scale(.96)}}
  @keyframes fade{from{opacity:0}}
+ .playground-spinner{animation:spin .8s linear infinite}
+ @keyframes spin{to{transform:rotate(360deg)}}
 }
 @media(max-width:1000px){
  main.wrap{padding:18px 0 42px}
@@ -161,7 +199,13 @@ input::placeholder{color:var(--muted)}
  .catalog{padding:14px 16px 9px}
  .row{min-height:55px;padding:9px 0}
  .row:last-child{border-bottom:0}
- .search{padding-inline:8px;width:45%}
+ .catalog-head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title play" "search search";gap:10px}
+ .catalog-head h2{grid-area:title}
+ .catalog-tools{display:contents}
+ .catalog-head .search{grid-area:search;width:100%;max-width:none;padding-inline:8px}
+ .catalog-head .play-entry{grid-area:play}
+ .model-select select,.playground textarea,.playground-reply pre{font-size:16px}
+ .playground-actions{gap:8px}
  .search input{font-size:16px;padding:6px 0}
  .search input::placeholder{font-size:13px}
  .usage strong{font-size:clamp(24px,7.4vw,31px)}
@@ -179,6 +223,7 @@ input::placeholder{color:var(--muted)}
 @media(max-width:440px){
  .brand{gap:6px;font-size:12px}.brand svg{width:70px;padding-right:6px}
  .setup-entry{padding-inline:10px}
+ .play-entry{padding:7px 9px;font-size:12px}
  .sub{font-size:11px}
  .modal{padding:16px}
  .modal-head h2{font-size:15px}
@@ -190,6 +235,7 @@ input::placeholder{color:var(--muted)}
  .os-option svg{display:none}
  .modal-actions .primary{width:100%}
  .modal-actions{flex-direction:column-reverse}
+ .playground-actions-buttons{width:100%;justify-content:flex-end}
  .skip{width:100%}
  .command button{padding:6px}
  .command .icon{display:none}
@@ -207,7 +253,7 @@ input::placeholder{color:var(--muted)}
 {{define "copy"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5V3H3v13h2"/><rect x="8" y="8" width="12" height="13" rx="1.5"/></svg>{{end}}
 {{define "download"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>{{end}}
 {{define "tokens"}}<span data-tokens="{{.}}" title="{{number .}} Token">{{number .}}</span>{{end}}
-<main class="wrap">
+<main class="wrap"{{if .View}} data-view="{{.View}}"{{end}}>
 {{if .Models}}
 <svg class="marks" aria-hidden="true"><defs>
   <g id="mark-deepseek">{{template "deepseek-color"}}</g>
@@ -262,9 +308,12 @@ input::placeholder{color:var(--muted)}
   </section>
 </div>
 <section class="catalog">
-  <div class="line">
+  <div class="line catalog-head">
     <h2><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>可用模型<span class="count">{{len .Models}}</span></h2>
-    <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="搜索模型" placeholder="搜索模型" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <div class="catalog-tools">
+      <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="搜索模型" placeholder="搜索模型" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <button type="button" class="play-entry" data-playground-open aria-haspopup="dialog" aria-controls="playground-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>试用模型</button>
+    </div>
   </div>
   <div class="grid">
     {{range $i,$m := .Models}}<button class="row" data-copy="model-{{$i}}" aria-label="复制 {{.ID}} 模型 ID" title="复制模型 ID">
@@ -317,6 +366,42 @@ input::placeholder{color:var(--muted)}
 </div>
 </dialog>
 {{end}}
+<dialog id="playground-dialog" class="modal playground" aria-labelledby="playground-title" data-proof="{{.Proof}}">
+<div class="modal-head line">
+ <h2 id="playground-title" tabindex="-1"><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 11h5"/></svg>模型试用<span class="playground-tag">Playground</span></h2>
+ <button type="button" class="close" data-playground-close aria-label="关闭模型试用" title="关闭"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+</div>
+<div class="playground-field">
+ <label for="playground-model">模型</label>
+ <div class="model-select">
+  <span class="badge" id="playground-model-badge" aria-hidden="true">{{$found := false}}{{range .Models}}{{if and (not $found) .PlaygroundEligible}}{{$found = true}}{{with .Mark}}<svg><use href="#mark-{{.}}"/></svg>{{else}}{{printf "%.1s" .ID}}{{end}}{{end}}{{end}}</span>
+  <select id="playground-model" aria-label="选择试用模型">{{$selected := false}}{{range .Models}}{{if .PlaygroundEligible}}<option value="{{.ID}}"{{if not $selected}} selected{{end}} data-mark="{{.Mark}}">{{.ID}}</option>{{$selected = true}}{{end}}{{end}}</select>
+ </div>
+</div>
+<div class="playground-field">
+ <label for="playground-prompt">问题</label>
+ <textarea id="playground-prompt" rows="3" maxlength="2000" placeholder="输入要测试的问题" spellcheck="false" autocomplete="off">用一句话解释，为什么天空是蓝色的？</textarea>
+</div>
+<div class="playground-wait" id="playground-waiting" role="status" hidden><span class="playground-spinner" aria-hidden="true"></span><span>正在等待模型回复…</span></div>
+<p class="playground-error" id="playground-error" role="alert" hidden></p>
+<p class="playground-notice" id="playground-notice" role="status" hidden></p>
+<section class="playground-reply" id="playground-reply" aria-labelledby="playground-reply-title" hidden>
+ <div class="playground-reply-head">
+  <strong id="playground-reply-title">模型回复</strong>
+  <button type="button" class="playground-copy" id="playground-copy">{{template "copy"}}复制</button>
+ </div>
+ <p class="playground-feedback" id="playground-feedback" role="status"></p>
+ <p class="playground-meta" id="playground-meta"></p>
+ <pre id="playground-reply-text" tabindex="0"></pre>
+</section>
+<div class="modal-actions playground-actions">
+ <span class="note">试用会计入今日用量</span>
+ <div class="playground-actions-buttons">
+  <button type="button" class="primary playground-send" id="playground-send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg><span id="playground-send-label">发送测试</span></button>
+  <button type="button" class="playground-stop" id="playground-stop" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>停止</button>
+ </div>
+</div>
+</dialog>
 {{else}}
 <section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>当前连接没有可用模型</h1><p class="note">请用管理员分配的个人密码连接 Wi-Fi，并确认账号已开通模型。</p></section>
 {{end}}
@@ -327,195 +412,587 @@ const main=document.querySelector('main'),feedback=document.getElementById('feed
 const timers=new WeakMap();
 const compactTokens=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2});
 let fullTokens=false;
+let pageRefresh=()=>{};
+let busy=false,content=signature(main);
+const PLAYGROUND_PROMPT='用一句话解释，为什么天空是蓝色的？';
+const PLAYGROUND_STOPPED='已停止等待，已产生的用量仍会计入今日额度';
+const PLAYGROUND_INVALID='模型响应无效，请稍后重试。';
+const MARK_OK=new Set(['deepseek','glm','kimi','qwen','gpt','claude']);
+const play={state:'idle',seq:0,controller:null,started:0,reply:'',model:''};
+const wiredDialogs=new WeakSet();
 function renderTokens(){
-  const toggle=main.querySelector('.tokenSwitch');
-  if(!toggle)return;
-  toggle.hidden=false;
-  toggle.textContent=fullTokens?'显示简写':'显示完整数值';
-  for(const n of main.querySelectorAll('[data-tokens]')){
-    const value=Number(n.dataset.tokens);
-    n.textContent=fullTokens?value.toLocaleString('zh-CN'):compactTokens.format(value);
-  }
+ const toggle=main.querySelector('.tokenSwitch');
+ if(!toggle)return;
+ toggle.hidden=false;
+ const toggleText=fullTokens?'显示简写':'显示完整数值';
+ if(toggle.textContent!==toggleText) toggle.textContent=toggleText;
+ for(const n of main.querySelectorAll('[data-tokens]')){
+  const value=Number(n.dataset.tokens);
+  const text=fullTokens?value.toLocaleString('zh-CN'):compactTokens.format(value);
+  if(n.textContent!==text) n.textContent=text;
+ }
 }
 function filter(){
-  const input=main.querySelector('input');
-  if(!input) return;
-  const q=input.value.trim().toLowerCase();
-  let count=0;
-  for(const row of main.querySelectorAll('.row')){
-    row.hidden=!row.querySelector('code').textContent.toLowerCase().includes(q);
-    if(!row.hidden) count++;
-  }
-  main.querySelector('.count').textContent=count;
-  document.getElementById('empty').hidden=count!==0;
+ const input=main.querySelector('input');
+ if(!input) return;
+ const q=input.value.trim().toLowerCase();
+ let count=0;
+ for(const row of main.querySelectorAll('.row')){
+  row.hidden=!row.querySelector('code').textContent.toLowerCase().includes(q);
+  if(!row.hidden) count++;
+ }
+ const countNode=main.querySelector('.count');
+ if(countNode) countNode.textContent=count;
+ const empty=document.getElementById('empty');
+ if(empty) empty.hidden=count!==0;
 }
-main.addEventListener('input',filter);
+main.addEventListener('input',e=>{
+ if(e.target && e.target.id==='playground-prompt'){
+  if(play.state!=='waiting'){
+   clearPlaygroundReply();
+   clearPlaygroundMessages();
+  }
+  return;
+ }
+ filter();
+});
 main.addEventListener('click',async e=>{
-  if(e.target.closest('.tokenSwitch')){
-    fullTokens=!fullTokens;
-    renderTokens();
-    return;
-  }
-  const button=e.target.closest('[data-copy]');
-  if(!button) return;
-  const field=document.getElementById(button.dataset.copy);
-  let ok=false;
-  try {await navigator.clipboard.writeText(field.textContent);ok=true} catch {
-    const selection=window.getSelection();
-    selection.selectAllChildren(field);
-    try {ok=document.execCommand('copy')} catch {}
-    if(ok) selection.removeAllRanges();
-  }
-  const label=(field.id==='endpoint'||field.id==='setup-link'||field.id==='setup-address')?'已复制地址':'已复制模型 ID';
-  const status=button.closest('dialog')?document.getElementById('setup-feedback'):feedback;
-  status.textContent=ok?label:'已选中，请手动复制';
-  clearTimeout(timers.get(status));
-  timers.set(status,setTimeout(()=>{status.textContent=''},1600));
+ if(e.target.closest('.tokenSwitch')){
+  fullTokens=!fullTokens;
+  renderTokens();
+  return;
+ }
+ const button=e.target.closest('[data-copy]');
+ if(!button) return;
+ const field=document.getElementById(button.dataset.copy);
+ let ok=false;
+ try {await navigator.clipboard.writeText(field.textContent);ok=true} catch {
+  const selection=window.getSelection();
+  selection.selectAllChildren(field);
+  try {ok=document.execCommand('copy')} catch {}
+  if(ok) selection.removeAllRanges();
+ }
+ const label=(field.id==='endpoint'||field.id==='setup-link'||field.id==='setup-address')?'已复制地址':'已复制模型 ID';
+ const status=button.closest('dialog')?document.getElementById('setup-feedback'):feedback;
+ status.textContent=ok?label:'已选中，请手动复制';
+ clearTimeout(timers.get(status));
+ timers.set(status,setTimeout(()=>{status.textContent=''},1600));
 });
 function setupOS(){
-  const ua=navigator.userAgent||'';
-  const data=navigator.userAgentData;
-  const platform=(data&&data.platform)||navigator.platform||'';
-  const touch=navigator.maxTouchPoints||0;
-  if((data&&data.mobile)||/Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Windows Phone|Mobile/i.test(ua)||(/Macintosh/i.test(ua)&&touch>1)) return 'mobile';
-  if(/CrOS/i.test(ua)) return '';
-  if(/Win/i.test(platform)||/Windows/i.test(ua)) return 'windows';
-  if(/Mac/i.test(platform)||/Mac OS X|Macintosh/i.test(ua)) return 'macos';
-  if(/Linux|X11/i.test(platform)||/Linux|X11/i.test(ua)) return 'linux';
-  return '';
+ const ua=navigator.userAgent||'';
+ const data=navigator.userAgentData;
+ const platform=(data&&data.platform)||navigator.platform||'';
+ const touch=navigator.maxTouchPoints||0;
+ if((data&&data.mobile)||/Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Windows Phone|Mobile/i.test(ua)||(/Macintosh/i.test(ua)&&touch>1)) return 'mobile';
+ if(/CrOS/i.test(ua)) return '';
+ if(/Win/i.test(platform)||/Windows/i.test(ua)) return 'windows';
+ if(/Mac/i.test(platform)||/Mac OS X|Macintosh/i.test(ua)) return 'macos';
+ if(/Linux|X11/i.test(platform)||/Linux|X11/i.test(ua)) return 'linux';
+ return '';
 }
 const os=setupOS();
 const known=value=>value==='windows'||value==='macos'||value==='linux';
 function pickOS(){
-  if(os==='mobile') return '';
-  if(known(os)) return os;
-  const dialog=document.getElementById('setup-dialog');
-  const server=dialog?dialog.dataset.platform:'';
-  return known(server)?server:'';
+ if(os==='mobile') return '';
+ if(known(os)) return os;
+ const dialog=document.getElementById('setup-dialog');
+ const server=dialog&&dialog.dataset?dialog.dataset.platform:'';
+ return known(server)?server:'';
 }
 let selected=pickOS();
 let linuxCPU=/aarch64|arm64/i.test((navigator.platform||'')+' '+(navigator.userAgent||''))?'arm64':'amd64';
 function applyLinuxCPU(){
-  const cpu=main.querySelector('#linux-cpu');
-  if(!cpu) return;
-  cpu.value=linuxCPU;
-  const name='setup-linux-'+linuxCPU+'.tar.gz';
-  for(const link of main.querySelectorAll('[data-setup-os="linux"],[data-setup-download="linux"]')){
-    link.href='/'+name;
-    link.download='raytone-'+name;
-  }
+ const cpu=main.querySelector('#linux-cpu');
+ if(!cpu) return;
+ cpu.value=linuxCPU;
+ const name='setup-linux-'+linuxCPU+'.tar.gz';
+ for(const link of main.querySelectorAll('[data-setup-os="linux"],[data-setup-download="linux"]')){
+  link.href='/'+name;
+  link.download='raytone-'+name;
+ }
 }
 main.addEventListener('change',e=>{
-  if(e.target.id==='linux-cpu'){
-    linuxCPU=e.target.value==='arm64'?'arm64':'amd64';
-    applyLinuxCPU();
+ if(!e.target) return;
+ if(e.target.id==='linux-cpu'){
+  linuxCPU=e.target.value==='arm64'?'arm64':'amd64';
+  applyLinuxCPU();
+ }
+ if(e.target.id==='playground-model'){
+  if(play.state==='waiting') invalidatePlayground();
+  else {
+   clearPlaygroundReply();
+   clearPlaygroundMessages();
   }
+  play.model=e.target.value;
+  refreshPlaygroundBadge(e.target);
+ }
 });
 function applySetup(value){
-  const active=known(value)?value:'';
-  for(const option of main.querySelectorAll('[data-setup-os]')){
-    const matched=option.dataset.setupOs===active;
-    option.classList.toggle('matched',matched);
-    if(matched) option.setAttribute('aria-current','true'); else option.removeAttribute('aria-current');
-  }
-  for(const link of main.querySelectorAll('[data-setup-download]')){
-    link.hidden=!active || link.dataset.setupDownload!==active;
-  }
-  applyLinuxCPU();
-  const choose=main.querySelector('[data-setup-choose]');
-  if(choose) choose.hidden=!!active;
-  const guide=active||'manual';
-  for(const group of main.querySelectorAll('[data-guide]')){
-    group.setAttribute('aria-hidden',String(group.dataset.guide!==guide));
-  }
-  const hint=main.querySelector('[data-setup-hint]');
-  if(hint && os==='mobile') hint.textContent='检测到移动端，请在电脑上打开本页。';
+ const active=known(value)?value:'';
+ for(const option of main.querySelectorAll('[data-setup-os]')){
+  const matched=option.dataset.setupOs===active;
+  option.classList.toggle('matched',matched);
+  if(matched) option.setAttribute('aria-current','true'); else option.removeAttribute('aria-current');
+ }
+ for(const link of main.querySelectorAll('[data-setup-download]')){
+  link.hidden=!active || link.dataset.setupDownload!==active;
+ }
+ applyLinuxCPU();
+ const choose=main.querySelector('[data-setup-choose]');
+ if(choose) choose.hidden=!!active;
+ const guide=active||'manual';
+ for(const group of main.querySelectorAll('[data-guide]')){
+  group.setAttribute('aria-hidden',String(group.dataset.guide!==guide));
+ }
+ const hint=main.querySelector('[data-setup-hint]');
+ if(hint && os==='mobile') hint.textContent='检测到移动端，请在电脑上打开本页。';
 }
 applySetup(selected);
 main.addEventListener('click',e=>{
-  const dialog=document.getElementById('setup-dialog');
-  const option=e.target.closest('[data-setup-os]');
-  if(option && dialog){
-    e.preventDefault();
-    selected=option.dataset.setupOs;
-    applySetup(selected);
-    return;
-  }
-  if(e.target.closest('[data-setup-open]')){
-    if(dialog && !dialog.open) dialog.showModal();
-    applySetup(selected);
-    return;
-  }
-  if(e.target.closest('[data-setup-close]')){
-    if(dialog && dialog.open) dialog.close();
-    return;
-  }
-  if(dialog && e.target===dialog) dialog.close();
+ const dialog=document.getElementById('setup-dialog');
+ const option=e.target.closest('[data-setup-os]');
+ if(option && dialog){
+  e.preventDefault();
+  selected=option.dataset.setupOs;
+  applySetup(selected);
+  return;
+ }
+ if(e.target.closest('[data-setup-open]')){
+  if(dialog && !dialog.open) dialog.showModal();
+  applySetup(selected);
+  return;
+ }
+ if(e.target.closest('[data-setup-close]')){
+  if(dialog && dialog.open) dialog.close();
+  return;
+ }
+ if(dialog && e.target===dialog) dialog.close();
 });
+function playgroundDialog(){
+ return document.getElementById('playground-dialog');
+}
+function playgroundVisibleModels(){
+ const ids=new Set();
+ for(const row of main.querySelectorAll('.grid .row')){
+  if(row.hidden) continue;
+  const code=row.querySelector('code');
+  if(code) ids.add(code.textContent);
+ }
+ return ids;
+}
+function setPlaygroundBadge(id,mark){
+ const badge=document.getElementById('playground-model-badge');
+ if(!badge) return;
+ badge.textContent='';
+ if(mark && MARK_OK.has(mark) && typeof document.createElementNS==='function'){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const use=document.createElementNS('http://www.w3.org/2000/svg','use');
+  use.setAttribute('href','#mark-'+mark);
+  svg.appendChild(use);
+  badge.appendChild(svg);
+ } else {
+  badge.textContent=Array.from(id||'?')[0]||'?';
+ }
+}
+function refreshPlaygroundBadge(select){
+ const option=select && select.options ? select.options[select.selectedIndex] : null;
+ setPlaygroundBadge(option?option.value:'',option&&option.dataset?option.dataset.mark:'');
+}
+function clearPlaygroundMessages(){
+ for(const id of ['playground-error','playground-notice']){
+  const node=document.getElementById(id);
+  if(node){node.hidden=true;node.textContent=''}
+ }
+}
+function showPlaygroundError(message){
+ clearPlaygroundMessages();
+ const node=document.getElementById('playground-error');
+ if(node){node.textContent=message;node.hidden=false}
+}
+function showPlaygroundNotice(message){
+ clearPlaygroundMessages();
+ const node=document.getElementById('playground-notice');
+ if(node){node.textContent=message;node.hidden=false}
+}
+function clearPlaygroundReply(){
+ play.reply='';
+ if(play.state==='done') play.state='idle';
+ const reply=document.getElementById('playground-reply');
+ if(reply) reply.hidden=true;
+ const text=document.getElementById('playground-reply-text');
+ if(text) text.textContent='';
+ const meta=document.getElementById('playground-meta');
+ if(meta) meta.textContent='';
+ const copy=document.getElementById('playground-copy');
+ if(copy) copy.disabled=true;
+ const status=document.getElementById('playground-feedback');
+ if(status){
+  status.textContent='';
+  if(timers.has(status)){clearTimeout(timers.get(status));timers.delete(status)}
+ }
+ const send=document.getElementById('playground-send');
+ if(send && play.state!=='waiting') send.disabled=false;
+ const label=document.getElementById('playground-send-label');
+ if(label && play.state!=='waiting') label.textContent='发送测试';
+}
+function setPlaygroundWaiting(waiting){
+ const waitingNode=document.getElementById('playground-waiting');
+ if(waitingNode) waitingNode.hidden=!waiting;
+ const send=document.getElementById('playground-send');
+ if(send) send.disabled=waiting;
+ const stop=document.getElementById('playground-stop');
+ if(stop) stop.hidden=!waiting;
+ const label=document.getElementById('playground-send-label');
+ if(label) label.textContent=waiting?'发送中…':(play.reply?'再次发送':'发送测试');
+ const select=document.getElementById('playground-model');
+ if(select) select.disabled=waiting;
+ const prompt=document.getElementById('playground-prompt');
+ if(prompt) prompt.disabled=waiting;
+}
+function cancelRequest(){
+ play.seq++;
+ if(play.controller){
+  const controller=play.controller;
+  play.controller=null;
+  controller.abort();
+ }
+ play.state='idle';
+}
+function resetPlayground(){
+ cancelRequest();
+ clearPlaygroundReply();
+ clearPlaygroundMessages();
+ const waitingNode=document.getElementById('playground-waiting');
+ if(waitingNode) waitingNode.hidden=true;
+ const prompt=document.getElementById('playground-prompt');
+ if(prompt){prompt.disabled=false;prompt.value=PLAYGROUND_PROMPT}
+ const select=document.getElementById('playground-model');
+ if(select) select.disabled=false;
+ const send=document.getElementById('playground-send');
+ if(send) send.disabled=false;
+ const stop=document.getElementById('playground-stop');
+ if(stop) stop.hidden=true;
+ const label=document.getElementById('playground-send-label');
+ if(label) label.textContent='发送测试';
+ const status=document.getElementById('playground-feedback');
+ if(status){
+  status.textContent='';
+  if(timers.has(status)){clearTimeout(timers.get(status));timers.delete(status)}
+ }
+}
+function invalidatePlayground(){
+ resetPlayground();
+ play.model='';
+ const dialog=playgroundDialog();
+ if(dialog && dialog.open && typeof dialog.close==='function') dialog.close();
+}
+function wirePlayground(){
+ const dialog=playgroundDialog();
+ if(dialog && !wiredDialogs.has(dialog)){
+  wiredDialogs.add(dialog);
+  dialog.addEventListener('close',resetPlayground);
+  dialog.addEventListener('cancel',resetPlayground);
+ }
+}
+function syncPlaygroundModels(sourceDialog){
+ const dialog=playgroundDialog();
+ if(!dialog) return;
+ const select=document.getElementById('playground-model');
+ if(!select) return;
+ const source=(sourceDialog && sourceDialog!==dialog && typeof sourceDialog.querySelector==='function')?sourceDialog.querySelector('#playground-model'):select;
+ if(!source) return;
+ const optionData=option=>({value:option.value,text:option.textContent,mark:option.dataset&&option.dataset.mark?option.dataset.mark:''});
+ const opts=Array.from(source.options||[]).map(optionData);
+ if(play.model && !opts.some(option=>option.value===play.model)) invalidatePlayground();
+ const key=option=>option.value+'\n'+option.text+'\n'+option.mark;
+ const signature=opts.map(key).join('\n');
+ const current=Array.from(select.options||[]).map(optionData).map(key).join('\n');
+ const previous=play.model||select.value;
+ if(signature!==current && typeof document.createElement==='function'){
+  select.textContent='';
+  for(const item of opts){
+   const option=document.createElement('option');
+   option.value=item.value;
+   option.textContent=item.text;
+   if(option.dataset) option.dataset.mark=item.mark||'';
+   select.appendChild(option);
+  }
+ }
+ if(previous && opts.some(option=>option.value===previous)) select.value=previous;
+ else if(opts.length) select.value=opts[0].value;
+ else select.value='';
+ play.model=select.value||'';
+ refreshPlaygroundBadge(select);
+ const entry=main.querySelector('[data-playground-open]');
+ if(entry){
+  entry.hidden=!opts.length;
+  entry.disabled=!opts.length;
+ }
+ if(!opts.length) invalidatePlayground();
+}
+function openPlayground(){
+ const dialog=playgroundDialog();
+ if(!dialog || dialog.open) return;
+ const select=document.getElementById('playground-model');
+ if(!select || !select.options || !select.options.length) return;
+ const visible=playgroundVisibleModels();
+ const options=Array.from(select.options);
+ const option=options.find(item=>visible.has(item.value))||options[0];
+ select.value=option.value;
+ play.model=select.value;
+ refreshPlaygroundBadge(select);
+ clearPlaygroundMessages();
+ const prompt=document.getElementById('playground-prompt');
+ if(prompt && !prompt.value) prompt.value=PLAYGROUND_PROMPT;
+ if(typeof dialog.showModal==='function') dialog.showModal();
+ const title=document.getElementById('playground-title');
+ if(title && typeof title.focus==='function') title.focus();
+}
+function showPlaygroundReply(text,usage,elapsed){
+ const reply=document.getElementById('playground-reply');
+ const body=document.getElementById('playground-reply-text');
+ const meta=document.getElementById('playground-meta');
+ if(body) body.textContent=text;
+ if(meta){
+  const parts=[(Math.max(0,Number(elapsed)||0)/1000).toFixed(1)+' 秒'];
+  const total=usage && typeof usage==='object'?Math.trunc(Number(usage.total_tokens)):NaN;
+  if(Number.isFinite(total) && total>0) parts.push(total+' Token');
+  meta.textContent=parts.join(' · ');
+ }
+ if(reply) reply.hidden=false;
+ const copy=document.getElementById('playground-copy');
+ if(copy) copy.disabled=false;
+}
+function stopPlayground(){
+ if(play.state!=='waiting') return;
+ cancelRequest();
+ setPlaygroundWaiting(false);
+ showPlaygroundNotice(PLAYGROUND_STOPPED);
+}
+async function sendPlayground(){
+ if(play.state==='waiting') return;
+ const dialog=playgroundDialog();
+ if(!dialog) return;
+ const select=document.getElementById('playground-model');
+ const prompt=document.getElementById('playground-prompt');
+ if(!select || !select.value){showPlaygroundError('没有可试用的模型，请刷新页面后重试。');return}
+ if(!prompt) return;
+ const model=select.value;
+ const text=prompt.value;
+ if(!text.trim()){showPlaygroundError('请输入问题。');return}
+ if(Array.from(text).length>2000){showPlaygroundError('问题不能超过 2000 个字符。');return}
+ const proof=dialog.dataset?dialog.dataset.proof:'';
+ if(!proof){showPlaygroundError('试用页面已失效，请刷新后重试。');return}
+ play.seq++;
+ if(play.controller) play.controller.abort();
+ clearPlaygroundMessages();
+ clearPlaygroundReply();
+ const controller=new AbortController();
+ const seq=play.seq;
+ play.controller=controller;
+ play.state='waiting';
+ play.started=Date.now();
+ setPlaygroundWaiting(true);
+ try {
+  const response=await fetch('/playground',{method:'POST',headers:{'Content-Type':'application/json','X-Edge-Playground':proof},body:JSON.stringify({model,prompt:text}),cache:'no-store',redirect:'error',signal:controller.signal});
+  const data=await response.json().catch(()=>null);
+  if(seq!==play.seq) return;
+  if(!response.ok){
+   play.controller=null;
+   play.state='idle';
+   setPlaygroundWaiting(false);
+   const message=data && typeof data.error==='string' && data.error ? data.error : '试用失败，请稍后重试。';
+   showPlaygroundError(message);
+   if(response.status===401 || response.status===403) pageRefresh();
+   return;
+  }
+  if(!data || typeof data.text!=='string' || !data.text.trim()){
+   play.controller=null;
+   play.state='idle';
+   setPlaygroundWaiting(false);
+   showPlaygroundError(PLAYGROUND_INVALID);
+   return;
+  }
+  play.controller=null;
+  play.reply=data.text;
+  play.state='done';
+  setPlaygroundWaiting(false);
+  showPlaygroundReply(data.text,data.usage,Date.now()-play.started);
+ } catch(error){
+  if(seq!==play.seq) return;
+  play.controller=null;
+  play.state='idle';
+  setPlaygroundWaiting(false);
+  if(error && error.name==='AbortError') showPlaygroundNotice(PLAYGROUND_STOPPED);
+  else showPlaygroundError('网络异常，请检查 Wi-Fi 连接后重试。');
+ }
+}
+async function copyPlaygroundReply(){
+ const body=document.getElementById('playground-reply-text');
+ if(!body) return;
+ const value=play.reply||body.textContent||'';
+ if(!value) return;
+ let ok=false;
+ try {await navigator.clipboard.writeText(value);ok=true} catch {
+  const selection=window.getSelection?window.getSelection():null;
+  if(selection){
+   selection.selectAllChildren(body);
+   try {ok=document.execCommand('copy')} catch {}
+   if(ok) selection.removeAllRanges();
+  }
+ }
+ const status=document.getElementById('playground-feedback');
+ if(status){
+  status.textContent=ok?'已复制回复':'已选中，请手动复制';
+  if(timers.has(status)) clearTimeout(timers.get(status));
+  timers.set(status,setTimeout(()=>{status.textContent=''},1600));
+ }
+}
+main.addEventListener('click',e=>{
+ const dialog=playgroundDialog();
+ if(e.target.closest('[data-playground-open]')){
+  openPlayground();
+  return;
+ }
+ if(e.target.closest('[data-playground-close]')){
+  invalidatePlayground();
+  return;
+ }
+ if(dialog && e.target===dialog){
+  invalidatePlayground();
+  return;
+ }
+ if(e.target.closest('#playground-stop')){
+  stopPlayground();
+  return;
+ }
+ if(e.target.closest('#playground-send')){
+  sendPlayground();
+  return;
+ }
+ if(e.target.closest('#playground-copy')){
+  copyPlaygroundReply();
+  return;
+ }
+});
+function signature(root){
+ return String(root && root.innerHTML || '').replace(/ data-proof="[^"]*"/,'');
+}
+function setMainView(view){
+ if(view){main.dataset.view=view;return}
+ if(typeof main.removeAttribute==='function') main.removeAttribute('data-view');
+ if(main.dataset) main.dataset.view='';
+}
+function replaceSetupDialog(next){
+ const current=document.getElementById('setup-dialog');
+ const fresh=next.querySelector('#setup-dialog');
+ if(!fresh){
+  if(current){
+   if(current.open && typeof current.close==='function') current.close();
+   if(typeof current.remove==='function') current.remove();
+  }
+  return;
+ }
+ if(!current){
+  const catalog=main.querySelector('.catalog');
+  if(catalog) catalog.after(fresh);
+ }
+}
+function updateView(next,nextHTML){
+ const nextView=next.dataset&&next.dataset.view?next.dataset.view:'';
+ const currentView=main.dataset&&main.dataset.view?main.dataset.view:'';
+ const nextDialog=next.querySelector('#playground-dialog');
+ const sameView=currentView!=='' && currentView===nextView;
+ if(!sameView){
+  invalidatePlayground();
+  const setup=document.getElementById('setup-dialog');
+  if(setup && setup.open && typeof setup.close==='function') setup.close();
+  main.replaceChildren(...next.childNodes);
+  setMainView(nextView);
+  content=nextHTML;
+  applySetup(selected);
+  wirePlayground();
+  filter();
+  syncPlaygroundModels();
+  renderTokens();
+  return;
+ }
+ if(content!==nextHTML){
+  content=nextHTML;
+  const top=main.querySelector('.top'),nextTop=next.querySelector('.top');
+  if(top && nextTop) top.replaceWith(nextTop);
+  const grid=main.querySelector('.grid'),nextGrid=next.querySelector('.grid');
+  if(grid && nextGrid) grid.replaceWith(nextGrid);
+  const note=main.querySelector('.catalog > .note:not(#empty)'),nextNote=next.querySelector('.catalog > .note:not(#empty)');
+  if(note && nextNote) note.replaceWith(nextNote);
+  else if(note) note.remove();
+  else if(nextNote && main.querySelector('.catalog')) main.querySelector('.catalog').append(nextNote);
+  const marks=main.querySelector('.marks'),nextMarks=next.querySelector('.marks');
+  if(marks && nextMarks && marks.innerHTML!==nextMarks.innerHTML) marks.replaceWith(nextMarks);
+  replaceSetupDialog(next);
+  applySetup(selected);
+  filter();
+  syncPlaygroundModels(nextDialog);
+  renderTokens();
+ }
+ const dialog=playgroundDialog();
+ if(dialog && nextDialog) dialog.dataset.proof=nextDialog.dataset?nextDialog.dataset.proof:'';
+}
+function clearPrivate(){
+ invalidatePlayground();
+ const setup=document.getElementById('setup-dialog');
+ if(setup && setup.open && typeof setup.close==='function') setup.close();
+ setMainView('');
+ content='';
+ main.innerHTML='<section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>当前连接没有可用模型</h1><p class="note">暂时无法验证当前连接，请稍后重试。</p></section>';
+}
+wirePlayground();
+syncPlaygroundModels();
 if (location.protocol!=='file:') {
-  {{if .Welcome}}
-  function welcomeSeen(){
-    if(document.visibilityState!=='visible') return;
-    document.removeEventListener('visibilitychange',welcomeSeen);
-    fetch('/welcome/seen',{method:'POST',headers:{'X-Edge-Page':'visible'},redirect:'error',keepalive:true}).catch(()=>{});
+ {{if .Welcome}}
+ function welcomeSeen(){
+  if(document.visibilityState!=='visible') return;
+  document.removeEventListener('visibilitychange',welcomeSeen);
+  fetch('/welcome/seen',{method:'POST',headers:{'X-Edge-Page':'visible'},redirect:'error',keepalive:true}).catch(()=>{});
+ }
+ document.addEventListener('visibilitychange',welcomeSeen);
+ requestAnimationFrame(welcomeSeen);
+ {{end}}
+ async function update(){
+  if(document.hidden || busy) return;
+  busy=true;
+  let next=null,nextHTML='';
+  try {
+   const res=await fetch('/',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)});
+   if(res.status!==200 && res.status!==403) throw Error();
+   const html=await res.text();
+   next=new DOMParser().parseFromString(html,'text/html').querySelector('main');
+   if(!next) throw Error();
+   nextHTML=signature(next);
+  } catch {
+   clearPrivate();
+   busy=false;
+   return;
   }
-  document.addEventListener('visibilitychange',welcomeSeen);
-  requestAnimationFrame(welcomeSeen);
-  {{end}}
-  let busy=false,content=main.innerHTML;
-  async function update(){
-    if(document.hidden || busy) return;
-    busy=true;
-    try {
-      const res=await fetch('/',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)});
-      if(![200,403].includes(res.status)) throw Error();
-      const next=new DOMParser().parseFromString(await res.text(),'text/html').querySelector('main');
-      if(!next) throw Error();
-      if(content!==next.innerHTML){
-        const current=main.querySelector('input'),replacement=next.querySelector('input');
-        const sameUser=current && replacement && main.querySelector('#owner').textContent===next.querySelector('#owner').textContent;
-        content=next.innerHTML;
-        if(sameUser){
-          main.querySelector('.top').replaceWith(next.querySelector('.top'));
-          main.querySelector('.grid').replaceWith(next.querySelector('.grid'));
-          main.querySelector('.catalog > .note:not(#empty)')?.remove();
-          const note=next.querySelector('.catalog > .note:not(#empty)');
-          if(note) main.querySelector('.catalog').append(note);
-          if(!next.querySelector('#setup-dialog')){
-            const open=document.getElementById('setup-dialog');
-            if(open && open.open) open.close();
-            if(open) open.remove();
-          } else if(!main.querySelector('#setup-dialog')){
-            main.querySelector('.catalog').after(next.querySelector('#setup-dialog'));
-          }
-          filter();
-          applySetup(selected);
-        } else {
-          const open=document.getElementById('setup-dialog');
-          if(open && open.open) open.close();
-          main.replaceChildren(...next.childNodes);
-          applySetup(selected);
-        }
-        renderTokens();
-      }
-    } catch {
-      const open=document.getElementById('setup-dialog');
-      if(open && open.open) open.close();
-      content='';
-      main.textContent='暂时无法读取账号，请检查 Wi-Fi 连接。';
-    }
-    finally {busy=false}
+  try {
+   updateView(next,nextHTML);
+  } catch {
+   clearPrivate();
+  } finally {
+   busy=false;
   }
-  setInterval(update,15000);
-  document.addEventListener('visibilitychange',update);
-  window.addEventListener('pageshow',event=>{if(event.persisted) update()});
-  function openSetup(initial){
-    const dialog=document.getElementById('setup-dialog');
-    if(!dialog || dialog.open || os==='mobile' || dialog.dataset.platform==='mobile') return;
-    if(location.hash==='#setup' || (initial && dialog.dataset.autoOpen==='true')) dialog.showModal();
-  }
-  window.addEventListener('hashchange',()=>openSetup(false));
-  requestAnimationFrame(()=>openSetup(true));
+ }
+ pageRefresh=update;
+ setInterval(update,15000);
+ document.addEventListener('visibilitychange',update);
+ window.addEventListener('pageshow',event=>{if(event.persisted) update()});
+ function openSetup(initial){
+  const dialog=document.getElementById('setup-dialog');
+  if(!dialog || dialog.open || os==='mobile' || dialog.dataset.platform==='mobile') return;
+  if(location.hash==='#setup' || (initial && dialog.dataset.autoOpen==='true')) dialog.showModal();
+ }
+ window.addEventListener('hashchange',()=>openSetup(false));
+ requestAnimationFrame(()=>openSetup(true));
 }
 renderTokens();
 </script>

@@ -58,13 +58,14 @@ const maxAgentRequestBytes = 8 << 20
 const MaxConcurrent = 2
 
 type Handler struct {
-	Reserve     Meter
-	RateLimited func(requestID string)
-	lookup      Lookup
-	accept      func(*http.Request, string) bool
-	slots       chan struct{}
-	list        func(context.Context, string, gateway.Identity) (*http.Response, error)
-	chat        func(context.Context, string, gateway.Identity, json.RawMessage) (*http.Response, error)
+	Reserve           Meter
+	RateLimited       func(requestID string)
+	PlaygroundRelease func(requestID string)
+	lookup            Lookup
+	accept            func(*http.Request, string) bool
+	slots             chan struct{}
+	list              func(context.Context, string, gateway.Identity) (*http.Response, error)
+	chat              func(context.Context, string, gateway.Identity, json.RawMessage) (*http.Response, error)
 }
 
 func newHandler(lookup Lookup, accept func(*http.Request, string) bool) *Handler {

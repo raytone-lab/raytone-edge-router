@@ -113,6 +113,7 @@ type service struct {
 	gatewayOK, wirelessOK bool
 	providerEnabled       map[string]bool
 	switchesRead          time.Time
+	proofs                playgroundProofs
 }
 
 func token(n int) string { b := make([]byte, n); rand.Read(b); return hex.EncodeToString(b) }

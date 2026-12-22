@@ -16,6 +16,7 @@ import (
 )
 
 const lanURL = "http://" + lanAddress + "/"
+const lanOrigin = "http://" + lanAddress
 
 var lanSubnet = netip.MustParsePrefix("192.168.8.0/24")
 
@@ -56,6 +57,10 @@ type modelRow struct {
 	usage
 }
 
+func (m modelRow) PlaygroundEligible() bool {
+	return agentapi.PlaygroundTextModel(m.ID)
+}
+
 func (m modelRow) Mark() string {
 	id := strings.ToLower(m.ID)
 	if i := strings.LastIndexByte(id, '/'); i >= 0 {
@@ -77,6 +82,7 @@ func (m modelRow) Mark() string {
 type userPage struct {
 	Name, URL, Nonce string
 	Platform         string
+	Proof, View      string
 	Limit, Left      int
 	usage
 	Welcome          bool
@@ -221,6 +227,10 @@ func (b *service) public(api http.Handler) http.Handler {
 		case "/capport":
 			http.NotFound(w, r)
 			return
+		case "/playground":
+			sender, _ := api.(playgroundSender)
+			servePlayground(w, r, peer, b.playgroundStation, sender)
+			return
 		case "/":
 			if r.Method != "GET" || r.URL.RawQuery != "" {
 				http.NotFound(w, r)
@@ -244,6 +254,9 @@ func (b *service) public(api http.Handler) http.Handler {
 		}
 		data.Platform = requestPlatform(r.UserAgent())
 		data.SetupUnavailable = len(data.Models) > 0 && len(setupDownloads()) == 0
+		if e == nil && len(data.Models) > 0 && ctx.Err() == nil {
+			data.Proof, data.View = b.issuePlaygroundProof(st)
+		}
 		data.Nonce = token(16)
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'nonce-"+data.Nonce+"'; script-src 'nonce-"+data.Nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		if e != nil || ctx.Err() != nil {
