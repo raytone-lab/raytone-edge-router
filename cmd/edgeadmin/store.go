@@ -97,6 +97,8 @@ func (c *command) UnmarshalJSON(raw []byte) error {
 }
 
 type service struct {
+	reserveMu     sync.Mutex
+	pending       []*reservation
 	previews      []modelPreview
 	welcomes      map[string]welcome
 	welcomeEvents []welcomeEvent
@@ -128,6 +130,7 @@ func openService(path string) (*service, error) {
  CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,account TEXT,version INT,device TEXT,session TEXT,model TEXT,kid TEXT,at INT,day TEXT,reserved INT,used INT DEFAULT 0,status TEXT,code INT DEFAULT 0);
  CREATE INDEX IF NOT EXISTS byowner ON calls(account,day);
  CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,seq INT,req TEXT,tokens INT);
+ CREATE INDEX IF NOT EXISTS byrequest ON records(req);
  CREATE TABLE IF NOT EXISTS checkpoint(id INTEGER PRIMARY KEY,cursor TEXT);
  INSERT OR IGNORE INTO checkpoint VALUES(1,'start');
  CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,account TEXT,version INT,device TEXT,band TEXT,started INT,ended INT);
@@ -278,20 +281,17 @@ func (b *service) canReserve(a *owner, st agentapi.Station, route string) bool {
 	return maps.Equal(current, st.Models) && agentapi.Routes(current)[agentapi.PublicID(route)] == route
 }
 
-func (b *service) reserve(_ context.Context, st agentapi.Station, model string, body json.RawMessage) (string, int) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	a := b.account(st.Account)
-	if a == nil || !a.WiFi || a.KeyID != st.CredentialVersion || !b.synced[a.ID] || !b.canReserve(a, st, model) || !b.wirelessOK || !b.gatewayOK {
-		return "", 403
-	}
-	var live int
-	if e := b.db.QueryRow(`SELECT count(*) FROM sessions WHERE id=? AND account=? AND version=? AND device=? AND ended IS NULL`, st.Identity.Session, a.ID, a.Version, st.Device).Scan(&live); e != nil {
-		return "", 503
-	}
-	if live != 1 || a.Secret == "" || a.Secret != st.GatewayKey {
-		return "", 403
-	}
+type reservation struct {
+	ctx     context.Context
+	station agentapi.Station
+	model   string
+	hold    int
+	id      string
+	status  int
+	done    chan struct{}
+}
+
+func (b *service) reserve(ctx context.Context, st agentapi.Station, model string, body json.RawMessage) (string, int) {
 	var req struct {
 		Max        int `json:"max_tokens"`
 		Completion int `json:"max_completion_tokens"`
@@ -310,9 +310,72 @@ func (b *service) reserve(_ context.Context, st agentapi.Station, model string, 
 		}
 	}
 	hold := len(body) + len(req.Messages)*32 + 256 + max(req.Max, req.Completion)
+
+	r := &reservation{ctx: ctx, station: st, model: model, hold: hold, done: make(chan struct{})}
+	b.reserveMu.Lock()
+	b.pending = append(b.pending, r)
+	leader := len(b.pending) == 1
+	b.reserveMu.Unlock()
+	if leader {
+		time.Sleep(2 * time.Millisecond)
+		b.flushReservations()
+	}
+	<-r.done
+	return r.id, r.status
+}
+
+func (b *service) flushReservations() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.reserveMu.Lock()
+	batch := b.pending
+	b.pending = nil
+	b.reserveMu.Unlock()
+
+	ok := b.reserveBatch(batch)
+	for _, r := range batch {
+		if !ok {
+			r.id, r.status = "", 503
+		}
+		close(r.done)
+	}
+}
+
+func (b *service) reserveBatch(batch []*reservation) bool {
+	tx, err := b.db.Begin()
+	if err != nil {
+		return false
+	}
+	defer tx.Rollback()
 	now := time.Now()
+	for _, r := range batch {
+		if r.ctx.Err() != nil {
+			r.status = 503
+			continue
+		}
+		r.id, r.status = b.reserveOne(tx, r.station, r.model, r.hold, now)
+		if r.status == 503 {
+			return false
+		}
+	}
+	return tx.Commit() == nil
+}
+
+func (b *service) reserveOne(tx *sql.Tx, st agentapi.Station, model string, hold int, now time.Time) (string, int) {
+	a := b.account(st.Account)
+	if a == nil || !a.WiFi || a.KeyID != st.CredentialVersion || !b.synced[a.ID] || !b.canReserve(a, st, model) || !b.wirelessOK || !b.gatewayOK {
+		return "", 403
+	}
+	var live int
+	if e := tx.QueryRow(`SELECT count(*) FROM sessions WHERE id=? AND account=? AND version=? AND device=? AND ended IS NULL`, st.Identity.Session, a.ID, a.Version, st.Device).Scan(&live); e != nil {
+		return "", 503
+	}
+	if live != 1 || a.Secret == "" || a.Secret != st.GatewayKey {
+		return "", 403
+	}
+
 	id := "rq" + token(14)
-	res, e := b.db.Exec(`INSERT INTO calls(id,account,version,device,session,model,kid,at,day,reserved,status)
+	res, e := tx.Exec(`INSERT INTO calls(id,account,version,device,session,model,kid,at,day,reserved,status)
  SELECT ?,?,?,?,?,?,?,?,?,?, 'pending' WHERE ?+(SELECT coalesce(sum(used+reserved),0) FROM calls WHERE account=? AND day=?)<=?`, id, a.ID, a.Version, st.Device, st.Identity.Session, model, a.GatewayID, now.Unix(), day(now), hold, hold, a.ID, day(now), a.Limit)
 	if e != nil {
 		return "", 503

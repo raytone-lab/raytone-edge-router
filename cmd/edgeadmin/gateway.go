@@ -16,6 +16,8 @@ import (
 	"time"
 )
 
+const gatewayKeyCapacity = agentapi.MaxConcurrent
+
 type gatewayKey struct {
 	ID, Name string
 	Models   []string
@@ -86,7 +88,7 @@ func (b *service) provision(ctx context.Context, a *owner) bool {
 	if !enabled {
 		return set("off-key", object{})
 	}
-	if !set("models-key", object{"models": a.Models}) || !set("limit-key", object{"limit": object{"period": "day", "tokens": a.Limit}}) || !set("concurrency-key", object{"maxConcurrency": agentapi.MaxConcurrentPerAccount, "noQueue": true}) || !set("on-key", object{}) {
+	if !set("models-key", object{"models": a.Models}) || !set("limit-key", object{"limit": object{"period": "day", "tokens": a.Limit}}) || !set("concurrency-key", object{"maxConcurrency": gatewayKeyCapacity, "noQueue": true}) || !set("on-key", object{}) {
 		return false
 	}
 	out, ok := b.manage(ctx, "", nil)
@@ -96,7 +98,7 @@ func (b *service) provision(ctx context.Context, a *owner) bool {
 	for _, k := range out.Keys {
 		if k.ID == a.GatewayID {
 			slices.Sort(k.Models)
-			return !k.Disabled && !k.Off && slices.Equal(k.Models, a.Models) && k.MaxConcurrency == agentapi.MaxConcurrentPerAccount && k.NoQueue && k.Limit.Period == "day" && k.Limit.Tokens == a.Limit
+			return !k.Disabled && !k.Off && slices.Equal(k.Models, a.Models) && k.MaxConcurrency == gatewayKeyCapacity && k.NoQueue && k.Limit.Period == "day" && k.Limit.Tokens == a.Limit
 		}
 	}
 	return false
@@ -446,20 +448,29 @@ func (b *service) settle(p page) error {
 	return tx.Commit()
 }
 func (b *service) reconcile() {
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-	defer cancel()
+	b.reconcileFrom(gateway.Usage)
+}
+
+func (b *service) reconcileFrom(usage func(context.Context, string, string) (*http.Response, error)) {
 	var cursor string
 	if b.db.QueryRow("SELECT cursor FROM checkpoint").Scan(&cursor) != nil {
+		b.mu.Lock()
+		b.gatewayOK = false
+		b.mu.Unlock()
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	var p page
-	r, e := gateway.Usage(ctx, b.admin, cursor)
+	r, e := usage(ctx, b.admin, cursor)
 	ok := decode(r, e, &p) && p.Next != ""
+	cancel()
 	if ok && (p.Next != cursor || len(p.Rows) > 0) {
 		ok = b.settle(p) == nil
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	ctx, cancel = context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
 	if ok && time.Since(b.switchesRead) >= time.Minute {
 		if err := b.refreshSwitches(ctx); err != nil && b.providerEnabled == nil {
 			ok = false

@@ -47,7 +47,7 @@ func TestPortalLanguagePreservesPrivateDataAndLimits(t *testing.T) {
 			for _, want := range []string{html.EscapeString(page.Name), html.EscapeString(page.Models[0].ID), page.URL, "test-proof", "test-view", "<html lang=\"" + page.Lang() + "\">",
 				page.T("请核对数字签名", "Verify the digital signature"),
 				fmt.Sprintf(page.T("整机最多同时处理 %d 个模型请求", "up to %d model requests"), agentapi.MaxConcurrent),
-				fmt.Sprintf(page.T("每个账号最多 %d 个", "%d per account"), agentapi.MaxConcurrentPerAccount)} {
+				fmt.Sprintf(page.T("每台终端最多 %d 个", "%d per device"), agentapi.MaxConcurrentPerDevice)} {
 				if !strings.Contains(body, want) {
 					t.Fatalf("%s missing %q", page.Lang(), want)
 				}
@@ -70,7 +70,7 @@ func TestPortalLanguagePreservesPrivateDataAndLimits(t *testing.T) {
 func TestPortalLanguagePreservesPlaygroundStatus(t *testing.T) {
 	for code, prefix := range map[string]string{
 		"edge_busy":    fmt.Sprintf("The router is already handling %d model requests", agentapi.MaxConcurrent),
-		"account_busy": fmt.Sprintf("Your account already has %d model requests", agentapi.MaxConcurrentPerAccount),
+		"device_busy":  fmt.Sprintf("This device already has %d model requests", agentapi.MaxConcurrentPerDevice),
 		"daily_budget": "Daily quota", "rate_limited": "Too many playground requests",
 	} {
 		r := playgroundTestRequest("{\"model\":\"model-a\",\"prompt\":\"问题\"}")

@@ -220,15 +220,15 @@ func main() {
 	go func() {
 		for {
 			b.reconcile()
-			time.Sleep(5 * time.Second)
+			time.Sleep(time.Second)
 		}
 	}()
-	api := agentapi.NewAccounts(func(ctx context.Context) (agentapi.Snapshot, error) {
+	api := agentapi.NewAccounts(batchSnapshots(func(ctx context.Context) (agentapi.Snapshot, error) {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		_, s, e := b.collect(ctx)
 		return s, e
-	}, lanAddress)
+	}), lanAddress)
 	api.Reserve = b.reserve
 	api.RateLimited = b.rateLimited
 	api.PlaygroundRelease = b.playgroundRelease

@@ -379,7 +379,7 @@ func responsesObject(id string, created int64, model string, status string, inco
 }
 
 func serveResponses(w http.ResponseWriter, resp *http.Response, req *chatRequest) {
-	r, msg, err := readChatResponse(resp.Body)
+	r, msg, err := readChatResponse(resp.Body, req.chargeConversion)
 	if err != nil {
 		conversionFailure(w, protoResponses, resp.Header, err, scrubRoute(req, msg))
 		return

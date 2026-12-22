@@ -419,7 +419,10 @@ func messageText(raw json.RawMessage) (string, bool) {
 	return b.String(), true
 }
 
-func readChatResponse(body io.Reader) (*chatResponse, string, error) {
+func readChatResponse(body io.Reader, charge func(int64) bool) (*chatResponse, string, error) {
+	if charge != nil {
+		body = chargedReader{body, charge}
+	}
 	data, err := readAllLimit(body, maxConvertBody)
 	if err != nil {
 		return nil, "", err
@@ -454,6 +457,10 @@ func firstChoice(r *chatResponse) (int, string, []chatToolCall, bool) {
 func conversionFailure(w http.ResponseWriter, p protocol, header http.Header, err error, message string) {
 	if message != "" {
 		writeCompatError(w, p, http.StatusBadGateway, header, message, "upstream_error")
+		return
+	}
+	if errors.Is(err, errBodyCapacity) {
+		writeCompatError(w, p, http.StatusServiceUnavailable, header, "conversion_capacity", "edge_error")
 		return
 	}
 	if errors.Is(err, errTooLarge) {
@@ -636,6 +643,19 @@ type streamState struct {
 	size    int
 }
 
+func (s *streamState) addSize(n int, out streamOutput) bool {
+	if n > maxStreamOutput-s.size || s.next >= 1024 {
+		out.fail("upstream_response_too_large")
+		return false
+	}
+	if s.req.chargeConversion != nil && !s.req.chargeConversion(int64(n)) {
+		out.fail("conversion_capacity")
+		return false
+	}
+	s.size += n
+	return true
+}
+
 func (s *streamState) relay(body io.Reader, stalled *time.Timer, out streamOutput) {
 	dec := newSSEDecoder(body)
 	for {
@@ -655,6 +675,9 @@ func (s *streamState) relay(body io.Reader, stalled *time.Timer, out streamOutpu
 			if s.finish == "" {
 				out.fail("upstream_stream_truncated")
 				return
+			}
+			if s.req.finishStream != nil {
+				s.req.finishStream()
 			}
 			out.finalize()
 			return
@@ -691,9 +714,7 @@ func (s *streamState) relay(body io.Reader, stalled *time.Timer, out streamOutpu
 				return
 			}
 			if text != "" {
-				s.size += len(text)
-				if s.size > maxStreamOutput || s.next >= 1024 {
-					out.fail("upstream_response_too_large")
+				if !s.addSize(len(text), out) {
 					return
 				}
 				if out.addText(text) != nil {
@@ -705,9 +726,7 @@ func (s *streamState) relay(body io.Reader, stalled *time.Timer, out streamOutpu
 					out.fail("invalid_upstream_tool_call")
 					return
 				}
-				s.size += len(tc.ID) + len(tc.Function.Name) + len(tc.Function.Arguments)
-				if s.size > maxStreamOutput || s.next >= 1024 {
-					out.fail("upstream_response_too_large")
+				if !s.addSize(len(tc.ID)+len(tc.Function.Name)+len(tc.Function.Arguments), out) {
 					return
 				}
 				if out.addTool(tc) != nil {

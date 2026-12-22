@@ -78,8 +78,8 @@ func (h *Handler) Playground(ctx context.Context, st Station, model, prompt stri
 		return PlaygroundReply{}, http.StatusTooManyRequests, "edge_busy"
 	}
 	defer slot.release()
-	if !slot.bind(st.Account) {
-		return PlaygroundReply{}, http.StatusTooManyRequests, "account_busy"
+	if !slot.bind(st.Binding) {
+		return PlaygroundReply{}, http.StatusTooManyRequests, "device_busy"
 	}
 	raw, err := json.Marshal(map[string]any{
 		"model":      model,
@@ -169,7 +169,10 @@ func (h *Handler) Playground(ctx context.Context, st Station, model, prompt stri
 			return PlaygroundReply{}, http.StatusBadGateway, "upstream_error"
 		}
 	}
-	reply, _, err := readChatResponse(resp.Body)
+	reply, _, err := readChatResponse(resp.Body, slot.chargeConversion)
+	if err == errBodyCapacity {
+		return PlaygroundReply{}, http.StatusServiceUnavailable, "gateway_unavailable"
+	}
 	if err != nil {
 		return PlaygroundReply{}, http.StatusBadGateway, "upstream_error"
 	}

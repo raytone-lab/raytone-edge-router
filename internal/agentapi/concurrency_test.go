@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"sync/atomic"
@@ -15,7 +17,7 @@ import (
 )
 
 func TestSharedModelConcurrency(t *testing.T) {
-	for offset := 0; offset < 5; offset++ {
+	for offset, accounts := range []int{1, 2, 4, 16, 32} {
 		t.Run(fmt.Sprint(offset), func(t *testing.T) {
 			st := playgroundTestStation()
 			h := playgroundHandlerFor(st)
@@ -55,8 +57,8 @@ func TestSharedModelConcurrency(t *testing.T) {
 			send := func(user, seq int, reason string) {
 				t.Helper()
 				station := st
-				station.Account = fmt.Sprint(user)
-				station.Device = fmt.Sprint(seq)
+				station.Account = fmt.Sprint(user % accounts)
+				station.Device = fmt.Sprint(user)
 				station.Identity.Session = fmt.Sprint(seq)
 				h.lookup = func(context.Context, netip.Addr, Digest) (Station, Grant) {
 					return station, Grant{Binding: station.Binding, Expires: time.Now().Add(time.Minute)}
@@ -106,65 +108,171 @@ func TestSharedModelConcurrency(t *testing.T) {
 				}
 				flights = append(flights[:i], flights[i+1:]...)
 			}
-			for user := 0; user < 4; user++ {
-				send(user, 3*user, "")
-				send(user, 3*user+1, "")
-				if user < 3 {
-					send(user, 3*user+2, "account_busy")
+			for user := 0; user < 32; user++ {
+				for i := range 4 {
+					send(user, 5*user+i, "")
+				}
+				if user < 31 {
+					send(user, 5*user+4, "device_busy")
 				}
 			}
-			send(4, 12, "edge_busy")
+			send(32, 160, "edge_busy")
 			release(offset)
-			send(4, 13, "")
-			send(5, 14, "edge_busy")
+			send(32, 161, "")
+			send(33, 162, "edge_busy")
 			for len(flights) > 0 {
 				release(len(flights) - 1)
 			}
-			for i := 0; i < 2; i++ {
-				send(0, 15+i, "")
+			for i := range 4 {
+				send(0, 163+i, "")
 			}
-			send(0, 17, "account_busy")
-			release(1)
-			release(0)
-			if len(h.slots) != 0 || len(h.activeByAccount) != 0 {
+			send(0, 167, "device_busy")
+			for len(flights) > 0 {
+				release(0)
+			}
+			if len(h.slots) != 0 || len(h.activeByDevice) != 0 || h.inFlightBytes != 0 {
 				t.Fatal("leaked shared slot")
 			}
 		})
 	}
 }
 
-func TestUploadAccountConcurrency(t *testing.T) {
+func TestUploadBindingConcurrency(t *testing.T) {
 	for _, path := range []string{"/v1/responses", "/v1/chat/completions", "/v1/messages"} {
-		for _, change := range []bool{false, true} {
+		for change := range 4 {
 			h, key, state := newCompat(t)
 			original := h.lookup
 			attempts := 0
 			h.lookup = func(ctx context.Context, addr netip.Addr, d Digest) (Station, Grant) {
 				st, grant := original(ctx, addr, d)
 				attempts++
-				if change && attempts == 2 {
-					st.Account = "new"
-					grant.Account = "new"
+				if attempts == 2 {
+					switch change {
+					case 1:
+						st.Account = "new"
+					case 2:
+						st.Device = "new"
+					case 3:
+						st.CredentialVersion = "new"
+					}
+					grant.Binding = st.Binding
 				}
 				return st, grant
 			}
 			state.upstream = func(json.RawMessage) (*http.Response, error) { return jsonUpstream(503, "busy"), nil }
 			held := h.trySlot()
-			if !held.bind(state.station.Account) {
+			if !held.bind(state.station.Binding) {
 				t.Fatal("failed to bind slot")
 			}
 			body, _ := longAgentBody(path, preauthorizeAboveBytes+1)
 			result := request(h, key, "POST", path, body)
-			if attempts != 2 || len(h.slots) != 1 || len(h.activeByAccount) != 1 || h.activeByAccount[state.station.Account] != 1 {
-				t.Fatalf("upload changed slot counts for %s: %v", path, h.activeByAccount)
+			if attempts != 2 || len(h.slots) != 1 || len(h.activeByDevice) != 1 || h.activeByDevice[state.station.Device] != 1 {
+				t.Fatalf("upload changed slot counts for %s: %v", path, h.activeByDevice)
 			}
-			if change && (result.Code != 403 || state.reserveCalls != 0 || state.chatCalls != 0) {
+			if change != 0 && (result.Code != 403 || state.reserveCalls != 0 || state.chatCalls != 0) {
 				t.Fatal("upload crossed accounts", result.Code)
 			}
-			if !change && (result.Code != 503 || state.reserveCalls != 1 || state.chatCalls != 1) {
+			if change == 0 && (result.Code != 503 || state.reserveCalls != 1 || state.chatCalls != 1) {
 				t.Fatal("upload counted twice", result.Code)
 			}
 			held.release()
+		}
+	}
+}
+
+func TestRequestCapacityAcrossBodyFramingAndRelease(t *testing.T) {
+	for _, size := range []int{1, 511, 512, 513, 4095, 65536, 131072, 262145} {
+		for _, chunked := range []bool{true, false} {
+			for _, spare := range []int{size - 1, size, size + 1} {
+				h := newHandler(nil, nil)
+				held := h.trySlot()
+				if !held.charge(int64(maxInFlightBytes - spare)) {
+					t.Fatal("initial charge")
+				}
+				slot := h.trySlot()
+				req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Repeat("a", size)))
+				if chunked {
+					req.ContentLength = -1
+				}
+				w := httptest.NewRecorder()
+				data, ok := slot.readAgentBody(w, req, protoChat)
+				if ok != (spare >= size) || h.inFlightBytes > maxInFlightBytes || ok && (len(data) != size || slot.bytes != int64(size)) || !ok && (w.Code != 429 || !strings.Contains(w.Body.String(), "body_capacity")) {
+					t.Fatal(size, chunked, spare, w.Code, slot.bytes)
+				}
+				slot.release()
+				if h.inFlightBytes != held.bytes || !held.charge(int64(spare)) || held.charge(1) {
+					t.Fatal("capacity leak")
+				}
+				held.release()
+				if h.inFlightBytes != 0 {
+					t.Fatal("capacity not restored")
+				}
+			}
+		}
+	}
+}
+
+func TestConversionCapacityFailsWithoutTruncatingSuccess(t *testing.T) {
+	for _, endpoint := range []struct{ path, body, done string }{
+		{"/v1/responses", `{"model":"model","input":"hello","max_output_tokens":128,"stream":true}`, "response.completed"},
+		{"/v1/messages", `{"model":"model","messages":[{"role":"user","content":"hello"}],"max_tokens":128,"stream":true}`, "message_stop"},
+	} {
+		for _, stream := range []bool{false, true} {
+			text := "abc你好"
+			response := `{"id":"c","choices":[{"index":0,"message":{"role":"assistant","content":"` + text + `"},"finish_reason":"stop"}]}`
+			size := len(response)
+			if stream {
+				size = len(text)
+			}
+			for _, spare := range []int{0, size - 1, size, size + 1} {
+				h, key, state := newCompat(t)
+				other := h.trySlot()
+				if !other.chargeConversion(int64(maxConversionBytes - spare)) {
+					t.Fatal("setup failed")
+				}
+				state.upstream = func(json.RawMessage) (*http.Response, error) {
+					if !stream {
+						return jsonUpstream(200, response), nil
+					}
+					return streamUpstream("data: " + `{"id":"c","choices":[{"index":0,"delta":{"content":"` + text + `"},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n"), nil
+				}
+				body := strings.Replace(endpoint.body, "true", fmt.Sprint(stream), 1)
+				w := request(h, key, "POST", endpoint.path, body)
+				raw := w.Body.String()
+				if spare < size {
+					if !strings.Contains(raw, "conversion_capacity") || strings.Contains(raw, endpoint.done) || !stream && w.Code != 503 {
+						t.Fatalf("%s: %d %s", endpoint.path, w.Code, raw)
+					}
+				} else if w.Code != 200 || !strings.Contains(raw, text) || stream && !strings.Contains(raw, endpoint.done) {
+					t.Fatalf("%s: %d %s", endpoint.path, w.Code, raw)
+				}
+				other.release()
+				if h.conversionBytes != 0 || h.inFlightBytes != 0 || len(h.slots) != 0 {
+					t.Fatal("leaked conversion charge")
+				}
+			}
+		}
+	}
+}
+
+func TestConvertedStreamsFinishTheGatewayResponseBeforeReleasingCapacity(t *testing.T) {
+	for _, endpoint := range []struct{ path, body, done string }{
+		{"/v1/responses", `{"model":"model","input":"hello","max_output_tokens":128,"stream":true}`, "response.completed"},
+		{"/v1/messages", `{"model":"model","messages":[{"role":"user","content":"hello"}],"max_tokens":128,"stream":true}`, "message_stop"},
+	} {
+		for _, size := range []int{1, 7, 4096, 65535, 65536, 65537} {
+			h, key, state := newCompat(t)
+			tail := strings.NewReader(strings.Repeat("x", size))
+			state.upstream = func(json.RawMessage) (*http.Response, error) {
+				data := "data: " + `{"id":"c","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n"
+				resp := streamUpstream("")
+				resp.Body = io.NopCloser(io.MultiReader(strings.NewReader(data), tail))
+				return resp, nil
+			}
+			w := request(h, key, "POST", endpoint.path, endpoint.body)
+			if tail.Len() != max(0, size-(64<<10)) || w.Code != 200 || !strings.Contains(w.Body.String(), endpoint.done) || strings.Contains(w.Body.String(), "xxxxx") || len(h.slots) != 0 || h.conversionBytes != 0 {
+				t.Fatal(endpoint.path, size, tail.Len(), w.Code)
+			}
 		}
 	}
 }

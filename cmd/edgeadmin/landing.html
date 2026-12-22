@@ -333,7 +333,7 @@ input::placeholder{color:var(--muted)}
     </button>{{end}}
   </div>
   <p id="empty" class="note" hidden>{{$.T "没有匹配的模型" "No matching models"}}</p>
-  <p class="note">{{if $.English}}The router handles up to {{deviceLimit}} model requests at once, with a limit of {{accountLimit}} per account. The playground and API share these limits. Excess requests are rejected without queuing.<br>Use the local HTTP API only on a trusted network. When you use a cloud model, your request is sent to the model provider.{{else}}整机最多同时处理 {{deviceLimit}} 个模型请求，每个账号最多 {{accountLimit}} 个。网页试用和 API 共用名额，超出限制的请求不排队。<br>本地接口使用 HTTP，仅适用于可信局域网。调用云端模型时，请求内容会发送给相应的模型供应商。{{end}}</p>
+  <p class="note">{{if $.English}}The router handles up to {{routerLimit}} model requests at once, with a limit of {{deviceLimit}} per device. The playground and API share these limits. Excess requests are rejected without queuing.<br>Use the local HTTP API only on a trusted network. When you use a cloud model, your request is sent to the model provider.{{else}}整机最多同时处理 {{routerLimit}} 个模型请求，每台终端最多 {{deviceLimit}} 个。网页试用和 API 共用名额，超出限制的请求不排队。<br>本地接口使用 HTTP，仅适用于可信局域网。调用云端模型时，请求内容会发送给相应的模型供应商。{{end}}</p>
   {{if .Other.Requests}}<p id="other-usage" class="note">{{if $.English}}Today’s totals include {{number .Other.Requests}} request{{if ne .Other.Requests 1}}s{{end}} and {{template "tokens" .Other.Used}} token{{if ne .Other.Used 1}}s{{end}} for models that are currently unavailable.{{else}}今日合计还包含当前不可用的模型，共 {{number .Other.Requests}} 次请求，已用 {{template "tokens" .Other.Used}} Token。{{end}}</p>{{end}}
 </section>
 {{if not .SetupUnavailable}}

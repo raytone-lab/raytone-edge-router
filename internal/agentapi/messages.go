@@ -318,7 +318,7 @@ func messagesRequest(data []byte) *chatRequest {
 }
 
 func serveMessages(w http.ResponseWriter, resp *http.Response, req *chatRequest) {
-	r, msg, err := readChatResponse(resp.Body)
+	r, msg, err := readChatResponse(resp.Body, req.chargeConversion)
 	if err != nil {
 		conversionFailure(w, protoMessages, resp.Header, err, scrubRoute(req, msg))
 		return

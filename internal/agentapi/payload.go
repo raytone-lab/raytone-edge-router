@@ -11,11 +11,13 @@ const maxOutputTokens = 32_000
 const maxMessages = 512
 
 type chatRequest struct {
-	fields map[string]json.RawMessage
-	model  string
-	output int
-	stream bool
-	custom map[string]bool
+	chargeConversion func(int64) bool
+	finishStream     func()
+	fields           map[string]json.RawMessage
+	model            string
+	output           int
+	stream           bool
+	custom           map[string]bool
 }
 
 // Forward extensions by default. Protect router control fields, including

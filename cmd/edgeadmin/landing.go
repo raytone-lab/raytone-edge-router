@@ -27,9 +27,9 @@ var landing = newLandingTemplate()
 
 func newLandingTemplate() *template.Template {
 	page := template.Must(template.New("landing").Funcs(template.FuncMap{
-		"number":       number,
-		"deviceLimit":  func() int { return agentapi.MaxConcurrent },
-		"accountLimit": func() int { return agentapi.MaxConcurrentPerAccount },
+		"number":      number,
+		"routerLimit": func() int { return agentapi.MaxConcurrent },
+		"deviceLimit": func() int { return agentapi.MaxConcurrentPerDevice },
 	}).Parse(userTemplate))
 	for _, name := range []string{"raytone-international", "deepseek-color", "zhipu-color", "kimi-color", "qwen-color", "openai", "anthropic"} {
 		data, err := console.Assets.ReadFile("logos/" + name + ".svg")

@@ -366,10 +366,10 @@ func playgroundMessage(lang portalLocale, code string) string {
 			fmt.Sprintf("整机已有 %d 个模型请求正在处理，请稍后再试。", agentapi.MaxConcurrent),
 			fmt.Sprintf("The router is already handling %d model requests. Please try again later.", agentapi.MaxConcurrent),
 		)
-	case "account_busy":
+	case "device_busy":
 		return text(
-			fmt.Sprintf("你的账号已有 %d 个模型请求正在处理，请稍后再试。", agentapi.MaxConcurrentPerAccount),
-			fmt.Sprintf("Your account already has %d model requests in progress. Please try again later.", agentapi.MaxConcurrentPerAccount),
+			fmt.Sprintf("这台终端已有 %d 个模型请求正在处理，请稍后再试。", agentapi.MaxConcurrentPerDevice),
+			fmt.Sprintf("This device already has %d model requests in progress. Please try again later.", agentapi.MaxConcurrentPerDevice),
 		)
 	case "rate_limited":
 		return text("当前试用请求较多，请稍后再试。", "Too many playground requests right now. Please try again later.")

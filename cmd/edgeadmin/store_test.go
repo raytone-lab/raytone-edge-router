@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
@@ -288,5 +289,74 @@ func TestProviderSwitchPreservesGrantsAndBlocksStaleRoute(t *testing.T) {
 	b.providerEnabled["a"] = true
 	if !b.canReserve(a, st, "auto/x") || !b.canReserve(a, st, "a/x") {
 		t.Fatal("grant lost")
+	}
+}
+
+func TestConcurrentReservationsRespectSharedBudgetAndRollback(t *testing.T) {
+	body := json.RawMessage(`{"messages":[{"role":"user","content":"hello"}],"max_tokens":512}`)
+	hold := len(body) + 32 + 256 + 512
+	for _, quota := range []int{1, 4, 31, 32, 63, 127, 128} {
+		b, err := openService(filepath.Join(t.TempDir(), "store.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.gatewayOK, b.wirelessOK = true, true
+		b.Providers["up"] = modelList{"text"}
+		b.Owners = []owner{{policy: policy{ID: "shared", WiFi: true, Models: []string{"up/text"}, Limit: quota * hold}, Version: 1, KeyID: "key", GatewayID: "gateway", Secret: "test"}}
+		b.synced["shared"] = true
+		stations := make([]agentapi.Station, 32)
+		for i := range stations {
+			id := fmt.Sprint(i)
+			if _, err = b.db.Exec("INSERT INTO sessions VALUES(?,'shared',1,?,'5 GHz',unixepoch(),NULL)", id, id); err != nil {
+				t.Fatal(err)
+			}
+			stations[i] = agentapi.Station{Binding: agentapi.Binding{Account: "shared", CredentialVersion: "key", Device: id}, Identity: gateway.Identity{Session: id}, GatewayKey: "test"}
+		}
+		if _, err = b.db.Exec("CREATE TRIGGER abort_batch BEFORE INSERT ON calls WHEN NEW.device='1' BEGIN SELECT RAISE(ABORT,'test storage failure'); END"); err != nil {
+			t.Fatal(err)
+		}
+		for _, st := range stations[:2] {
+			b.pending = append(b.pending, &reservation{ctx: context.Background(), station: st, hold: hold / 2, model: "up/text", done: make(chan struct{})})
+		}
+		batch := b.pending
+		b.flushReservations()
+		for _, r := range batch {
+			<-r.done
+			if r.id != "" || r.status != 503 {
+				t.Fatal("reservation escaped failed transaction")
+			}
+		}
+		if _, err = b.db.Exec("DROP TRIGGER abort_batch"); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if id, status := b.reserve(ctx, stations[0], "up/text", body); id != "" || status != 503 {
+			t.Fatal("canceled request consumed quota")
+		}
+		start := make(chan struct{})
+		results := make(chan int, 128)
+		for i := range 128 {
+			go func() {
+				<-start
+				id, status := b.reserve(context.Background(), stations[i%32], "up/text", body)
+				if (id == "") != (status != 0) {
+					status = -1
+				}
+				results <- status
+			}()
+		}
+		close(start)
+		statusCounts := map[int]int{}
+		for range 128 {
+			statusCounts[<-results]++
+		}
+		var n, reserved int
+		if err = b.db.QueryRow("SELECT count(*),coalesce(sum(reserved),0) FROM calls").Scan(&n, &reserved); err != nil || n != quota || reserved != quota*hold || statusCounts[0] != quota || statusCounts[429] != 128-quota {
+			t.Fatal(err, n, reserved, quota, statusCounts)
+		}
+		if err = b.db.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

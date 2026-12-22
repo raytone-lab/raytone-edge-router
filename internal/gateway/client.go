@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const MaxModelRequests = 8
+const MaxModelRequests = 32 * 4
 
 const base = "http://127.0.0.1:3425/v1"
 const keys = "/magpie/admin/gateway-keys"
@@ -50,7 +50,13 @@ type Identity struct {
 func send(ctx context.Context, c *http.Client, path, key string, payload any, who *Identity) (*http.Response, error) {
 	var data []byte
 	method := http.MethodGet
-	if payload != nil {
+	if raw, ok := payload.(json.RawMessage); ok {
+		if !json.Valid(raw) {
+			return nil, errors.New("invalid JSON payload")
+		}
+		data = raw
+		method = http.MethodPost
+	} else if payload != nil {
 		var err error
 		data, err = json.Marshal(payload)
 		if err != nil {
@@ -93,7 +99,7 @@ func Manage(ctx context.Context, key, action string, body any) (*http.Response, 
 	return send(ctx, admin, path, key, body, nil)
 }
 func Usage(ctx context.Context, key, cursor string) (*http.Response, error) {
-	return Page(ctx, key, cursor, 50)
+	return Page(ctx, key, cursor, 2*MaxModelRequests)
 }
 func Models(ctx context.Context, key string, who Identity) (*http.Response, error) {
 	return send(ctx, inference, "/models", key, nil, &who)

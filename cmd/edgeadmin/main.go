@@ -219,7 +219,7 @@ func (r *report) uplink() {
 		}
 	}
 }
-func snapshot(key []byte) (report, error) {
+func snapshot(key []byte, diagnostics bool) (report, error) {
 	var hints map[string]lease
 	if f, e := os.Open("/tmp/dhcp.leases"); e == nil {
 		hints = leases(io.LimitReader(f, 512*1024), time.Now().Unix())
@@ -233,6 +233,9 @@ func snapshot(key []byte) (report, error) {
 	})
 	if e != nil {
 		return report{}, e
+	}
+	if !diagnostics {
+		return r, nil
 	}
 	r.uplink()
 	r.Lab = wireless.CurrentLab()

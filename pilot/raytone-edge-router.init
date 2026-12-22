@@ -22,7 +22,7 @@ start_service() {
     procd_set_param command "$edge/edgeadmin" serve
     procd_set_param user network
     procd_set_param group network
-    procd_set_param env GOMEMLIMIT=32MiB GOMAXPROCS=2
+    procd_set_param env GOMEMLIMIT=128MiB GOMAXPROCS=2
     procd_set_param respawn 3600 5 10
     procd_close_instance
 }

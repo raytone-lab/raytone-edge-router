@@ -209,7 +209,7 @@ func (b *service) syncWiFi() {
 }
 func (b *service) collect(ctx context.Context) (report, agentapi.Snapshot, error) {
 	now := time.Now()
-	r, e := snapshot(b.Salt)
+	r, e := snapshot(b.Salt, ctx == nil)
 	var s agentapi.Snapshot
 	if e != nil {
 		return r, s, e
@@ -223,6 +223,10 @@ func (b *service) collect(ctx context.Context) (report, agentapi.Snapshot, error
 			}
 		}
 		s.Accounts = append(s.Accounts, agentapi.Account{ID: a.ID, KeyID: a.KeyID, PasswordDigest: a.Digest, WiFi: a.WiFi, ModelsEnabled: b.synced[a.ID] && b.wirelessOK && b.gatewayOK, GatewayKey: a.Secret, Models: models})
+	}
+	var bridge wireless.Bridge
+	if ctx != nil && ctx.Err() == nil && len(r.AP) == 2 && !r.AP[0].Unavailable && !r.AP[1].Unavailable {
+		bridge = wireless.ReadBridge()
 	}
 	seen := map[string]int{}
 	for _, ap := range r.AP {
@@ -268,7 +272,7 @@ func (b *service) collect(ctx context.Context) (report, agentapi.Snapshot, error
 				verified := false
 				if ctx != nil && ip.Is4() {
 					peer := wireless.Peer{IP: ip, MAC: d.MAC}
-					verified = peer.AccessPoint(ctx, ip) == m.iface
+					verified = ctx.Err() == nil && bridge.Matches(peer, m.iface)
 				}
 				s.Online = append(s.Online, agentapi.Connection{Device: d.ID, Session: j.session, AP: m.iface, KeyID: j.key, Address: ip, SourceVerified: verified})
 			}

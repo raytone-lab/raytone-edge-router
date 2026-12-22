@@ -55,7 +55,9 @@ const preauthorizeAboveBytes = 256 << 10
 const maxAgentRequestBytes = 8 << 20
 
 const MaxConcurrent = gateway.MaxModelRequests
-const MaxConcurrentPerAccount = 2
+const MaxConcurrentPerDevice = 4
+const maxInFlightBytes = 16 << 20
+const maxConversionBytes = 32 << 20
 
 type Handler struct {
 	Reserve           Meter
@@ -64,26 +66,30 @@ type Handler struct {
 	lookup            Lookup
 	accept            func(*http.Request, string) bool
 	slots             chan struct{}
-	accountMu         sync.Mutex
-	activeByAccount   map[string]int
+	capacityMu        sync.Mutex
+	activeByDevice    map[string]int
+	inFlightBytes     int64
+	conversionBytes   int64
 	list              func(context.Context, string, gateway.Identity) (*http.Response, error)
 	chat              func(context.Context, string, gateway.Identity, json.RawMessage) (*http.Response, error)
 }
 
 func newHandler(lookup Lookup, accept func(*http.Request, string) bool) *Handler {
 	return &Handler{
-		lookup:          lookup,
-		accept:          accept,
-		slots:           make(chan struct{}, MaxConcurrent),
-		activeByAccount: make(map[string]int),
-		list:            gateway.Models,
-		chat:            gateway.Completions,
+		lookup:         lookup,
+		accept:         accept,
+		slots:          make(chan struct{}, MaxConcurrent),
+		activeByDevice: make(map[string]int),
+		list:           gateway.Models,
+		chat:           gateway.Completions,
 	}
 }
 
 type requestSlot struct {
-	handler *Handler
-	account string
+	handler   *Handler
+	binding   Binding
+	bytes     int64
+	converted int64
 }
 
 func (h *Handler) trySlot() *requestSlot {
@@ -95,28 +101,54 @@ func (h *Handler) trySlot() *requestSlot {
 	}
 }
 
-func (s *requestSlot) bind(account string) bool {
+func (s *requestSlot) bind(binding Binding) bool {
 	h := s.handler
-	h.accountMu.Lock()
-	defer h.accountMu.Unlock()
-	if h.activeByAccount[account] >= MaxConcurrentPerAccount {
+	h.capacityMu.Lock()
+	defer h.capacityMu.Unlock()
+	if binding.Device == "" || s.binding.Device != "" || h.activeByDevice[binding.Device] >= MaxConcurrentPerDevice {
 		return false
 	}
-	h.activeByAccount[account]++
-	s.account = account
+	h.activeByDevice[binding.Device]++
+	s.binding = binding
+	return true
+}
+
+func (s *requestSlot) charge(n int64) bool {
+	h := s.handler
+	h.capacityMu.Lock()
+	defer h.capacityMu.Unlock()
+	if n < 0 || n > maxInFlightBytes-h.inFlightBytes {
+		return false
+	}
+	h.inFlightBytes += n
+	s.bytes += n
+	return true
+}
+
+func (s *requestSlot) chargeConversion(n int64) bool {
+	h := s.handler
+	h.capacityMu.Lock()
+	defer h.capacityMu.Unlock()
+	if n < 0 || n > maxConversionBytes-h.conversionBytes {
+		return false
+	}
+	h.conversionBytes += n
+	s.converted += n
 	return true
 }
 
 func (s *requestSlot) release() {
 	h := s.handler
-	if s.account != "" {
-		h.accountMu.Lock()
-		h.activeByAccount[s.account]--
-		if h.activeByAccount[s.account] == 0 {
-			delete(h.activeByAccount, s.account)
+	h.capacityMu.Lock()
+	h.inFlightBytes -= s.bytes
+	h.conversionBytes -= s.converted
+	if device := s.binding.Device; device != "" {
+		h.activeByDevice[device]--
+		if h.activeByDevice[device] == 0 {
+			delete(h.activeByDevice, device)
 		}
-		h.accountMu.Unlock()
 	}
+	h.capacityMu.Unlock()
 	<-h.slots
 }
 
@@ -195,7 +227,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		data, ok := readAgentBody(w, r, proto)
+		data, ok := slot.readAgentBody(w, r, proto)
 		if !ok {
 			return
 		}
@@ -304,6 +336,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		relayCompatError(w, proto, resp, chat)
 		return
 	}
+	chat.chargeConversion = slot.chargeConversion
 	if chat.stream {
 		if mediaType(resp.Header) != "text/event-stream" {
 			body := readSome(resp.Body, maxErrorBody)
@@ -313,6 +346,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			writeCompatError(w, proto, http.StatusBadGateway, resp.Header, scrubRoute(chat, msg), typ)
 			return
+		}
+		chat.finishStream = func() {
+			stop := time.AfterFunc(10*time.Second, cancel)
+			defer stop.Stop()
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 		}
 		if proto == protoResponses {
 			streamResponses(w, resp, chat, stalled)
@@ -342,27 +380,51 @@ func (slot *requestSlot) authorize(ctx context.Context, w http.ResponseWriter, p
 		failProtocol(w, proto, 403, "model_forbidden")
 		return Station{}, false
 	}
-	if slot.account != "" && slot.account != st.Account {
+	if slot.binding.Device != "" && slot.binding != st.Binding {
 		failProtocol(w, proto, http.StatusForbidden, "policy_changed")
 		return Station{}, false
 	}
-	if slot.account == "" && !slot.bind(st.Account) {
-		failProtocol(w, proto, http.StatusTooManyRequests, "account_busy")
+	if slot.binding.Device == "" && !slot.bind(st.Binding) {
+		failProtocol(w, proto, http.StatusTooManyRequests, "device_busy")
 		return Station{}, false
 	}
 	return st, true
 }
 
-func readAgentBody(w http.ResponseWriter, r *http.Request, proto protocol) ([]byte, bool) {
+var errBodyCapacity = errors.New("request body capacity exhausted")
+
+type chargedReader struct {
+	input  io.Reader
+	charge func(int64) bool
+}
+
+func (r chargedReader) Read(p []byte) (int, error) {
+	n, err := r.input.Read(p)
+	if n > 0 && !r.charge(int64(n)) {
+		return 0, errBodyCapacity
+	}
+	return n, err
+}
+
+func (slot *requestSlot) readAgentBody(w http.ResponseWriter, r *http.Request, proto protocol) ([]byte, bool) {
 	const limit = maxAgentRequestBytes
 	var body bytes.Buffer
 	if r.ContentLength <= limit {
-		if r.ContentLength > 0 {
+		var input io.Reader = http.MaxBytesReader(w, r.Body, limit)
+		if r.ContentLength < 0 {
+			input = chargedReader{input, slot.charge}
+		} else if !slot.charge(r.ContentLength) {
+			failProtocol(w, proto, http.StatusTooManyRequests, "body_capacity")
+			return nil, false
+		} else if r.ContentLength > 0 {
 			body.Grow(int(r.ContentLength) + bytes.MinRead)
 		}
-		n, err := body.ReadFrom(http.MaxBytesReader(w, r.Body, limit))
+		n, err := body.ReadFrom(input)
 		var tooLarge *http.MaxBytesError
 		switch {
+		case errors.Is(err, errBodyCapacity):
+			failProtocol(w, proto, http.StatusTooManyRequests, "body_capacity")
+			return nil, false
 		case errors.As(err, &tooLarge):
 		case os.IsTimeout(err):
 			failProtocol(w, proto, http.StatusRequestTimeout, "request_body_timeout")
