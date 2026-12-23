@@ -28,6 +28,7 @@ func mergeClaude(cfg object, models []string) error {
 		}
 	}
 	env["ANTHROPIC_BASE_URL"] = rootURL
+	ensureClaudeClientHeader(env)
 	chosen := models[0]
 	for _, k := range []string{"ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL"} {
 		if v, ok := env[k].(string); ok && slices.Contains(models, strings.TrimSpace(v)) {
@@ -38,7 +39,10 @@ func mergeClaude(cfg object, models []string) error {
 	return nil
 }
 
-const legacyCodex = `model_provider = "raytone-edge"
+const codexClientField = "\"X-Raytone-Client\" = \"codex\""
+const codexProviderHeader = "http_headers = { " + codexClientField + " }\n"
+
+const legacyCodexBase = `model_provider = "raytone-edge"
 
 [model_providers.raytone-edge]
 name = "Raytone Edge Router"
@@ -47,6 +51,8 @@ wire_api = "responses"
 env_key = "RAYTONE_API_KEY"
 supports_websockets = false
 `
+
+const legacyCodex = legacyCodexBase + codexProviderHeader
 
 func shellQuote(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'" }
 

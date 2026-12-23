@@ -131,6 +131,8 @@ func openService(path string) (*service, error) {
  CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY, data BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,account TEXT,version INT,device TEXT,session TEXT,model TEXT,kid TEXT,at INT,day TEXT,reserved INT,used INT DEFAULT 0,status TEXT,code INT DEFAULT 0);
  CREATE INDEX IF NOT EXISTS byowner ON calls(account,day);
+ CREATE TABLE IF NOT EXISTS call_clients(call_id TEXT PRIMARY KEY,client TEXT NOT NULL,client_version TEXT NOT NULL,endpoint TEXT NOT NULL) WITHOUT ROWID;
+ CREATE TRIGGER IF NOT EXISTS calls_delete_client AFTER DELETE ON calls BEGIN DELETE FROM call_clients WHERE call_id=OLD.id; END;
  CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,seq INT,req TEXT,tokens INT);
  CREATE INDEX IF NOT EXISTS byrequest ON records(req);
  CREATE TABLE IF NOT EXISTS checkpoint(id INTEGER PRIMARY KEY,cursor TEXT);
@@ -389,6 +391,10 @@ func (b *service) reserveOne(tx *sql.Tx, st agentapi.Station, model string, hold
 	if n == 0 {
 		return "", 429
 	}
+	client, version, endpoint := agentapi.CanonicalClientInfo(st.Client, st.ClientVersion, st.Endpoint)
+	if _, e = tx.Exec(`INSERT INTO call_clients(call_id,client,client_version,endpoint) VALUES(?,?,?,?)`, id, client, version, endpoint); e != nil {
+		return "", 503
+	}
 	return id, 0
 }
 
@@ -407,7 +413,10 @@ func (b *service) rateLimited(id string) {
 }
 
 func (b *service) audit(c command) (object, error) {
-	rows, e := b.db.Query(`SELECT rowid,id,account,device,session,model,at,reserved,used,status,code FROM calls WHERE (?='' OR account=?) AND (?='' OR session=?) AND (?='' OR day=?) AND (?=0 OR rowid<?) ORDER BY rowid DESC LIMIT 100`, c.ID, c.ID, c.Session, c.Session, c.Day, c.Day, c.Before, c.Before)
+	rows, e := b.db.Query(`SELECT calls.rowid,calls.id,calls.account,calls.device,calls.session,calls.model,calls.at,calls.reserved,calls.used,calls.status,calls.code,coalesce(call_clients.client,''),coalesce(call_clients.client_version,''),coalesce(call_clients.endpoint,'')
+ FROM calls LEFT JOIN call_clients ON call_clients.call_id=calls.id
+ WHERE (?='' OR calls.account=?) AND (?='' OR calls.session=?) AND (?='' OR calls.day=?) AND (?=0 OR calls.rowid<?)
+ ORDER BY calls.rowid DESC LIMIT 100`, c.ID, c.ID, c.Session, c.Session, c.Day, c.Day, c.Before, c.Before)
 	if e != nil {
 		return nil, e
 	}
@@ -415,11 +424,12 @@ func (b *service) audit(c command) (object, error) {
 	calls := []object{}
 	for rows.Next() {
 		var row, at, held, used, code int
-		var id, account, device, session, model, status string
-		if e = rows.Scan(&row, &id, &account, &device, &session, &model, &at, &held, &used, &status, &code); e != nil {
+		var id, account, device, session, model, status, client, version, endpoint string
+		if e = rows.Scan(&row, &id, &account, &device, &session, &model, &at, &held, &used, &status, &code, &client, &version, &endpoint); e != nil {
 			return nil, e
 		}
-		calls = append(calls, object{"row": row, "id": id, "account": account, "device": device, "session": session, "model": model, "at": at, "held": held, "used": used, "status": status, "code": code})
+		client, version, endpoint = agentapi.CanonicalClientInfo(client, version, endpoint)
+		calls = append(calls, object{"row": row, "id": id, "account": account, "device": device, "session": session, "model": model, "at": at, "held": held, "used": used, "status": status, "code": code, "client": client, "clientVersion": version, "endpoint": endpoint})
 	}
 	return object{"calls": calls}, rows.Err()
 }

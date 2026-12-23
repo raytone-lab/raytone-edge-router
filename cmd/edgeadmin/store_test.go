@@ -263,9 +263,45 @@ func TestDailyUsageBeyondAuditPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err = b.db.Exec("INSERT INTO call_clients SELECT id, 'codex','0.178.0','/v1/responses' FROM calls WHERE rowid%2=0"); err != nil {
+		t.Fatal(err)
+	}
 	page, err := b.audit(command{policy: policy{ID: "a"}})
 	if err != nil || len(page["calls"].([]object)) != 100 {
 		t.Fatal(err)
+	}
+	for _, scope := range []command{{}, {policy: policy{ID: "a"}}, {policy: policy{ID: "a"}, Session: "session", Day: "2026-12-16"}} {
+		next := 106
+		if scope.Day != "" {
+			next = 104
+		}
+		for {
+			page, err = b.audit(scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := page["calls"].([]object)
+			for _, row := range rows {
+				if scope.ID != "" && next == 105 {
+					next--
+				}
+				want := ""
+				if next%2 == 0 {
+					want = "codex"
+				}
+				if row["row"] != next || row["client"] != want {
+					t.Fatalf("cursor %d got %v", next, row)
+				}
+				scope.Before = int64(next)
+				next--
+			}
+			if len(rows) < 100 {
+				break
+			}
+		}
+		if next != 0 {
+			t.Fatalf("missing rows at %d", next)
+		}
 	}
 	for id, want := range map[string]usage{"a": {104, 510, 42}, "b": {1, 5, 0}, "unused": {}} {
 		got, err := b.totals(id, "2026-12-16")
@@ -339,7 +375,20 @@ func TestConcurrentReservationsRespectSharedBudgetAndRollback(t *testing.T) {
 		for i := range 128 {
 			go func() {
 				<-start
-				id, status := b.reserve(context.Background(), stations[i%32], "up/text", body)
+				st := stations[i%32]
+				st.Client = []string{"codex", "omp", "claude-code", ""}[i%4]
+				st.ClientVersion = fmt.Sprintf("1.0.%d", i)
+				st.Endpoint = "/v1/responses"
+				id, status := b.reserve(context.Background(), st, "up/text", body)
+				if status == 0 {
+					var client, version string
+					if st.Client == "" {
+						st.ClientVersion = ""
+					}
+					if err := b.db.QueryRow("SELECT client,client_version FROM call_clients WHERE call_id=?", id).Scan(&client, &version); err != nil || client != st.Client || version != st.ClientVersion {
+						t.Errorf("mixed concurrent request metadata: %s %s %v", client, version, err)
+					}
+				}
 				if (id == "") != (status != 0) {
 					status = -1
 				}
@@ -354,6 +403,9 @@ func TestConcurrentReservationsRespectSharedBudgetAndRollback(t *testing.T) {
 		var n, reserved int
 		if err = b.db.QueryRow("SELECT count(*),coalesce(sum(reserved),0) FROM calls").Scan(&n, &reserved); err != nil || n != quota || reserved != quota*hold || statusCounts[0] != quota || statusCounts[429] != 128-quota {
 			t.Fatal(err, n, reserved, quota, statusCounts)
+		}
+		if err = b.db.QueryRow("SELECT count(*) FROM call_clients").Scan(&n); err != nil || n != quota {
+			t.Fatal(err, n, quota)
 		}
 		if err = b.db.Close(); err != nil {
 			t.Fatal(err)

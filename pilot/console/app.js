@@ -985,6 +985,19 @@ async function changeAudit(id){
  bills();
  revealAuditDetail();
 }
+const requestClientNames={codex:'Codex','claude-code':'Claude Code',opencode:'OpenCode',omp:'OMP',pi:'Pi',openclaw:'OpenClaw',magpie:'Magpie',cursor:'Cursor',crush:'Crush',continue:'Continue',aider:'Aider',goose:'Goose',qwen:'Qwen Code',hermes:'Hermes',playground:'网页试用'};
+const requestEndpoints=new Set(['/v1/chat/completions','/v1/responses','/v1/messages','/playground']);
+const requestVersion=/^[0-9]{1,4}(?:\.[0-9]{1,4}){0,3}(?:-(?:alpha|beta|rc|dev|preview)(?:\.?[0-9]{1,4})?)?(?:\+(?:build\.)?[0-9]{1,6})?$/;
+function requestClientName(value){
+ if(typeof value!=='string'||!Object.hasOwn(requestClientNames,value))return '—';
+ return value==='playground'?t(requestClientNames[value]):requestClientNames[value];
+}
+function requestClientVersion(value){
+ return typeof value==='string'&&value.length<=32&&requestVersion.test(value)?value:'—';
+}
+function requestEndpoint(value){
+ return typeof value==='string'&&requestEndpoints.has(value)?value:'—';
+}
 let billRequest=0,billController=null,sessionRequest=0;
 async function bills(before=0){
  const version=pageVersion;
@@ -1011,7 +1024,7 @@ async function bills(before=0){
   }
   if(!before&&rows.length){
    const head=node('div','');head.className='requestHead';
-   for(const label of [t('账号'),t('时间'),t('模型 ID'),'Token',t('结果')])head.append(node('span',label));
+   for(const label of [t('账号'),t('时间'),t('客户端'),t('模型 ID'),'Token',t('结果')])head.append(node('span',label));
    $('#bills').append(head);
   }
   for(const r of rows){
@@ -1022,19 +1035,29 @@ async function bills(before=0){
    const cell=(cls,child)=>{
     const c=node('span','');c.className='requestCell '+cls;c.append(child);return c;
    };
+   const client=requestClientName(r.client);
    const meta=node('dl','');meta.className='requestMeta';
    const fields=[[t('设备'),(r.device||'').slice(0,6).toUpperCase()],[t('会话'),r.session||'—'],[t('请求 ID'),r.id]];
    if(!pending)fields.push([t('状态码'),'HTTP '+r.code]);
+   const clientVersion=client==='—'||r.client==='playground'?'—':requestClientVersion(r.clientVersion);
+   const endpoint=requestEndpoint(r.endpoint);
+   if(client!=='—')fields.push([t('客户端'),client]);
+   if(clientVersion!=='—')fields.push([t('版本'),clientVersion]);
+   if(endpoint!=='—')fields.push([t('接口'),endpoint]);
    for(const [label,value] of fields){
     const item=node('div',''),term=node('dt',label),detail=node('dd',''),code=node('code',value);
     detail.append(code);item.append(term,detail);meta.append(item);
    }
    const expand=node('span','');expand.className='requestExpand';expand.setAttribute('aria-hidden','true');summary.title=t('详情');
    const result=pending?t('预留'):r.code>=200&&r.code<300?t('成功'):'HTTP '+r.code;
+   const model=cell('requestModel','');
+   const inlineClient=node('span',client==='—'?'':client+' · ');inlineClient.className='requestClientInline';
+   model.append(inlineClient,publicModel(r.model));
    summary.append(
     cell('requestAccount',node('strong',a?.name||t('未知账号'))),
     cell('requestTime',stamp(r.at)),
-    cell('requestModel',publicModel(r.model)),
+    cell('requestClient',client),
+    model,
     cell('requestTokens',tokenNumber(pending?r.held:r.used)),
     cell('requestResult',result),expand
    );

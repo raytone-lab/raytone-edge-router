@@ -38,6 +38,9 @@ type Station struct {
 	Active, Enabled bool
 	GatewayKey      string
 	Models          map[string]bool
+	Client          string
+	ClientVersion   string
+	Endpoint        string
 }
 
 type Digest = [sha256.Size]byte
@@ -298,6 +301,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if h.Reserve != nil {
+			st.Client, st.ClientVersion = IdentifyClient(r)
+			st.Endpoint = path
 			id, status := h.Reserve(ctx, st, route, body)
 			if status != 0 {
 				failProtocol(w, proto, status, map[int]string{403: "policy_changed", 429: "daily_budget", 503: "ledger_unavailable"}[status])

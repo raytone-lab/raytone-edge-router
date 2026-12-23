@@ -57,12 +57,12 @@ name = "Raytone Wi-Fi"
 base_url = "%s"
 wire_api = "responses"
 supports_websockets = false
-
+%s
 [model_providers.%s.auth]
 command = %s
 args = %s
 cwd = %s
-`, wifiProvider, baseURL, wifiProvider, tomlString(command), argv, tomlString(s.root))
+`, wifiProvider, baseURL, codexProviderHeader, wifiProvider, tomlString(command), argv, tomlString(s.root))
 }
 
 func updateCodexBase(old []byte, goal codexSettings, table string) ([]byte, error) {
@@ -308,10 +308,18 @@ func (s system) codexPlan(models []string, switchDefault bool, preferred string)
 	managed := cfg.Provider == wifiProvider && cfg.Catalog == catalog.path
 	if managed {
 		var expected codexSettings
-		if !catalog.old.exists || toml.Unmarshal([]byte(table), &expected) != nil || !reflect.DeepEqual(cfg.Providers[wifiProvider], expected.Providers[wifiProvider]) {
+		if !catalog.old.exists || toml.Unmarshal([]byte(table), &expected) != nil {
 			return p, conflict
 		}
 		table = ""
+		provider := expected.Providers[wifiProvider]
+		if !reflect.DeepEqual(cfg.Providers[wifiProvider], provider) {
+			delete(provider, "http_headers")
+			if !reflect.DeepEqual(cfg.Providers[wifiProvider], provider) {
+				return p, conflict
+			}
+			table = "\n[model_providers." + wifiProvider + ".http_headers]\n" + codexClientField + "\n"
+		}
 	} else if cfg.Provider == wifiProvider || cfg.Providers[wifiProvider] != nil || cfg.Catalog == catalog.path || exists(s.targets["codexSnapshot"][0]) {
 		return p, conflict
 	}
@@ -373,7 +381,13 @@ func (s system) codexPlan(models []string, switchDefault bool, preferred string)
 	if profile.old.exists {
 		var before codexSettings
 		prior := strings.ReplaceAll(string(profile.old.data), "\r\n", "\n")
-		if toml.Unmarshal(profile.old.data, &before) != nil || !modelID.MatchString(before.Model) || (prior != "model = "+tomlString(before.Model)+"\n"+legacyCodex && prior != makeProfile(before.Model)) {
+		if toml.Unmarshal(profile.old.data, &before) != nil || !modelID.MatchString(before.Model) {
+			return p, conflict
+		}
+		modelLine := "model = " + tomlString(before.Model) + "\n"
+		catalogLine := "model_catalog_json = " + tomlString(catalog.path) + "\n"
+		validPrior := prior == modelLine+legacyCodex || prior == modelLine+legacyCodexBase || prior == modelLine+catalogLine+legacyCodex || prior == modelLine+catalogLine+legacyCodexBase
+		if !validPrior {
 			return p, conflict
 		}
 		if preferred == "" && slices.Contains(models, before.Model) {

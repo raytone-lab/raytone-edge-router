@@ -331,6 +331,9 @@ func mergeProvider(id string, data object, models []string, key string) error {
 			p["name"] = "Raytone Edge"
 		}
 		options["baseURL"], options["apiKey"] = baseURL, key
+		if err := ensureClientHeaders(options, id); err != nil {
+			return err
+		}
 		mapping := object{}
 		for _, m := range models {
 			mapping[m] = object{"name": m}
@@ -350,6 +353,11 @@ func mergeProvider(id string, data object, models []string, key string) error {
 		p["baseUrl"], p["apiKey"] = baseURL, key
 		if p["api"] == nil {
 			p["api"] = "openai-completions"
+		}
+		if id == "pi" || id == "omp" || id == "openclaw" {
+			if err := ensureClientHeaders(p, id); err != nil {
+				return err
+			}
 		}
 	}
 	var list []object

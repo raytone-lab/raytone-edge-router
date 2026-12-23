@@ -489,6 +489,48 @@ test('rapidly reopening a filter never stacks a fading menu over the new menu',a
   await page.keyboard.press('Escape');
  }
 });
+test('request client metadata maps known ids, rejects malformed values and folds into mobile model line',async t=>{
+ const clients=[['codex','Codex','0.44.0','/v1/responses'],['claude-code','Claude Code','2.1.5','/v1/messages'],['opencode','OpenCode','1.2.3-beta.1','/v1/chat/completions'],['omp','OMP','','/v1/chat/completions'],['pi','Pi','1.0','/v1/responses'],['openclaw','OpenClaw','2025.9.1','/v1/messages'],['magpie','Magpie','1.2.3+45','/v1/chat/completions'],['cursor','Cursor','1.7.2','/v1/chat/completions'],['crush','Crush','0.8.0','/v1/messages'],['continue','Continue','1.0.1','/v1/chat/completions'],['aider','Aider','0.82.1','/v1/chat/completions'],['goose','Goose','1.5.0','/v1/responses'],['qwen','Qwen Code','0.9.0','/v1/chat/completions'],['hermes','Hermes','2.0.0','/v1/messages'],['playground','网页试用','','/playground']];
+ const calls=clients.map(([client,label,clientVersion,endpoint],index)=>call({row:100-index,id:'client-'+client,model:'gpt-5.4',client,clientVersion,endpoint}));
+ calls.push(
+  call({row:20,id:'client-uppercase',model:'gpt-5.4',client:'Codex',clientVersion:'1.2.3',endpoint:'/v1/responses'}),
+  call({row:19,id:'client-unknown',model:'gpt-5.4',client:'unknown-client',clientVersion:'<script>alert(1)</script>',endpoint:'/v1/embeddings'}),
+  call({row:18,id:'client-types',model:'gpt-5.4',client:42,clientVersion:['1.0'],endpoint:{path:'/v1/responses'}}),
+  call({row:17,id:'client-long-version',model:'gpt-5.4',client:'codex',clientVersion:'1.2.3-'+'a'.repeat(40),endpoint:'/v1/responses'}),
+  call({row:16,id:'client-space',model:'gpt-5.4',client:'cursor',clientVersion:' 1.2.3',endpoint:'/v1/responses '}),
+  call({row:15,id:'client-history',model:'gpt-5.4'})
+ );
+ for(const locale of ['zh-CN','en-US']){
+  const {page}=await openApp(t,{locale,state:state({calls}),hash:'#audit?account=design-account&date='+DAY});
+  await waitCount(page,'#bills .item',calls.length);
+  const rows=page.locator('#bills .item');
+  const labels=clients.map(([,label])=>locale==='zh-CN'?label:label==='网页试用'?'Web playground':label);
+  assert.deepEqual(await rows.locator('.requestClient').allInnerTexts(),[...labels,'—','—','—','Codex','Cursor','—']);
+  await page.setViewportSize({width:1280,height:850});
+  assert.deepEqual(await page.locator('#bills .requestHead span').allInnerTexts(),locale==='zh-CN'?['账号','时间','客户端','模型 ID','Token','结果']:['Account','Time','Client','Model ID','Token','Result']);
+  for(const index of calls.keys()){
+   const row=rows.nth(index);
+   const meta=row.locator('.requestMeta');
+   await row.locator('summary').press('Enter');
+   const fields=await meta.locator('dd').allInnerTexts();
+   const expected=index<clients.length
+    ?[labels[index],clients[index][2],clients[index][3]].filter(Boolean)
+    :[['/v1/responses'],[],[],['Codex','/v1/responses'],['Cursor'],[]][index-clients.length];
+   assert.equal(fields.length,4+expected.length);
+   assert.deepEqual(fields.slice(4),expected);
+   await row.locator('.requestExpand').click();
+  }
+  await page.setViewportSize({width:390,height:844});
+  const heights=await page.evaluate(()=>[...document.querySelectorAll('#bills .item')].map(item=>({height:item.querySelector('summary').getBoundingClientRect().height,model:item.querySelector('.requestModel').innerText,clientWidth:item.querySelector('.requestClient').getBoundingClientRect().width})));
+  for(const [index,item] of heights.entries()){
+   assert.ok(item.clientWidth===0);
+   assert.ok(item.height<=108);
+   const name=index<15?labels[index]:index===18?'Codex':index===19?'Cursor':'';
+   assert.equal(item.model,name?name+' · gpt-5.4':'gpt-5.4');
+  }
+  assert.ok(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('.billViewport,#bills .item,.requestCell')].every(el=>el.scrollWidth<=el.clientWidth+1)));
+ }
+});
 test('request filters stay paired and rows keep account, time, model, tokens and result aligned with identifiers folded',async t=>{
  const long='request-id-'.repeat(16);
  const data=state({calls:[
@@ -522,14 +564,17 @@ test('request filters stay paired and rows keep account, time, model, tokens and
    assert.ok(width>800?title.right<=date.left&&title.bottom>date.top:title.bottom<=date.top,at);
    assert.equal(await page.locator('#scopeActions button').count(),2);
    assert.ok(boxes[1].rect.height<=(width<=620?108:66),at);
+   assert.equal(head.length,6);
    for(const {cells,rect} of boxes){
-    assert.equal(cells.length,6);
-    for(const [index,cell] of cells.entries()){
+    assert.equal(cells.length,7);
+    const visible=cells.filter(cell=>cell.width>0&&cell.height>0);
+    assert.equal(visible.length,width<=620?6:7,at);
+    for(const [index,cell] of visible.entries()){
      assert.ok(cell.left>=rect.left-1&&cell.right<=rect.right+1,at);
-     for(const other of cells.slice(index+1))assert.ok(cell.right<=other.left||cell.bottom<=other.top||other.right<=cell.left,at);
-     if(width>620&&index<5)assert.ok(Math.abs(cell.left-head[index].left)<1,at);
+     for(const other of visible.slice(index+1))assert.ok(cell.right<=other.left||cell.bottom<=other.top||other.right<=cell.left,at);
+     if(width>620&&index<6)assert.ok(Math.abs(cell.left-head[index].left)<1,at);
     }
-    if(width<=620)assert.ok(cells[2].top>=cells[0].bottom&&cells[3].top>=cells[2].bottom&&Math.abs(cells[5].top-cells[3].top)<6,at);
+    if(width<=620)assert.ok(visible[2].top>=visible[0].bottom&&visible[3].top>=visible[2].bottom&&Math.abs(visible[5].top-visible[3].top)<6,at);
    }
    const meta=first.locator('.requestMeta');
    assert.equal(await meta.isVisible(),false);

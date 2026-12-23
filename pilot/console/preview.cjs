@@ -8,6 +8,24 @@ const now = () => Math.floor(Date.now()/1000);
 const invalid = {error:'invalid'};
 const conflict = {error:'conflict'};
 const customModels = ['demo-chat','demo-reasoner','demo-vision'];
+const previewClients = [
+ {client:'codex',clientVersion:'0.44.0',endpoint:'/v1/responses'},
+ {client:'claude-code',clientVersion:'2.1.5',endpoint:'/v1/messages'},
+ {client:'opencode',clientVersion:'1.2.3',endpoint:'/v1/chat/completions'},
+ {client:'omp',clientVersion:'0.9.1',endpoint:'/v1/chat/completions'},
+ {client:'pi',clientVersion:'1.0.4',endpoint:'/v1/responses'},
+ {client:'openclaw',clientVersion:'2025.9.1',endpoint:'/v1/messages'},
+ {client:'magpie',clientVersion:'1.2.3',endpoint:'/v1/chat/completions'},
+ {client:'cursor',clientVersion:'1.7.2',endpoint:'/v1/chat/completions'},
+ {client:'crush',clientVersion:'0.8.0',endpoint:'/v1/messages'},
+ {client:'continue',clientVersion:'1.0.1',endpoint:'/v1/chat/completions'},
+ {client:'aider',clientVersion:'0.82.1',endpoint:'/v1/chat/completions'},
+ {client:'goose',clientVersion:'1.5.0',endpoint:'/v1/responses'},
+ {client:'qwen',clientVersion:'0.9.0',endpoint:'/v1/chat/completions'},
+ {client:'hermes',clientVersion:'2.0.0',endpoint:'/v1/messages'},
+ {client:'playground',clientVersion:'',endpoint:'/playground'},
+ {client:'',clientVersion:'',endpoint:''}
+];
 
 function keyRow(offered, off=false, key='demo-'+randomUUID(), skip=[]){
  return {ref:key.slice(5),mask:'demo••••••••'+key.slice(-4),off,offered,skip};
@@ -41,8 +59,8 @@ function demo(){
   sessions.push(session);
   const models = account.policy.models;
   for(let count=0;models.length&&count<5+index;count++){
-   const row = calls.length+1, used = 320+row*107;
-   calls.push({row,id:'demo-request-'+row,account:session.account,session:session.id,device,model:models[count%models.length],used,at:Math.max(midnight,session.start+120+count*420),code:200,status:'done'});
+   const row = calls.length+1, used = 320+row*107, client = previewClients[row%previewClients.length];
+   calls.push({row,id:'demo-request-'+row,account:session.account,session:session.id,device,model:models[count%models.length],used,at:Math.max(midnight,session.start+120+count*420),code:200,status:'done',...client});
    session.used+=used;account.used+=used;account.requests++;
   }
  }

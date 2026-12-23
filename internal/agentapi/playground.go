@@ -57,6 +57,7 @@ func playgroundContextFailure(ctx context.Context) (int, string) {
 }
 
 func (h *Handler) Playground(ctx context.Context, st Station, model, prompt string) (PlaygroundReply, int, string) {
+	st.Client, st.ClientVersion, st.Endpoint = ClientPlayground, "", EndpointPlayground
 	if strings.TrimSpace(model) == "" || len(model) > 256 || strings.TrimSpace(prompt) == "" || !utf8.ValidString(prompt) || utf8.RuneCountInString(prompt) > PlaygroundMaxPrompt {
 		return PlaygroundReply{}, http.StatusBadRequest, "invalid_request"
 	}

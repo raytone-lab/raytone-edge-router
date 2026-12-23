@@ -594,7 +594,7 @@ button:not(:disabled):active,.metrics a:active,.backLink:active{background-image
 .billViewport{margin-top:14px;height:clamp(240px,42dvh,440px);overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none}
 .billViewport:focus-visible{outline:2px solid #cbd9f2;outline-offset:3px}
 #bills>p:only-child{padding-top:10vh;text-align:center;color:var(--muted)}
-#bills .requestHead,#bills .request>summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.75fr) 22px;align-items:center;gap:8px;padding:0 12px}
+#bills .requestHead,#bills .request>summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,.95fr) minmax(0,1.5fr) minmax(0,.75fr) minmax(0,.75fr) 22px;align-items:center;gap:8px;padding:0 12px}
 #bills .requestHead{position:sticky;top:0;padding-block:10px;color:var(--muted);background:#f2f6f6;border-radius:8px;font-size:12px;z-index:1}
 #bills .item{padding:0}
 #bills .request>summary{min-height:48px;cursor:pointer;border-radius:8px;padding-block:10px;scroll-margin-top:40px;list-style:none}
@@ -605,6 +605,7 @@ button:not(:disabled):active,.metrics a:active,.backLink:active{background-image
 #bills .requestAccount strong{color:var(--navy);font-size:13px;font-weight:650}
 #bills .requestTime{color:var(--muted);font-size:12px}
 #bills .requestTokens{font-variant-numeric:tabular-nums}
+.requestClientInline{display:none}
 .requestExpand{justify-self:end;color:var(--navy)}
 .requestExpand:after,.usageRow:enabled strong:after{content:'';display:inline-block;width:6px;height:6px;margin:0 2px 3px 8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .request[open] .requestExpand:after{transform:rotate(225deg);margin-bottom:0}
@@ -667,7 +668,9 @@ button:not(:disabled):active,.metrics a:active,.backLink:active{background-image
  #bills .request>summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:'account time time' 'model model model' 'tokens result expand';align-items:start;gap:4px 8px;padding:12px 4px}
  #bills .requestAccount{grid-area:account}
  #bills .requestTime{grid-area:time;text-align:right}
+ #bills .requestClient{display:none}
  #bills .requestModel{grid-area:model}
+ .requestClientInline{display:inline}
  #bills .requestTokens{grid-area:tokens;color:var(--muted)}
  #bills .requestTokens:after{content:' Token'}
  #bills .requestResult{grid-area:result}
