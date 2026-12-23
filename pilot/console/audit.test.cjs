@@ -520,6 +520,18 @@ test('request client metadata maps known ids, rejects malformed values and folds
    assert.deepEqual(fields.slice(4),expected);
    await row.locator('.requestExpand').click();
   }
+  for(const width of [320,390,620]){
+   await page.setViewportSize({width,height:844});
+   const first=rows.first();
+   await first.locator('summary').press('Enter');
+   const shape=await first.evaluate(row=>{
+    const bounds=[...row.querySelectorAll('.requestMeta>div')].map(el=>el.getBoundingClientRect());
+    return {lines:new Set(bounds.map(box=>box.y)).size,room:row.closest('.billViewport').clientHeight,used:row.getBoundingClientRect().height};
+   });
+   assert.equal(shape.lines,4,locale+' '+width);
+   assert.ok(shape.used<=shape.room,JSON.stringify(shape));
+   await first.locator('summary').press('Enter');
+  }
   await page.setViewportSize({width:390,height:844});
   const heights=await page.evaluate(()=>[...document.querySelectorAll('#bills .item')].map(item=>({height:item.querySelector('summary').getBoundingClientRect().height,model:item.querySelector('.requestModel').innerText,clientWidth:item.querySelector('.requestClient').getBoundingClientRect().width})));
   for(const [index,item] of heights.entries()){

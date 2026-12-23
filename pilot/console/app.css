@@ -669,6 +669,8 @@ button:not(:disabled):active,.metrics a:active,.backLink:active{background-image
  #bills .requestAccount{grid-area:account}
  #bills .requestTime{grid-area:time;text-align:right}
  #bills .requestClient{display:none}
+ .requestMeta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+ .requestMeta>div:last-child:nth-child(odd){grid-column:1/-1}
  #bills .requestModel{grid-area:model}
  .requestClientInline{display:inline}
  #bills .requestTokens{grid-area:tokens;color:var(--muted)}
