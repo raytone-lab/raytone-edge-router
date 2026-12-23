@@ -133,15 +133,16 @@ function createUplinkPage(){
   const active=data.items.find(item=>item.active);
   const running=data.running===true;
   let summaryText;
-  if(!data.enabled)summaryText=t('自动切换已关闭，断网后需手动选择上游 Wi-Fi。');
+  if(!data.enabled)summaryText=t('自动切换已关闭，断网后请手动连接。');
   else if(data.conflict)summaryText=messages.settings;
-  else if(data.reason==='wired')summaryText=t('自动切换未运行：当前使用有线 WAN 出口。');
-  else if(!active||data.reason==='no-selection')summaryText=t('无线中继已暂停 · 选择一个网络连接后恢复自动切换。');
+  else if(data.reason==='wired')summaryText=t('正在使用有线 WAN，自动切换未运行。');
+  else if(!active||data.reason==='no-selection')summaryText=t('无线中继已暂停，连接网络后恢复自动切换。');
   else if(!running)summaryText=t('自动切换暂未运行，请刷新或保存配置后核对。');
-  else if(!data.items.some(item=>!item.active))summaryText=(active.connected?'':t('当前选用，尚未连通')+' · ')+t('尚无备用网络，无法自动切换。请添加另一个上游 Wi-Fi。');
-  else if(active.connected)summaryText=t('自动切换正在运行：当前线路正常时不切换，断网后按优先级尝试其他网络。');
-  else summaryText=t('自动切换正在运行；当前选用「{ssid}」尚未连通。先暂停中继，再点设置修改密码。',{ssid:active.ssid});
+  else if(!data.items.some(item=>!item.active))summaryText=(active.connected?'':t('当前选用，尚未连通')+' · ')+t('尚无备用网络，无法自动切换。');
+  else if(active.connected)summaryText='';
+  else summaryText=t('「{ssid}」尚未连通，正在自动切换。',{ssid:active.ssid});
   $('#relaySummary').textContent=summaryText;
+  $('#relaySummary').hidden=!summaryText;
   auto.disabled=add.disabled=data.conflict;
   note.textContent=data.conflict?messages.settings:'';
   if(!data.items.length){
@@ -149,8 +150,6 @@ function createUplinkPage(){
    list.querySelector('.relayStart').append(add);return;
   }
   pane.querySelector('.title').append(add);list.replaceChildren();
-  const overview=tag(active?(active.connected?t('当前连接 · {ssid}',{ssid:active.ssid}):t('当前选用 · {ssid}，尚未连通',{ssid:active.ssid})):t('当前未连接上游 Wi-Fi'),t('已保存 {count} 个网络',{count:data.items.length}));
-  overview.className='relayOverview';list.append(overview);
   data.items.forEach((w,i)=>{
    const row=node('div','');row.className='relayRow';
    const rank=node('span',String(i+1));rank.className='relayRank';

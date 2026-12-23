@@ -54,7 +54,7 @@ async function waitCount(page,selector,count){
  await page.waitForFunction(({selector,count})=>document.querySelectorAll(selector).length===count,{selector,count});
 }
 async function openApp(t,options={}){
- const context=await browser.newContext({locale:'zh-CN',viewport:options.viewport||{width:390,height:844},reducedMotion:options.reducedMotion||'reduce'});
+ const context=await browser.newContext({locale:options.locale||'zh-CN',viewport:options.viewport||{width:390,height:844},reducedMotion:options.reducedMotion||'reduce'});
  const page=await context.newPage();
  page.setDefaultTimeout(5500);
  const data=options.state||state();
@@ -130,7 +130,7 @@ test('audit scope switches clear old rows immediately and ignore late or failed 
   filter:document.querySelector('#filter').value,
   design:document.querySelector('.usageRow[value="design-account"]').getAttribute('aria-pressed'),
   rd:document.querySelector('.usageRow[value="rd-account"]').getAttribute('aria-pressed'),
-  scope:document.querySelector('#scope').textContent,
+  scope:document.querySelector('#scope').getAttribute('aria-label'),
   hash:location.hash,
   decoded:decodeURIComponent(location.hash)
  }));
@@ -151,7 +151,7 @@ test('audit scope switches clear old rows immediately and ignore late or failed 
  assert.deepEqual((await recordTexts(page)).every(text=>text.includes('设计组')&&!text.includes('研发组')),true);
  setResponder(queue.responder);
  await page.selectOption('#filter','rd-account');
- assert.equal(await page.locator('#scope').textContent(),'研发组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#scope').getAttribute('aria-label'),'研发组 · 全部日期 · 上海时间');
  assert.equal(await page.locator('#bills').textContent(),'正在加载研发组的请求…');
  assert.equal(await page.locator('#bills .item').count(),0);
  const rdFailed=await queue.next();
@@ -159,7 +159,7 @@ test('audit scope switches clear old rows immediately and ignore late or failed 
  await rdFailed.respond({error:'invalid'},500);
  await waitText(page,'#bills','暂时无法读取研发组的请求 · 重试');
  assert.equal(await page.locator('#filter').inputValue(),'rd-account');
- assert.equal(await page.locator('#scope').textContent(),'研发组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#scope').getAttribute('aria-label'),'研发组 · 全部日期 · 上海时间');
  assert.equal(await page.locator('#bills .item').count(),0);
  await page.click('#bills .billRetry');
  assert.equal(await page.locator('#bills').textContent(),'正在加载研发组的请求…');
@@ -191,7 +191,7 @@ test('audit scope switches clear old rows immediately and ignore late or failed 
  assert.equal(liveRd.body.id,'rd-account');
  await failedStale.respond({error:'invalid'},500);
  await new Promise(resolve=>setTimeout(resolve,30));
- assert.equal(await page.locator('#scope').textContent(),'研发组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#scope').getAttribute('aria-label'),'研发组 · 全部日期 · 上海时间');
  assert.equal((await page.locator('#bills').textContent()).includes('暂时无法读取'),false);
  await liveRd.respond({calls:[rd]});
  await waitText(page,'#bills','req-rd-loaded');
@@ -199,7 +199,7 @@ test('audit scope switches clear old rows immediately and ignore late or failed 
  const empty=await queue.next();
  await empty.respond({calls:[]});
  await waitText(page,'#bills','当前筛选范围内没有模型请求。');
- assert.equal(await page.locator('#scope').textContent(),'设计组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#scope').getAttribute('aria-label'),'设计组 · 全部日期 · 上海时间');
  assert.equal(await page.locator('#bills .item').count(),0);
  assert.ok(requests.length>=8);
 });
@@ -298,7 +298,7 @@ test('mobile and keyboard summary activation reveals audit detail, focuses it an
   const app=await openApp(t,{hash:'#audit',state:data,viewport:{width:390,height:844},reducedMotion:'reduce'});
   const {page,setResponder}=app;
   await waitCount(page,'#bills .item',2);
-  assert.equal((await page.locator('.usageRow[value="design-account"]').textContent()).includes('查看历次请求 ↓'),true);
+  assert.equal(await page.locator('.usageRow[value="design-account"]').getAttribute('title'),'查看历次请求');
   const queue=deferredQueue();
   setResponder(queue.responder);
   if(keyboard){await page.focus('.usageRow[value="design-account"]');await page.keyboard.press('Enter')}
@@ -319,7 +319,8 @@ test('mobile and keyboard summary activation reveals audit detail, focuses it an
    };
   });
   assert.equal(stateNow.focused,'scope');
-  assert.equal(stateNow.scope,'设计组 · 全部日期 · 上海时间');
+  assert.equal(await page.locator('#scope').getAttribute('aria-label'),'设计组 · 全部日期 · 上海时间');
+  assert.equal(stateNow.scope,'上海时间');
   assert.equal(stateNow.bills,'正在加载设计组的请求…');
   assert.equal(stateNow.actions.includes('清除筛选'),true);
   assert.equal(stateNow.actions.includes('返回今日汇总'),true);
@@ -344,14 +345,14 @@ test('mobile and keyboard summary activation reveals audit detail, focuses it an
   await page.reload();
   await waitCount(page,'#bills .item',1);
   assert.equal(await page.locator('#filter').inputValue(),'design-account');
-  assert.equal(await page.locator('#scope').textContent(),'设计组 · 全部日期 · 上海时间');
+  assert.equal(await page.locator('#scope').getAttribute('aria-label'),'设计组 · 全部日期 · 上海时间');
   assert.equal(await page.locator('.usageRow[value="design-account"]').getAttribute('aria-pressed'),'true');
   assert.match(decodeURIComponent(await page.evaluate(()=>location.hash)),/account=design-account/);
   setResponder(queue.responder);
   await page.selectOption('#auditDate',DAY);
   assert.equal(await page.locator('#bills').textContent(),'正在加载设计组的请求…');
   assert.equal(await page.locator('#bills .item').count(),0);
-  assert.equal(await page.locator('#scope').textContent(),'设计组 · '+DAY+' · 上海时间');
+  assert.equal(await page.locator('#scope').getAttribute('aria-label'),'设计组 · '+DAY+' · 上海时间');
   const dated=await queue.next();
   assert.equal(dated.body.id,'design-account');
   assert.equal(dated.body.day,DAY);
@@ -362,10 +363,11 @@ test('mobile and keyboard summary activation reveals audit detail, focuses it an
   await page.reload();
   await waitCount(page,'#bills .item',1);
   assert.equal(await page.locator('#auditDate').inputValue(),DAY);
-  assert.equal(await page.locator('#scope').textContent(),'设计组 · '+DAY+' · 上海时间');
+  assert.equal(await page.locator('#scope').getAttribute('aria-label'),'设计组 · '+DAY+' · 上海时间');
   setResponder(queue.responder);
   await page.getByRole('button',{name:'清除筛选'}).click();
-  assert.equal(await page.locator('#scope').textContent(),'全部账号 · 全部日期 · 上海时间');
+  assert.equal(await page.locator('#scope').getAttribute('aria-label'),'全部账号 · 全部日期 · 上海时间');
+  assert.equal(await page.locator('#scopeActions button').count(),0);
   assert.equal(await page.locator('#filter').inputValue(),'');
   assert.equal(await page.locator('#auditDate').inputValue(),'');
   assert.equal(await page.evaluate(()=>location.hash),'#audit');
@@ -400,7 +402,7 @@ test('audit history restores filter scope and scroll position on back and forwar
  await waitText(page,'#bills','正在加载设计组的请求…');
  assert.equal(await page.evaluate(()=>location.hash),'#audit?account=design-account');
  assert.equal(await page.locator('#filter').inputValue(),'design-account');
- assert.equal(await page.locator('#scope').textContent(),'设计组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#scope').getAttribute('aria-label'),'设计组 · 全部日期 · 上海时间');
  assert.equal(await page.locator('#bills .item').count(),0);
  const backRequest=await queue.next();
  assert.equal(backRequest.body.id,'design-account');
@@ -412,7 +414,7 @@ test('audit history restores filter scope and scroll position on back and forwar
  await waitText(page,'#bills','正在加载全部账号的请求…');
  assert.equal(await page.evaluate(()=>location.hash),'#audit');
  assert.equal(await page.locator('#filter').inputValue(),'');
- assert.equal(await page.locator('#scope').textContent(),'全部账号 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#scope').getAttribute('aria-label'),'全部账号 · 全部日期 · 上海时间');
  const allRequest=await queue.next();
  assert.equal(allRequest.body.id,'');
  assert.equal(allRequest.body.day,'');
@@ -422,7 +424,7 @@ test('audit history restores filter scope and scroll position on back and forwar
  await page.goForward();
  await waitText(page,'#bills','正在加载设计组的请求…');
  assert.equal(await page.evaluate(()=>location.hash),'#audit?account=design-account');
- assert.equal(await page.locator('#scope').textContent(),'设计组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#scope').getAttribute('aria-label'),'设计组 · 全部日期 · 上海时间');
  const forwardRequest=await queue.next();
  assert.equal(forwardRequest.body.id,'design-account');
  assert.equal(forwardRequest.body.day,'');
@@ -432,7 +434,7 @@ test('audit history restores filter scope and scroll position on back and forwar
  await page.goForward();
  await waitText(page,'#bills','正在加载设计组的请求…');
  assert.equal(await page.evaluate(()=>location.hash),'#audit?account=design-account&date='+DAY);
- assert.equal(await page.locator('#scope').textContent(),'设计组 · '+DAY+' · 上海时间');
+ assert.equal(await page.locator('#scope').getAttribute('aria-label'),'设计组 · '+DAY+' · 上海时间');
  assert.equal(await page.locator('#auditDate').inputValue(),DAY);
  const forwardDated=await queue.next();
  assert.equal(forwardDated.body.day,DAY);
@@ -466,7 +468,7 @@ test('language switch prompts before discarding an edited draft and never persis
  assert.equal(await page.locator(nameInput).inputValue(),'');
  assert.equal((await storageText()).includes(holder),false);
  await page.evaluate(()=>{location.hash='#audit'});
- await waitText(page,'#scope','All accounts · All dates · Shanghai time');
+ await waitText(page,'#scope','Shanghai time');
  await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.click('#language')]);
  assert.equal(await page.evaluate(()=>document.documentElement.lang),'zh-CN');
 });
@@ -485,5 +487,58 @@ test('rapidly reopening a filter never stacks a fading menu over the new menu',a
   },delay);
   assert.deepEqual(counts,[1,1,1,1]);
   await page.keyboard.press('Escape');
+ }
+});
+test('request filters stay paired and rows keep account, time, model, tokens and result aligned with identifiers folded',async t=>{
+ const long='request-id-'.repeat(16);
+ const data=state({calls:[
+  call({row:3,id:long,model:'source/'+long,session:'session-'+long,device:'abcdef12345',used:3210,code:201}),
+  call({row:2,status:'pending',code:0,held:500,used:0}),
+  call({row:1,code:429})
+ ]});
+ for(const locale of ['zh-CN','en-US']){
+  const {page}=await openApp(t,{locale,state:data,hash:'#audit?account=design-account&date='+DAY});
+  await waitCount(page,'#bills .item',3);
+  const rows=page.locator('#bills .item'),first=rows.first();
+  assert.deepEqual(await rows.locator('.requestResult').allTextContents(),locale==='zh-CN'?['成功','预留','HTTP 429']:['Success','Held','HTTP 429']);
+  assert.equal(await first.locator('.requestModel').innerText(),long);
+  assert.equal(await rows.nth(1).locator('[data-tokens]').getAttribute('data-tokens'),'500');
+  assert.equal(await page.locator('#scope').innerText(),locale==='zh-CN'?'上海时间':'Shanghai time');
+  assert.equal(await page.locator('#filter').inputValue(),'design-account');
+  assert.equal(await page.locator('#auditDate').inputValue(),DAY);
+  for(const width of [320,390,620,768,880,1024,1280]){
+   await page.setViewportSize({width,height:850});
+   const layout=await page.evaluate(()=>{
+    const box=el=>el.getBoundingClientRect().toJSON();
+    const bounds=selector=>box(document.querySelector(selector));
+    return {
+     title:bounds('#requestsTitle'),date:bounds('#auditDate'),account:bounds('#filter'),
+     head:[...document.querySelectorAll('.requestHead span')].map(box),
+     rows:[...document.querySelectorAll('#bills summary')].map(row=>({rect:box(row),cells:[...row.children].map(box)}))
+    };
+   });
+   const {title,date,account,head,rows:boxes}=layout,at=locale+' '+width;
+   assert.ok(Math.abs(date.top-account.top)<2&&date.right<=account.left&&account.right<=width,at);
+   assert.ok(width>800?title.right<=date.left&&title.bottom>date.top:title.bottom<=date.top,at);
+   assert.equal(await page.locator('#scopeActions button').count(),2);
+   assert.ok(boxes[1].rect.height<=(width<=620?108:66),at);
+   for(const {cells,rect} of boxes){
+    assert.equal(cells.length,6);
+    for(const [index,cell] of cells.entries()){
+     assert.ok(cell.left>=rect.left-1&&cell.right<=rect.right+1,at);
+     for(const other of cells.slice(index+1))assert.ok(cell.right<=other.left||cell.bottom<=other.top||other.right<=cell.left,at);
+     if(width>620&&index<5)assert.ok(Math.abs(cell.left-head[index].left)<1,at);
+    }
+    if(width<=620)assert.ok(cells[2].top>=cells[0].bottom&&cells[3].top>=cells[2].bottom&&Math.abs(cells[5].top-cells[3].top)<6,at);
+   }
+   const meta=first.locator('.requestMeta');
+   assert.equal(await meta.isVisible(),false);
+   await first.locator('summary').press('Enter');
+   assert.equal(await meta.isVisible(),true);
+   assert.deepEqual(await meta.locator('dd').allTextContents(),['ABCDEF','session-'+long,long,'HTTP 201']);
+   assert.ok(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('.billViewport,#bills .item,.requestCell,.requestMeta')].every(el=>el.scrollWidth<=el.clientWidth+1)),at);
+   await first.locator('.requestExpand').click();
+   assert.equal(await meta.isVisible(),false);
+  }
  }
 });

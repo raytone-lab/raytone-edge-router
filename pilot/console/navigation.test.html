@@ -147,7 +147,8 @@ async function verify(){
  const tip=nearHeader.querySelector('.quotaTip');
  check(tip.getBoundingClientRect().top>=get('header').getBoundingClientRect().bottom,'Quota detail must clear the sticky header');
  win.scrollTo(0,0);
- await follow('#people .actions button','#audit/account/a');
+ get('#people .more summary').click();
+ await follow('#people [data-focus=usage]','#audit/account/a');
  check(doc.querySelectorAll('#daily .quota').length===1&&get('#daily progress').value===98764353,'Account details must use the shared daily quota');
  await follow('#audit .backLink','#accounts');
  get('#people .connections').click();

@@ -28,6 +28,10 @@ const click=(scope,text)=>scope.getByText(text,{exact:true}).click();
 const confirm=async(page,label)=>{
  const ok=page.locator('#confirmation [value=ok]');assert.equal(await ok.innerText(),label);await ok.click();
 };
+async function moreAction(target,label){
+ await click(target,'更多操作');
+ await click(target.locator('.morePanel'),label);
+}
 const row=page=>page.locator('#people>.item').first();
 let visit=0;
 async function open(page,hash,selector){
@@ -40,22 +44,22 @@ test('only disabled unused accounts can be removed, changing eligibility never s
  page.on('request',r=>{if(r.method()==='POST')sent.push(r.postDataJSON())});
  await open(page,'accounts','#people .person');
  const first=row(page);
- await click(first,'停用账号');assert.match(await page.locator('#question').innerText(),/设计组.*2 台/);await confirm(page,'停用账号');
- await first.getByText('重新启用').waitFor();assert.equal(await first.locator('details').count(),0);
- await click(first,'查看连接记录');await page.locator('#editor .item').first().waitFor();assert.match(await page.locator('#editor').innerText(),/已断开/);
+ await moreAction(first,'停用账号');assert.match(await page.locator('#question').innerText(),/设计组.*2 台/);await confirm(page,'停用账号');
+ await first.getByText('重新启用').waitFor({state:'attached'});assert.equal(await first.locator('[data-focus=remove]').count(),0);
+ await first.locator('.connections').click();await click(first,'查看连接记录');await page.locator('#editor .item').first().waitFor();assert.match(await page.locator('#editor').innerText(),/已断开/);
  await open(page,'accounts/new','#editor input');await page.locator('#editor input').first().fill('未使用');
  await click(page.locator('#editor'),'创建并生成个人密码');await page.locator('.pass').waitFor();await page.locator('#close').click();
- const last=page.locator('#people>.item').last();await last.getByText('未使用').waitFor();assert.equal(await last.locator('details').count(),0);
- await click(last,'停用账号');await confirm(page,'停用账号');await click(last,'更多操作');await click(last,'永久删除');
+ const last=page.locator('#people>.item').last();await last.getByText('未使用').waitFor();assert.equal(await last.locator('[data-focus=remove]').count(),0);
+ await moreAction(last,'停用账号');await confirm(page,'停用账号');await last.getByText('永久删除').waitFor({state:'attached'});await moreAction(last,'永久删除');
  const start=sent.length;
  await page.route(url+'/api/accounts',async route=>{
   if(route.request().postDataJSON()?.action==='remove')return route.fulfill({status:400,json:{error:'history'}});
   const response=await route.fetch(),json=await response.json();json.accounts.at(-1).removable=false;await route.fulfill({response,json});
  });
  await confirm(page,'永久删除');await page.locator('#alert').waitFor();assert.match(await page.locator('#alert').innerText(),/记录/);
- assert.deepEqual(sent.slice(start).map(x=>x.action),['remove']);assert.equal(await last.locator('details').count(),0);
- await page.unroute(url+'/api/accounts');await click(last,'重新启用');await confirm(page,'重新启用');await last.getByText('停用账号').waitFor();
- await click(last,'停用账号');await confirm(page,'停用账号');await click(last,'更多操作');await click(last,'永久删除');await confirm(page,'永久删除');await page.getByText('未使用',{exact:true}).waitFor({state:'detached'});
+ assert.deepEqual(sent.slice(start).map(x=>x.action),['remove']);assert.equal(await last.locator('[data-focus=remove]').count(),0);
+ await page.unroute(url+'/api/accounts');await moreAction(last,'重新启用');await confirm(page,'重新启用');await last.getByText('停用账号').waitFor({state:'attached'});
+ await moreAction(last,'停用账号');await confirm(page,'停用账号');await last.getByText('永久删除').waitFor({state:'attached'});await moreAction(last,'永久删除');await confirm(page,'永久删除');await page.getByText('未使用',{exact:true}).waitFor({state:'detached'});
 });
 test('public IDs count once across enabled source subsets and balance clamps at zero',async t=>{
  const page=await pageFor(t);let mask,used,held;
@@ -65,7 +69,7 @@ test('public IDs count once across enabled source subsets and balance clamps at 
  });
  for([mask,used,held] of [[0,16500,83500],[1,100000,0],[2,99999,0],[3,100001,1]]){
   await open(page,'accounts','.modelCount');const first=row(page);
-  assert.equal(await first.locator('.modelCount').innerText(),'已授权 2 · 来源已启用 '+[0,1,2,2][mask]);
+  assert.equal(await first.locator('.modelCount').innerText(),mask===1?'已授权 2 · 来源已启用 1':'已授权 2 个模型');
   assert.equal(await first.locator('progress').evaluate(n=>n.value),Math.max(0,100000-used-held));
   const text=await first.innerText();assert.equal(text.includes('今日额度已用完'),used>=100000);assert.equal(text.includes('83.5K 待结算'),held===83500);
   await first.locator('.modelCount').click();await page.locator('#editor summary').first().waitFor();
@@ -85,7 +89,7 @@ test('unknown counts and missing session identity never invent zero or a disconn
  });
  for(mode of [0,1,3]){
   await open(page,'accounts','.connections');const first=row(page);
-  assert.match(await first.locator('.connections').innerText(),/未知|至少/);await click(first,'停用账号');assert.match(await page.locator('#question').innerText(),/全部设备/);
+  assert.match(await first.locator('.connections').innerText(),/未知|至少/);await moreAction(first,'停用账号');assert.match(await page.locator('#question').innerText(),/全部设备/);
   await click(page.locator('#confirmation'),'取消');
  }
  mode=4;await open(page,'accounts','.modelCount');assert.match(await row(page).innerText(),/供应商状态未知/);
@@ -168,6 +172,34 @@ test('English actions fit phone and desktop widths',async t=>{
   for(const [hash,selector,text] of [['accounts','.connections','Access and quota'],['devices','tbody tr','View connection'],['accounts/new','#editor input','Create and generate']]){
    await open(page,hash,selector);assert.ok((await page.locator('main').innerText()).includes(text));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    if(process.env.HOLDERS_SHOTS)await page.screenshot({path:process.env.HOLDERS_SHOTS+'/'+width+'-'+hash.replace('/','-')+'.png'});
+  }
+ }
+});
+test('collapsed providers identify duplicate names and distinguish switches without repeating unique endpoints',async t=>{
+ for(const locale of ['zh-CN','en-US']){
+  const page=await pageFor(t,locale);
+  let repeat=false;
+  await transform(page,'/api/accounts',data=>{
+   const ids=Object.keys(data.providers);
+   for(const [i,id] of ids.entries()){
+    data.catalog[id].name=i<2?'Test':'Other';
+    data.catalog[id].url='https://example.invalid/v1/'+(repeat?0:i);
+   }
+  });
+  for(repeat of [false,true]){
+   await open(page,'providers','.supplierInfo');
+   const names=page.locator('.supplierName'),switches=page.locator('.supplier .switch');
+   assert.equal(await names.count(),3);
+   assert.equal(await names.last().innerText(),'Other');
+   assert.equal(await page.locator('.supplierInfo[aria-expanded=true]').count(),0);
+   assert.equal(new Set(await switches.evaluateAll(els=>els.map(el=>el.getAttribute('aria-label').split(' · ').slice(0,-1).join(' · ')))).size,3);
+   for(const width of [320,390,1024,1248]){
+    await page.setViewportSize({width,height:810});
+    assert.equal(new Set(await names.allInnerTexts()).size,3);
+    assert.ok(await names.evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1)));
+   }
+   await page.locator('.supplierInfo').last().click();
+   assert.ok((await page.locator('.supplierDetails').last().innerText()).includes('https://example.invalid/v1/'+(repeat?0:2)));
   }
  }
 });

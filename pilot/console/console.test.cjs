@@ -210,7 +210,7 @@ test('uplink status separates preference, selection, connection and server runni
     {
       name: 'running',
       world: makeWorld(),
-      summary: '自动切换正在运行',
+      summary: '',
       badge: '已连接',
       button: '断开',
       settings: 1
@@ -218,7 +218,7 @@ test('uplink status separates preference, selection, connection and server runni
     {
       name: 'no selection',
       world: makeWorld({ uplinks: { enabled: true, conflict: false, revision: 'b'.repeat(64), items: [{ id: 'u1', ssid: 'Studio-5G', radio: 'radio1', channel: '36', encryption: 'sae-mixed', active: false, connected: false }] } }),
-      summary: '无线中继已暂停 · 选择一个网络连接后恢复自动切换。',
+      summary: '无线中继已暂停，连接网络后恢复自动切换。',
       badge: '已保存备用',
       button: '连接',
       settings: 1
@@ -242,7 +242,7 @@ test('uplink status separates preference, selection, connection and server runni
     {
       name: 'wired route',
       world: makeWorld({ relayWired: true }),
-      summary: '自动切换未运行：当前使用有线 WAN 出口。',
+      summary: '正在使用有线 WAN，自动切换未运行。',
       badge: '已连接',
       button: '断开',
       settings: 1
@@ -252,7 +252,9 @@ test('uplink status separates preference, selection, connection and server runni
     const app = await startApp(scenario.world);
     const view = await openApp(app, { hash: '#uplinks', auth: 'ok' });
     try {
-      await waitText(view.page, '#relaySummary', scenario.summary);
+      await view.page.locator('.relayRow').first().waitFor();
+      assert.equal(await view.page.locator('#relaySummary').isVisible(), !!scenario.summary);
+      if (!scenario.summary) assert.equal(await view.page.locator('#relayAuto').getAttribute('aria-checked'), 'true');
       const summary = await view.page.locator('#relaySummary').textContent();
       assert.ok(summary.includes(scenario.summary), scenario.name);
       assert.ok(!summary.includes('待机'), scenario.name);
@@ -315,9 +317,12 @@ test('admin hotspot has a fixed header entry, real status and existing close war
     assert.equal((await link.textContent()).trim(), '管理员热点');
     const overview = view.page.locator('.networkList');
     assert.ok((await overview.textContent()).includes('无线中继'));
-    assert.ok((await overview.textContent()).includes('路由器连外部网络'));
+    assert.equal(await overview.locator('#relayEntry').getAttribute('href'), '#uplinks');
     assert.ok((await overview.textContent()).includes('管理员热点'));
-    assert.ok((await overview.textContent()).includes('仅用于管理'));
+    assert.equal(await overview.locator('#management').getAttribute('href'), '#management');
+    assert.equal(await overview.locator('small:visible').count(), 0);
+    const ends = await overview.locator('a > span').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().right));
+    assert.ok(Math.abs(ends[0] - ends[1]) < 1);
     assert.ok((await overview.locator('#management').textContent()).includes('已开启'));
     await link.click();
     await waitText(view.page, '#detail h1', '管理员热点');
@@ -361,7 +366,7 @@ test('overview separates router reachability, uplink certainty and hotspot cover
   const partial = await startApp(partialWorld);
   const partialView = await openApp(partial, { hash: '#overview', auth: 'ok' });
   try {
-    await waitText(partialView.page, '#connection', '路由器可访问 · 上网出口未确认 · 部分热点未读取');
+    await waitText(partialView.page, '#connection', '上网出口未确认');
     assert.equal(await partialView.page.locator('#connection').evaluate(node => node.classList.contains('online')), false);
     assert.equal((await partialView.page.locator('#metricTotal b').textContent()).trim(), '—');
     assert.equal((await partialView.page.locator('#metricTotal .metricLabel').textContent()).trim(), '在线无线终端');
@@ -417,7 +422,7 @@ test('overview separates router reachability, uplink certainty and hotspot cover
   const empty = await startApp(emptyWorld);
   const emptyView = await openApp(empty, { hash: '#overview', auth: 'ok' });
   try {
-    await waitText(emptyView.page, '#connection', '路由器可访问 · 有线 WAN 已连接');
+    await waitText(emptyView.page, '#connection', '有线 WAN 已连接');
     assert.equal(await emptyView.page.locator('#connection').evaluate(node => node.classList.contains('online')), true);
     assert.equal((await emptyView.page.locator('#metricTotal b').textContent()).trim(), '0');
     assert.equal(await emptyView.page.locator('#totalScope').isVisible(), false);
@@ -462,19 +467,23 @@ test('overview separates router reachability, uplink certainty and hotspot cover
 
 test('overview onboarding recommends only incomplete paths and allows LAN-only skip', async () => {
   const cases = [
-    { setup: { accounts: 0, providers: 0 }, route: 'unknown', links: ['只提供上网 → 创建 Wi-Fi 账号', '同时提供模型 → 接入供应商 → 为账号授权'], hrefs: ['#accounts/new', '#providers/add'], network: true, hidden: false },
-    { setup: { accounts: 0, providers: 0 }, route: 'wan', links: ['只提供上网 → 创建 Wi-Fi 账号', '同时提供模型 → 接入供应商 → 为账号授权'], hrefs: ['#accounts/new', '#providers/add'], network: false, hidden: false },
-    { setup: { accounts: 1, providers: 0 }, route: 'wan', links: ['接入供应商 → 为已有账号授权'], hrefs: ['#providers/add'], network: false, hidden: false },
-    { setup: { accounts: 0, providers: 1 }, route: 'wwan', links: ['只提供上网 → 创建 Wi-Fi 账号', '同时提供模型 → 创建账号并授权'], hrefs: ['#accounts/new', '#accounts/new'], network: false, hidden: false },
+    { setup: { accounts: 0, providers: 0 }, route: 'unknown', links: ['创建 Wi-Fi 账号', '接入模型供应商'], hrefs: ['#accounts/new', '#providers/add'], network: true, hidden: false },
+    { setup: { accounts: 0, providers: 0 }, route: 'wan', links: ['创建 Wi-Fi 账号', '接入模型供应商'], hrefs: ['#accounts/new', '#providers/add'], network: false, hidden: false },
+    { setup: { accounts: 1, providers: 0 }, route: 'wan', links: ['接入模型供应商'], hrefs: ['#providers/add'], network: false, hidden: false },
+    { setup: { accounts: 0, providers: 1 }, route: 'wwan', links: ['创建 Wi-Fi 账号'], hrefs: ['#accounts/new'], network: false, hidden: false },
     { setup: { accounts: 1, providers: 1 }, route: 'wan', links: [], hrefs: [], network: false, hidden: true },
     { setup: { accounts: 1, providers: 1 }, route: 'unknown', links: [], hrefs: [], network: true, hidden: false }
   ];
   for (const item of cases) {
+    const status = { wan: '有线 WAN 已连接', wwan: '无线中继已连接', unknown: '上网出口未确认' }[item.route];
     const world = makeWorld({ snapshot: { route: item.route, wan: item.route === 'wan' ? 'up' : 'down', relay_channel: 0, online: 0, setup: item.setup, ap: [accessPoint('2.4 GHz', []), accessPoint('5 GHz', [])] } });
     const app = await startApp(world);
     const view = await openApp(app, { hash: '#overview', auth: 'ok' });
     try {
-      await view.page.waitForFunction(() => document.querySelector('#connection').textContent.includes('路由器可访问'));
+      await waitText(view.page, '#connection', status);
+      assert.equal(await view.page.locator('#connection').innerText(), status);
+      assert.equal(await view.page.locator('.networkList > *:visible').count(), 3);
+      assert.equal(new Set(item.hrefs).size, item.hrefs.length);
       assert.equal(await view.page.locator('#onboarding').isVisible(), !item.hidden, JSON.stringify(item));
       assert.deepEqual((await view.page.locator('.onboardingLink').allTextContents()).map(text => text.trim()), item.links, JSON.stringify(item));
       assert.deepEqual(await view.page.locator('.onboardingLink').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), item.hrefs, JSON.stringify(item));
@@ -488,7 +497,7 @@ test('overview onboarding recommends only incomplete paths and allows LAN-only s
         await view.page.locator('#skipNetworkSetup').click();
         assert.equal(await view.page.locator('#onboarding').isVisible(), false);
         await view.page.reload();
-        await view.page.waitForFunction(() => document.querySelector('#connection').textContent.includes('路由器可访问'));
+        await waitText(view.page, '#connection', status);
         assert.equal(await view.page.locator('#onboarding').isVisible(), false);
       }
       assertClean(view.errors);
@@ -653,17 +662,63 @@ test('scan picker distinguishes empty bands and searches and form labels match s
   }
 });
 
-test('login explains the admin password source and distinguishes expiry, logout and wrong password', async () => {
+test('login presents only the credential and action until feedback is needed', async t => {
+  const app = await startApp(makeWorld());
+  t.after(() => app.close());
+  for (const lang of ['zh-CN', 'en']) {
+    const view = await openApp(app, { hash: '#audit', lang });
+    try {
+      const form = view.page.locator('#login form');
+      for (const width of [320, 390, 768, 1248]) {
+        await view.page.setViewportSize({ width, height: 720 });
+        assert.deepEqual(await form.locator(':scope > :visible').evaluateAll(nodes => nodes.map(n => n.tagName)), ['H1', 'LABEL', 'BUTTON']);
+        assert.ok(await form.evaluate(f => f.scrollWidth <= f.clientWidth && f.getBoundingClientRect().bottom <= innerHeight));
+        assert.equal(await form.locator('button').innerText(), lang === 'en' ? 'Log in' : '登录');
+      }
+      assertClean(view.errors);
+    } finally {
+      await view.context.close();
+    }
+  }
+});
+
+test('device rows link each owner name and keep the correct connection scope', async t => {
+  const world = makeWorld();
+  const app = await startApp(world);
+  t.after(() => app.close());
+  for (const lang of ['zh-CN', 'en']) {
+    const devices = [device('d1', { owner: 'alpha', ownerName: '研发组', session: 's1' }), device('d2', { owner: 'beta', ownerName: 'Team 2' }), device('d3', { owner: '', ownerName: '' })];
+    world.snapshot.ap = [accessPoint('2.4 GHz', devices), accessPoint('5 GHz', [])];
+    const view = await openApp(app, { auth: 'ok', hash: '#devices', lang });
+    try {
+      const rows = view.page.locator('#devices tbody tr');
+      await rows.nth(2).waitFor();
+      for (const width of [320, 390, 770, 1248]) {
+        await view.page.setViewportSize({ width, height: 840 });
+        assert.equal(await rows.nth(2).locator('a,button').count(), 0);
+        for (const [i, item] of devices.slice(0, 2).entries()) {
+          const cell = rows.nth(i).locator('td').nth(1);
+          const name = cell.locator('a');
+          assert.equal(await name.count(), 1);
+          assert.equal(await name.innerText(), item.ownerName);
+          assert.equal(await name.getAttribute('href'), '#accounts/models/' + item.owner);
+          assert.equal(await cell.locator('button').innerText(), lang === 'en' ? (i ? 'Connection history' : 'View connection') : (i ? '查看连接记录' : '查看本次连接'));
+          assert.ok(await cell.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+        }
+      }
+      assertClean(view.errors);
+    } finally {
+      await view.context.close();
+    }
+  }
+});
+
+test('login distinguishes expiry, logout and rejected credentials', async () => {
   const app = await startApp(makeWorld());
   const first = await openApp(app, { hash: '#devices' });
   try {
     assert.equal(await first.page.locator('#login').isVisible(), true);
     assert.equal(await first.page.locator('main').isVisible(), false);
-    const loginText = await first.page.locator('#login').textContent();
-    assert.ok(loginText.includes('LuCI'));
-    assert.ok(loginText.includes('管理卡无线密码只用于连接管理热点'));
-    assert.ok(loginText.includes('管理员热点'));
-    assert.ok(loginText.includes('LAN 5'));
     assert.equal(await first.page.locator('#login input').getAttribute('type'), 'password');
     assert.equal(await first.page.locator('#login input').getAttribute('autocomplete'), 'current-password');
     await first.page.locator('#login input').fill('wrong');
