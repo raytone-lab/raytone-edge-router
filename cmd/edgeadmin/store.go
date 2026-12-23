@@ -68,6 +68,8 @@ type command struct {
 	Pass   string `json:"pass,omitempty"`
 	policy
 	Session  string         `json:"session"`
+	Device   string         `json:"device"`
+	Day      string         `json:"day"`
 	Provider providerChange `json:"provider"`
 	Before   int64          `json:"before"`
 }
@@ -405,7 +407,7 @@ func (b *service) rateLimited(id string) {
 }
 
 func (b *service) audit(c command) (object, error) {
-	rows, e := b.db.Query(`SELECT rowid,id,account,device,session,model,at,reserved,used,status,code FROM calls WHERE (?='' OR account=?) AND (?='' OR session=?) AND (?=0 OR rowid<?) ORDER BY rowid DESC LIMIT 100`, c.ID, c.ID, c.Session, c.Session, c.Before, c.Before)
+	rows, e := b.db.Query(`SELECT rowid,id,account,device,session,model,at,reserved,used,status,code FROM calls WHERE (?='' OR account=?) AND (?='' OR session=?) AND (?='' OR day=?) AND (?=0 OR rowid<?) ORDER BY rowid DESC LIMIT 100`, c.ID, c.ID, c.Session, c.Session, c.Day, c.Day, c.Before, c.Before)
 	if e != nil {
 		return nil, e
 	}
@@ -422,12 +424,11 @@ func (b *service) audit(c command) (object, error) {
 	return object{"calls": calls}, rows.Err()
 }
 
-// Only an inactive account without a connection or billing record can be removed.
-func (b *service) remove(c command) error {
-	a := b.account(c.ID)
-	if a == nil || a.Revision != c.Revision {
-		return errors.New("conflict")
-	}
+func (b *service) accountSynced(a *owner) bool {
+	return b.synced[a.ID] && (len(a.Models) == 0 || b.gatewayOK)
+}
+
+func (b *service) removable(a *owner) error {
 	if a.WiFi || !b.synced[a.ID] || !b.wirelessOK {
 		return errors.New("invalid")
 	}
@@ -437,6 +438,20 @@ func (b *service) remove(c command) error {
 	}
 	if history {
 		return errors.New("history")
+	}
+	if !b.accountSynced(a) {
+		return errors.New("invalid")
+	}
+	return nil
+}
+
+func (b *service) remove(c command) error {
+	a := b.account(c.ID)
+	if a == nil || a.Revision != c.Revision {
+		return errors.New("conflict")
+	}
+	if e := b.removable(a); e != nil {
+		return e
 	}
 	s := b.state
 	s.Owners = slices.DeleteFunc(slices.Clone(s.Owners), func(o owner) bool { return o.ID == c.ID })

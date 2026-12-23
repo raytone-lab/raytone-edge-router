@@ -90,6 +90,9 @@ func TestPortalTokenAmountsKeepExactValues(t *testing.T) {
 			if held > 0 {
 				values = append(values, held)
 			}
+			if left == 0 && held > 0 && used < limit {
+				values = append(values, held, held)
+			}
 			if strings.Count(html, "data-tokens=") != len(values) {
 				t.Fatal("Only token counts should be abbreviated")
 			}

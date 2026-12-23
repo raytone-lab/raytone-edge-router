@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,6 +28,117 @@ func testDesktop(t *testing.T, platform string) *desktopSession {
 	}}
 }
 
+func TestPartialWriteCountsOnlyCommittedFiles(t *testing.T) {
+	for failed := range 3 {
+		s := fixtureSystem(t, "linux")
+		b := batch{root: filepath.Join(s.root, "backups")}
+		p := plan{name: "Client"}
+		for _, id := range []string{"key", "opencode", "codex"} {
+			p.edits = append(p.edits, edit{path: s.targets[id][0], data: []byte("new"), mode: 0600})
+		}
+		path := p.edits[failed].path
+		putFile(t, path, "later")
+		out, n, err := executePlans(&b, []plan{p})
+		items := outcomeClients(out)
+		if err == nil || n != failed || len(b.index.Entries) != n || len(items) != 1 || items[0].Status != "失败" || len(items[0].Paths) != n || !strings.Contains(items[0].EnglishReason, path) || readFile(t, path) != "later" {
+			t.Fatal(items, n, err)
+		}
+		for i, file := range items[0].Paths {
+			if file != p.edits[i].path || readFile(t, file) != "new" {
+				t.Fatal(file)
+			}
+		}
+		if n > 0 {
+			if restored, err := restore(b.root, b.dir, s.allowed()); err != nil || restored != n {
+				t.Fatal(restored, err)
+			}
+		}
+	}
+}
+func TestDesktopReceiptsPreservePreviewItems(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		d := testDesktop(t, "linux")
+		path := d.system.targets["key"][0]
+		plans := []plan{{name: "Codex", edits: []edit{{path: path, data: []byte("fixture"), mode: 0600}}}, {name: "Cursor", hint: "步骤", englishHint: "Steps"}, {name: "OpenCode", err: issue("冲突", "Conflict")}}
+		v := d.preview(pendingChange{plans: plans})
+		if changed {
+			putFile(t, path, "modified")
+		}
+		r, err := d.handle(desktopRequest{Action: "apply", Ticket: v.Ticket})
+		if (err != nil) != changed || len(r.Results) != len(plans) || v.Count != 1 {
+			t.Fatal(r, err)
+		}
+		for i, item := range r.Results {
+			if item.Name != v.Clients[i].Name || item.EnglishHint != v.Clients[i].EnglishHint || i > 0 && item.Status != v.Clients[i].Status {
+				t.Fatal("lost preview item", item)
+			}
+		}
+		if changed {
+			if r.Count != 0 || r.Results[0].Status != "失败" || !strings.Contains(r.Results[0].EnglishReason, path) || readFile(t, path) != "modified" {
+				t.Fatal(r)
+			}
+		} else if r.Count != v.Count || r.Results[0].Status != "已写入" || r.Backup == "" || readFile(t, path) != "fixture" {
+			t.Fatal(r)
+		}
+	}
+}
+
+func TestRestoreReceiptsRespectPreviewScope(t *testing.T) {
+	for _, action := range []string{"absent", "reappeared", "modified", "removed"} {
+		d := testDesktop(t, "linux")
+		run := func(q desktopRequest) desktopView {
+			v, err := d.handle(q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return v
+		}
+		v := run(desktopRequest{Action: "preview", Password: demoPassword})
+		written := run(desktopRequest{Action: "apply", Ticket: v.Ticket})
+		key := d.system.targets["key"][0]
+		if action != "removed" {
+			if err := os.Remove(key); err != nil {
+				t.Fatal(err)
+			}
+		}
+		preview := run(desktopRequest{Action: "restore", Backup: filepath.Base(written.Backup)})
+		if len(preview.Clients) != written.Count || preview.Count != written.Count-1 && action != "removed" {
+			t.Fatal(preview)
+		}
+		if action == "reappeared" {
+			putFile(t, key, demoPassword)
+		}
+		if action == "modified" {
+			putFile(t, d.system.targets["opencode"][0], "changed")
+		}
+		r, err := d.handle(desktopRequest{Action: "apply", Ticket: preview.Ticket})
+		blocked := action == "modified" || action == "reappeared"
+		if (err != nil) != blocked || len(r.Results) != len(preview.Clients) || blocked && r.Count != 0 || !blocked && r.Count != preview.Count {
+			t.Fatal(r, err)
+		}
+		failed := 0
+		for i, item := range r.Results {
+			if item.Hint != preview.Clients[i].Hint {
+				t.Fatal(item)
+			}
+			if blocked {
+				if item.Status == "失败" {
+					failed++
+				} else if item.Status != "已跳过" && item.Status != "无需修改" {
+					t.Fatal(item)
+				}
+				if item.Reason == "" || item.EnglishReason == "" {
+					t.Fatal(item)
+				}
+			} else if item.Status != map[string]string{"恢复原文件": "已还原", "移除新增文件": "已移除", "无需修改": "无需修改"}[preview.Clients[i].Status] {
+				t.Fatal(item)
+			}
+		}
+		if blocked && failed != 1 || exists(key) != (action == "reappeared") {
+			t.Fatal(r)
+		}
+	}
+}
 func TestDesktopConsentIsBoundToTheLastUnchangedPreview(t *testing.T) {
 	for _, platform := range []string{"darwin", "linux"} {
 		for _, action := range []string{"cancel", "wrong-ticket", "rejected-password", "replaced", "edited", "apply", "codex", "restore-edited"} {

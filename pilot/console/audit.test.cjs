@@ -1,0 +1,489 @@
+'use strict';
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const http=require('node:http');
+const fs=require('node:fs');
+const path=require('node:path');
+const launchBrowser=require('../../tools/browser.cjs');
+const DAY='2026-12-22';
+const TODAY=Date.parse('2026-12-22T10:00:00+08:00')/1000;
+const YESTERDAY=Date.parse('2026-12-21T23:55:00+08:00')/1000;
+let server,browser,baseUrl;
+function shanghaiDay(at){return new Date((at+28800)*1000).toISOString().slice(0,10)}
+function stamp(at){return new Date(at*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'})}
+function call(overrides={}){
+ return {row:10,id:'call-default',account:'design-account',device:'designdevice1',session:'DS1',model:'demo/model',at:TODAY,held:0,used:100,status:'settled',code:200,day:DAY,...overrides};
+}
+function account(id,name,overrides={}){
+ return {policy:{id,name,models:['demo/model'],limit:100000,wifi:true,revision:1},requests:1,used:0,held:0,synced:true,...overrides};
+}
+function state(overrides={}){
+ const calls=overrides.calls||[
+  call({row:2,id:'req-rd',account:'rd-account',device:'rddevice',session:'RD1',used:77,at:TODAY+60,day:DAY}),
+  call({row:1,id:'req-design',account:'design-account',device:'designdevice1',session:'DS1',used:3210,at:TODAY,day:DAY})
+ ];
+ const sessions=overrides.sessions||[
+  {id:'DS1',account:'design-account',device:'abcdef123456',name:'MacBook Pro',band:'5 GHz',start:YESTERDAY-300,end:YESTERDAY+900,used:3210},
+  {id:'DS2',account:'design-account',device:'fedcba654321',name:'iPad Air',band:'2.4 GHz',start:TODAY-3600,end:0,used:150}
+ ];
+ return {
+  defaultLimit:100000,maxProviderModels:128,day:DAY,url:'http://127.0.0.1/v1',wireless:true,ap:[],
+  accounts:[account('design-account','设计组',{requests:12,used:10580,held:500}),account('rd-account','研发组',{requests:1,used:77,held:0})],
+  calls,sessions,catalog:{},presets:[],providers:{},providerEnabled:{},keyPools:{},models:[],
+  ...overrides
+ };
+}
+function selectCalls(data,body){
+ return data.calls.filter(item=>(!body.id||item.account===body.id)&&(!body.session||item.session===body.session)&&(!body.day||(item.day||shanghaiDay(item.at))===body.day)&&(!body.before||item.row<body.before)).sort((a,b)=>b.row-a.row).slice(0,100);
+}
+function fulfill(route,data,status=200){
+ return route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+}
+async function waitUntil(fn,label,timeout=5000){
+ const end=Date.now()+timeout;
+ while(Date.now()<end){
+  try{const value=await fn();if(value)return value}catch{}
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ throw Error('Timed out: '+label);
+}
+async function waitText(page,selector,text){
+ await page.waitForFunction(({selector,text})=>(document.querySelector(selector)?.textContent||'').includes(text),{selector,text});
+}
+async function waitCount(page,selector,count){
+ await page.waitForFunction(({selector,count})=>document.querySelectorAll(selector).length===count,{selector,count});
+}
+async function openApp(t,options={}){
+ const context=await browser.newContext({locale:'zh-CN',viewport:options.viewport||{width:390,height:844},reducedMotion:options.reducedMotion||'reduce'});
+ const page=await context.newPage();
+ page.setDefaultTimeout(5500);
+ const data=options.state||state();
+ const requests=[];
+ let responder=options.responder||null;
+ await page.route('**/api/accounts',async route=>{
+  const request=route.request();
+  if(request.method()==='GET')return fulfill(route,data);
+  let body={};
+  try{body=request.postDataJSON()}catch{}
+  if(body.action==='audit'){
+   const entry={body,fulfilled:false};
+   entry.wait=new Promise(resolve=>{entry.release=resolve});
+   entry.respond=async(response,status=200)=>{
+    if(entry.fulfilled)return;
+    entry.fulfilled=true;
+    try{await fulfill(route,response,status)}catch{}
+    entry.release();
+   };
+   requests.push(entry);
+   if(responder){await responder(entry);await entry.wait;return}
+   return entry.respond({calls:selectCalls(data,body)});
+  }
+  if(body.action==='sessions')return fulfill(route,{sessions:data.sessions.filter(item=>item.account===body.id)});
+  if(body.action==='fetch-models')return fulfill(route,{preview:'draft',counts:[1],offers:data.catalog['rb-openai']?.models||[],models:data.catalog['rb-openai']?.models||[]});
+  if(body.action==='providers')return fulfill(route,{ok:true});
+  return fulfill(route,{ok:true});
+ });
+ await page.goto(baseUrl+'/'+(options.hash||'#audit'));
+ if(options.ready)await options.ready(page);
+ t.after(()=>context.close());
+ return {context,page,requests,data,setResponder:fn=>{responder=fn}};
+}
+async function recordTexts(page){return page.$$eval('#bills .item',items=>items.map(item=>item.textContent))}
+function deferredQueue(){
+ const queue=[];
+ return {responder:async entry=>{queue.push(entry)},queue,async next(){return waitUntil(()=>queue.length?queue.shift():null,'queued audit request')}};
+}
+before(async()=>{
+ server=http.createServer((request,response)=>{
+  const url=new URL(request.url,'http://127.0.0.1');
+  let file=url.pathname==='/'?'/index.html':url.pathname;
+  if(!/^\/(index\.html|app\.js|app\.css|i18n\.js|uplinks\.js|favicon\.svg|logos\/[\w.-]+\.svg)$/.test(file)){response.writeHead(404);response.end();return}
+  fs.readFile(path.join(__dirname,file),(error,content)=>{
+   if(error){response.writeHead(404);response.end();return}
+   const type={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml'}[file.split('.').pop()];
+   response.setHeader('Content-Type',type+'; charset=utf-8');
+   response.setHeader('Cache-Control','no-store');
+   if(file==='/index.html')return response.end(content.toString('utf8').replace('<html lang="zh-CN">','<html lang="zh-CN" data-demo>'));
+   response.end(content);
+  });
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ baseUrl='http://127.0.0.1:'+server.address().port;
+ browser=await launchBrowser();
+});
+after(async()=>{
+ await browser?.close();
+ await new Promise(resolve=>server?.close(resolve));
+});
+test('audit scope switches clear old rows immediately and ignore late or failed responses',async t=>{
+ const first=call({row:10,id:'req-design-loaded',account:'design-account',session:'DS1',used:3210});
+ const rd=call({row:20,id:'req-rd-loaded',account:'rd-account',device:'rddevice',session:'RD1',used:77});
+ const app=await openApp(t,{hash:'#audit',state:state({calls:[call({row:30,id:'req-initial-design',account:'design-account',session:'DS1'}),call({row:29,id:'req-initial-rd',account:'rd-account',device:'rddevice',session:'RD1'})]})});
+ const {page,requests,setResponder}=app;
+ await waitCount(page,'#bills .item',2);
+ const queue=deferredQueue();
+ setResponder(queue.responder);
+ await page.click('#daily .usageRow[value="design-account"]');
+ let immediate=await page.evaluate(()=>({
+  bills:document.querySelector('#bills').textContent,
+  items:document.querySelectorAll('#bills .item').length,
+  filter:document.querySelector('#filter').value,
+  design:document.querySelector('.usageRow[value="design-account"]').getAttribute('aria-pressed'),
+  rd:document.querySelector('.usageRow[value="rd-account"]').getAttribute('aria-pressed'),
+  scope:document.querySelector('#scope').textContent,
+  hash:location.hash,
+  decoded:decodeURIComponent(location.hash)
+ }));
+ assert.equal(immediate.bills,'正在加载设计组的请求…');
+ assert.equal(immediate.items,0);
+ assert.equal(immediate.filter,'design-account');
+ assert.equal(immediate.design,'true');
+ assert.equal(immediate.rd,'false');
+ assert.equal(immediate.scope,'设计组 · 全部日期 · 上海时间');
+ assert.match(immediate.hash,/account=design-account/);
+ assert.equal(immediate.decoded.includes('设计组'),false);
+ const designRequest=await queue.next();
+ assert.equal(designRequest.body.id,'design-account');
+ assert.equal(designRequest.body.session,'');
+ assert.equal(designRequest.body.day,'');
+ await designRequest.respond({calls:[first]});
+ await waitText(page,'#bills','req-design-loaded');
+ assert.deepEqual((await recordTexts(page)).every(text=>text.includes('设计组')&&!text.includes('研发组')),true);
+ setResponder(queue.responder);
+ await page.selectOption('#filter','rd-account');
+ assert.equal(await page.locator('#scope').textContent(),'研发组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#bills').textContent(),'正在加载研发组的请求…');
+ assert.equal(await page.locator('#bills .item').count(),0);
+ const rdFailed=await queue.next();
+ assert.equal(rdFailed.body.id,'rd-account');
+ await rdFailed.respond({error:'invalid'},500);
+ await waitText(page,'#bills','暂时无法读取研发组的请求 · 重试');
+ assert.equal(await page.locator('#filter').inputValue(),'rd-account');
+ assert.equal(await page.locator('#scope').textContent(),'研发组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#bills .item').count(),0);
+ await page.click('#bills .billRetry');
+ assert.equal(await page.locator('#bills').textContent(),'正在加载研发组的请求…');
+ const rdRetry=await queue.next();
+ assert.equal(rdRetry.body.id,'rd-account');
+ await rdRetry.respond({calls:[rd]});
+ await waitText(page,'#bills','req-rd-loaded');
+ assert.deepEqual((await recordTexts(page)).every(text=>text.includes('研发组')),true);
+ setResponder(queue.responder);
+ await page.selectOption('#filter','design-account');
+ const staleDesign=await queue.next();
+ assert.equal(staleDesign.body.id,'design-account');
+ assert.equal(await page.locator('#bills').textContent(),'正在加载设计组的请求…');
+ await page.selectOption('#filter','rd-account');
+ const freshRd=await queue.next();
+ assert.equal(freshRd.body.id,'rd-account');
+ await staleDesign.respond({calls:[first]});
+ await new Promise(resolve=>setTimeout(resolve,30));
+ assert.equal(await page.locator('#bills').textContent(),'正在加载研发组的请求…');
+ assert.equal(await page.locator('#bills .item').count(),0);
+ await freshRd.respond({calls:[rd]});
+ await waitText(page,'#bills','req-rd-loaded');
+ assert.deepEqual((await recordTexts(page)).every(text=>text.includes('研发组')&&!text.includes('设计组')),true);
+ await page.selectOption('#filter','design-account');
+ const failedStale=await queue.next();
+ await page.selectOption('#filter','rd-account');
+ const liveRd=await queue.next();
+ assert.equal(failedStale.body.id,'design-account');
+ assert.equal(liveRd.body.id,'rd-account');
+ await failedStale.respond({error:'invalid'},500);
+ await new Promise(resolve=>setTimeout(resolve,30));
+ assert.equal(await page.locator('#scope').textContent(),'研发组 · 全部日期 · 上海时间');
+ assert.equal((await page.locator('#bills').textContent()).includes('暂时无法读取'),false);
+ await liveRd.respond({calls:[rd]});
+ await waitText(page,'#bills','req-rd-loaded');
+ await page.selectOption('#filter','design-account');
+ const empty=await queue.next();
+ await empty.respond({calls:[]});
+ await waitText(page,'#bills','当前筛选范围内没有模型请求。');
+ assert.equal(await page.locator('#scope').textContent(),'设计组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#bills .item').count(),0);
+ assert.ok(requests.length>=8);
+});
+test('audit pagination keeps same-scope rows and retries a failed next page',async t=>{
+ const calls=Array.from({length:200},(_,index)=>call({row:200-index,id:'page-row-'+index,account:'design-account',session:'DS1',used:1,day:DAY}));
+ const app=await openApp(t,{hash:'#audit/account/design-account',state:state({calls})});
+ const {page,requests,setResponder}=app;
+ await waitCount(page,'#bills .item',100);
+ assert.equal(await page.locator('#more').isVisible(),true);
+ const queue=deferredQueue();
+ setResponder(queue.responder);
+ await page.click('#more');
+ assert.equal(await page.locator('#bills .item').count(),100);
+ assert.equal(await page.locator('#billStatus').textContent(),'正在加载更多…');
+ const next=await queue.next();
+ assert.equal(next.body.before,101);
+ assert.equal(next.body.id,'design-account');
+ await next.respond({calls:calls.slice(100).map((item,index)=>({...item,row:100-index}))});
+ await waitCount(page,'#bills .item',200);
+ assert.equal(await page.locator('#billStatus').textContent(),'');
+ const firstPage=await page.locator('#bills .item').count();
+ await page.click('#more');
+ const failed=await queue.next();
+ assert.equal(failed.body.before,1);
+ assert.equal(await page.locator('#bills .item').count(),firstPage);
+ await failed.respond({error:'invalid'},500);
+ await waitText(page,'#billStatus','暂时无法读取设计组的请求 · 重试');
+ assert.equal(await page.locator('#bills .item').count(),firstPage);
+ await page.click('#billStatus .billRetry');
+ const retry=await queue.next();
+ assert.equal(retry.body.before,1);
+ await retry.respond({calls:[]});
+ await page.waitForFunction(()=>!document.querySelector('#scope').hasAttribute('aria-busy'));
+ assert.equal(await page.locator('#bills .item').count(),firstPage);
+ assert.equal(await page.locator('#more').isVisible(),false);
+ assert.equal(await page.locator('#billStatus').textContent(),'');
+ assert.ok(requests.length>=3);
+});
+test('session audit shows the real connection total and time range before the account daily total',async t=>{
+ const ds2Calls=Array.from({length:150},(_,index)=>call({row:249-index,id:'ds2-row-'+index,account:'design-account',device:'fedcba654321',session:'DS2',used:1,at:TODAY+300+index,day:DAY}));
+ const ds1Calls=[
+  call({row:400,id:'ds1-midnight-before',account:'design-account',device:'abcdef123456',session:'DS1',used:1000,at:YESTERDAY,day:'2026-12-21'}),
+  call({row:399,id:'ds1-after-midnight',account:'design-account',device:'abcdef123456',session:'DS1',used:2210,at:YESTERDAY+900,day:DAY}),
+  call({row:398,id:'ds1-pending',account:'design-account',device:'abcdef123456',session:'DS1',used:0,held:500,status:'pending',code:0,at:YESTERDAY+910,day:DAY})
+ ];
+ const data=state({calls:[...ds1Calls,...ds2Calls],sessions:[
+  {id:'DS1',account:'design-account',device:'abcdef123456',name:'MacBook Pro',band:'5 GHz',start:YESTERDAY-300,end:YESTERDAY+900,used:3210},
+  {id:'DS2',account:'design-account',device:'fedcba654321',name:'iPad Air',band:'2.4 GHz',start:TODAY-3600,end:0,used:150}
+ ]});
+ const app=await openApp(t,{hash:'#accounts/sessions/design-account',state:data});
+ const {page,requests}=app;
+ await page.waitForSelector('#editor .item');
+ await page.locator('#editor .item').filter({hasText:'ABCDEF'}).locator('button').first().click();
+ await waitCount(page,'#bills .item',3);
+ await page.waitForSelector('#sessionSummaryBody .item');
+ assert.equal((await page.locator('#audit h1').textContent()).includes('设计组 · 本次连接'),true);
+ const summary=await page.locator('#sessionSummaryBody').textContent();
+ assert.equal(summary.includes(stamp(YESTERDAY-300)),true);
+ assert.equal(summary.includes(stamp(YESTERDAY+900)),true);
+ assert.equal(summary.includes('2026/12/21'),true);
+ assert.equal(summary.includes('2026/12/22'),true);
+ assert.equal(summary.includes('ABCDEF'),true);
+ assert.equal(summary.includes('5 GHz'),true);
+ assert.equal(await page.locator('#sessionSummaryBody [data-tokens]').getAttribute('data-tokens'),'3210');
+ assert.equal(await page.locator('#sessionSummaryBody [data-tokens]').textContent(),'3.21K');
+ assert.equal(await page.locator('#usageHeading').textContent(),'账号今日合计 · 所有设备');
+ assert.equal((await page.locator('#usageDay').textContent()).includes(DAY),true);
+ assert.equal(await page.locator('#daily .usageRow').count(),1);
+ const dailyTokens=await page.$$eval('#daily [data-tokens]',nodes=>nodes.map(node=>node.dataset.tokens));
+ assert.equal(dailyTokens.includes('10580'),true);
+ assert.equal(dailyTokens.includes('500'),true);
+ assert.equal(await page.locator('#scope').textContent(),'设计组 · 本次连接');
+ const pending=page.locator('#bills .item').filter({hasText:'ds1-pending'});
+ assert.equal((await pending.textContent()).includes('预留'),true);
+ assert.equal(await pending.locator('[data-tokens]').getAttribute('data-tokens'),'500');
+ const sessionRequest=requests.find(entry=>entry.body.session==='DS1');
+ assert.equal(sessionRequest.body.id,'design-account');
+ assert.equal(sessionRequest.body.day,'');
+ await page.evaluate(()=>{location.hash='#audit/account/design-account/DS2'});
+ await waitUntil(async()=>{
+  const text=await page.locator('#sessionSummaryBody [data-tokens]').getAttribute('data-tokens').catch(()=>null);
+  return text==='150';
+ },'DS2 summary');
+ await waitCount(page,'#bills .item',100);
+ assert.equal(await page.locator('#sessionSummaryBody').textContent().then(text=>text.includes('FEDCBA')),true);
+ assert.equal(await page.locator('#daily .usageRow').count(),1);
+ assert.equal(await page.locator('#more').isVisible(),true);
+ const ds2Request=requests.find(entry=>entry.body.session==='DS2');
+ assert.equal(ds2Request.body.id,'design-account');
+ assert.equal(ds2Request.body.day,'');
+ assert.equal((await page.locator('#audit h1').textContent()).includes('设计组 · 本次连接'),true);
+});
+test('mobile and keyboard summary activation reveals audit detail, focuses it and syncs non-sensitive filters',async t=>{
+ for(const keyboard of [false,true]){
+  const data=state({calls:[call({row:2,id:'req-design',account:'design-account',session:'DS1',used:3210}),call({row:1,id:'req-rd',account:'rd-account',device:'rddevice',session:'RD1',used:77})]});
+  const app=await openApp(t,{hash:'#audit',state:data,viewport:{width:390,height:844},reducedMotion:'reduce'});
+  const {page,setResponder}=app;
+  await waitCount(page,'#bills .item',2);
+  assert.equal((await page.locator('.usageRow[value="design-account"]').textContent()).includes('查看历次请求 ↓'),true);
+  const queue=deferredQueue();
+  setResponder(queue.responder);
+  if(keyboard){await page.focus('.usageRow[value="design-account"]');await page.keyboard.press('Enter')}
+  else await page.click('.usageRow[value="design-account"]');
+  const stateNow=await page.evaluate(()=>{
+   const scope=document.querySelector('#scope').getBoundingClientRect();
+   const header=document.querySelector('header').getBoundingClientRect();
+   return {
+    focused:document.activeElement?.id,
+    scope:document.querySelector('#scope').textContent,
+    bills:document.querySelector('#bills').textContent,
+    actions:document.querySelector('#scopeActions').textContent,
+    hash:location.hash,
+    top:scope.top,
+    bottom:scope.bottom,
+    headerBottom:header.bottom,
+    height:innerHeight
+   };
+  });
+  assert.equal(stateNow.focused,'scope');
+  assert.equal(stateNow.scope,'设计组 · 全部日期 · 上海时间');
+  assert.equal(stateNow.bills,'正在加载设计组的请求…');
+  assert.equal(stateNow.actions.includes('清除筛选'),true);
+  assert.equal(stateNow.actions.includes('返回今日汇总'),true);
+  assert.match(stateNow.hash,/account=design-account/);
+  assert.equal(decodeURIComponent(stateNow.hash).includes('设计组'),false);
+  assert.ok(stateNow.top>=stateNow.headerBottom-1&&stateNow.bottom<=stateNow.height,JSON.stringify(stateNow));
+  const request=await queue.next();
+  assert.equal(request.body.id,'design-account');
+  assert.equal(request.body.day,'');
+  assert.equal(request.body.session,'');
+  await request.respond({calls:[call({row:2,id:'req-design',account:'design-account',session:'DS1',used:3210})]});
+  await waitText(page,'#bills','req-design');
+  await page.getByRole('button',{name:'返回今日汇总'}).click();
+  const returned=await page.evaluate(()=>{
+   const heading=document.querySelector('#usageHeading').getBoundingClientRect();
+   const header=document.querySelector('header').getBoundingClientRect();
+   return {focused:document.activeElement?.id,top:heading.top,bottom:heading.bottom,headerBottom:header.bottom,height:innerHeight};
+  });
+  assert.equal(returned.focused,'usageHeading');
+  assert.ok(returned.top>=returned.headerBottom-1&&returned.bottom<=returned.height,JSON.stringify(returned));
+  setResponder(null);
+  await page.reload();
+  await waitCount(page,'#bills .item',1);
+  assert.equal(await page.locator('#filter').inputValue(),'design-account');
+  assert.equal(await page.locator('#scope').textContent(),'设计组 · 全部日期 · 上海时间');
+  assert.equal(await page.locator('.usageRow[value="design-account"]').getAttribute('aria-pressed'),'true');
+  assert.match(decodeURIComponent(await page.evaluate(()=>location.hash)),/account=design-account/);
+  setResponder(queue.responder);
+  await page.selectOption('#auditDate',DAY);
+  assert.equal(await page.locator('#bills').textContent(),'正在加载设计组的请求…');
+  assert.equal(await page.locator('#bills .item').count(),0);
+  assert.equal(await page.locator('#scope').textContent(),'设计组 · '+DAY+' · 上海时间');
+  const dated=await queue.next();
+  assert.equal(dated.body.id,'design-account');
+  assert.equal(dated.body.day,DAY);
+  await dated.respond({calls:[call({row:5,id:'req-design-today',account:'design-account',session:'DS1',used:3210})]});
+  await waitText(page,'#bills','req-design-today');
+  assert.match(await page.evaluate(()=>location.hash),new RegExp('date='+DAY));
+  setResponder(null);
+  await page.reload();
+  await waitCount(page,'#bills .item',1);
+  assert.equal(await page.locator('#auditDate').inputValue(),DAY);
+  assert.equal(await page.locator('#scope').textContent(),'设计组 · '+DAY+' · 上海时间');
+  setResponder(queue.responder);
+  await page.getByRole('button',{name:'清除筛选'}).click();
+  assert.equal(await page.locator('#scope').textContent(),'全部账号 · 全部日期 · 上海时间');
+  assert.equal(await page.locator('#filter').inputValue(),'');
+  assert.equal(await page.locator('#auditDate').inputValue(),'');
+  assert.equal(await page.evaluate(()=>location.hash),'#audit');
+  const cleared=await queue.next();
+  assert.equal(cleared.body.id,'');
+  assert.equal(cleared.body.day,'');
+  await cleared.respond({calls:[]});
+  await waitText(page,'#bills','用个人密码连接 Wi-Fi');
+ }
+});
+test('audit history restores filter scope and scroll position on back and forward',async t=>{
+ const data=state({calls:[call({row:2,id:'req-design',account:'design-account',session:'DS1',used:3210}),call({row:1,id:'req-rd',account:'rd-account',device:'rddevice',session:'RD1',used:77})]});
+ const app=await openApp(t,{hash:'#audit',state:data,viewport:{width:390,height:844},reducedMotion:'reduce'});
+ const {page,setResponder}=app;
+ await waitCount(page,'#bills .item',2);
+ const queue=deferredQueue();
+ setResponder(queue.responder);
+ const startY=await page.evaluate(()=>{window.scrollTo(0,180);return window.scrollY});
+ await page.click('.usageRow[value="design-account"]');
+ const designRequest=await queue.next();
+ await designRequest.respond({calls:[call({row:2,id:'req-design',account:'design-account',session:'DS1',used:3210})]});
+ await waitText(page,'#bills','req-design');
+ const detailY=await page.evaluate(()=>history.state.scrollY);
+ await page.selectOption('#auditDate',DAY);
+ assert.equal(await page.locator('#bills').textContent(),'正在加载设计组的请求…');
+ const datedRequest=await queue.next();
+ assert.equal(datedRequest.body.id,'design-account');
+ assert.equal(datedRequest.body.day,DAY);
+ await datedRequest.respond({calls:[call({row:6,id:'req-design-date',account:'design-account',session:'DS1',used:3210})]});
+ await waitText(page,'#bills','req-design-date');
+ await page.goBack();
+ await waitText(page,'#bills','正在加载设计组的请求…');
+ assert.equal(await page.evaluate(()=>location.hash),'#audit?account=design-account');
+ assert.equal(await page.locator('#filter').inputValue(),'design-account');
+ assert.equal(await page.locator('#scope').textContent(),'设计组 · 全部日期 · 上海时间');
+ assert.equal(await page.locator('#bills .item').count(),0);
+ const backRequest=await queue.next();
+ assert.equal(backRequest.body.id,'design-account');
+ assert.equal(backRequest.body.day,'');
+ await backRequest.respond({calls:[call({row:2,id:'req-design-back',account:'design-account',session:'DS1',used:3210})]});
+ await waitText(page,'#bills','req-design-back');
+ assert.ok(Math.abs((await page.evaluate(()=>window.scrollY))-detailY)<2);
+ await page.goBack();
+ await waitText(page,'#bills','正在加载全部账号的请求…');
+ assert.equal(await page.evaluate(()=>location.hash),'#audit');
+ assert.equal(await page.locator('#filter').inputValue(),'');
+ assert.equal(await page.locator('#scope').textContent(),'全部账号 · 全部日期 · 上海时间');
+ const allRequest=await queue.next();
+ assert.equal(allRequest.body.id,'');
+ assert.equal(allRequest.body.day,'');
+ await allRequest.respond({calls:[call({row:2,id:'req-design-global',account:'design-account',session:'DS1',used:3210})]});
+ await waitText(page,'#bills','req-design-global');
+ assert.ok(Math.abs((await page.evaluate(()=>window.scrollY))-startY)<2);
+ await page.goForward();
+ await waitText(page,'#bills','正在加载设计组的请求…');
+ assert.equal(await page.evaluate(()=>location.hash),'#audit?account=design-account');
+ assert.equal(await page.locator('#scope').textContent(),'设计组 · 全部日期 · 上海时间');
+ const forwardRequest=await queue.next();
+ assert.equal(forwardRequest.body.id,'design-account');
+ assert.equal(forwardRequest.body.day,'');
+ await forwardRequest.respond({calls:[call({row:2,id:'req-design-forward',account:'design-account',session:'DS1',used:3210})]});
+ await waitText(page,'#bills','req-design-forward');
+ assert.ok(Math.abs((await page.evaluate(()=>window.scrollY))-detailY)<2);
+ await page.goForward();
+ await waitText(page,'#bills','正在加载设计组的请求…');
+ assert.equal(await page.evaluate(()=>location.hash),'#audit?account=design-account&date='+DAY);
+ assert.equal(await page.locator('#scope').textContent(),'设计组 · '+DAY+' · 上海时间');
+ assert.equal(await page.locator('#auditDate').inputValue(),DAY);
+ const forwardDated=await queue.next();
+ assert.equal(forwardDated.body.day,DAY);
+ await forwardDated.respond({calls:[call({row:6,id:'req-design-date-forward',account:'design-account',session:'DS1',used:3210})]});
+ await waitText(page,'#bills','req-design-date-forward');
+});
+test('language switch prompts before discarding an edited draft and never persists it',async t=>{
+ const holder='草稿持有人汪先生';
+ const app=await openApp(t,{hash:'#accounts/new',state:state()});
+ const {page}=app;
+ const nameInput='#editor input[maxlength="40"]';
+ await page.waitForSelector(nameInput);
+ await page.fill(nameInput,holder);
+ const storageText=async()=>page.evaluate(()=>[document.cookie,Object.values(localStorage).join('\n'),Object.values(sessionStorage).join('\n')].join('\n'));
+ assert.equal((await storageText()).includes(holder),false);
+ await page.click('#language');
+ await page.waitForSelector('#confirmation[open]');
+ assert.equal((await page.locator('#question').textContent()).includes('放弃'),true);
+ assert.equal(await page.locator('#confirmation button[value=ok]').textContent(),'放弃草稿并切换');
+ assert.equal(await page.locator(nameInput).inputValue(),holder);
+ assert.equal(await page.evaluate(()=>document.documentElement.lang),'zh-CN');
+ await page.click('#confirmation button[value=cancel]');
+ await page.waitForFunction(()=>!document.querySelector('#confirmation').open);
+ assert.equal(await page.locator(nameInput).inputValue(),holder);
+ assert.equal(await page.evaluate(()=>document.documentElement.lang),'zh-CN');
+ assert.equal((await storageText()).includes(holder),false);
+ await page.click('#language');
+ await page.waitForSelector('#confirmation[open]');
+ await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.click('#confirmation button[value=ok]')]);
+ assert.equal(await page.evaluate(()=>document.documentElement.lang),'en');
+ assert.equal(await page.locator(nameInput).inputValue(),'');
+ assert.equal((await storageText()).includes(holder),false);
+ await page.evaluate(()=>{location.hash='#audit'});
+ await waitText(page,'#scope','All accounts · All dates · Shanghai time');
+ await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.click('#language')]);
+ assert.equal(await page.evaluate(()=>document.documentElement.lang),'zh-CN');
+});
+test('rapidly reopening a filter never stacks a fading menu over the new menu',async t=>{
+ const {page}=await openApp(t,{reducedMotion:'no-preference'});
+ await page.locator('#filter option').first().waitFor({state:'attached'});
+ for(const delay of [0,30,90,170]){
+  const counts=await page.locator('#filter').evaluate(async(select,delay)=>{
+   const counts=[];
+   for(let i=0;i<4;i++){
+    select.click();
+    counts.push([...document.querySelectorAll('.selectMenu')].filter(menu=>menu.getClientRects().length).length);
+    await new Promise(resolve=>setTimeout(resolve,delay));
+   }
+   return counts;
+  },delay);
+  assert.deepEqual(counts,[1,1,1,1]);
+  await page.keyboard.press('Escape');
+ }
+});

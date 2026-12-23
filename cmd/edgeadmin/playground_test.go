@@ -250,7 +250,7 @@ func TestPlaygroundHandlerSafeErrorMessages(t *testing.T) {
 		{"policy", 0, "", 403, "policy_changed", 403, "该模型当前不可用，请重新选择模型。"},
 		{"busy", 0, "", 429, "edge_busy", 429, "整机已有 128 个模型请求正在处理，请稍后再试。"},
 		{"device-busy", 0, "", 429, "device_busy", 429, "这台终端已有 4 个模型请求正在处理，请稍后再试。"},
-		{"budget", 0, "", 429, "daily_budget", 429, "今日额度不足，无法继续试用。"},
+		{"budget", 0, "", 429, "daily_budget", 429, "今日额度不足，请查看页面上的当前可用 Token。"},
 		{"rate-limit", 0, "", 429, "rate_limited", 429, "当前试用请求较多，请稍后再试。"},
 		{"gateway", 0, "", 503, "gateway_unavailable", 503, "模型服务暂时不可用，请稍后重试。"},
 		{"upstream-down", 0, "", 503, "upstream_unavailable", 503, "模型服务暂时不可用，请稍后重试。"},
@@ -536,11 +536,44 @@ func TestPlaygroundReleaseGuardedSQL(t *testing.T) {
 func TestLandingPlaygroundMarkupAndMobileLayout(t *testing.T) {
 	models := []modelRow{{ID: "gpt-image-1"}, {ID: "deepseek-v4"}, {ID: "qwen3-asr"}, {ID: "custom-model"}, {ID: "qwen-vl"}}
 	html := renderLanding(t, userPage{Models: models, Proof: "proof-token", View: "view-token"})
-	buttons := regexp.MustCompile(`<button[^>]*data-playground-open[^>]*>`).FindAllString(html, -1)
-	if len(buttons) != 1 || !strings.Contains(buttons[0], `aria-haspopup="dialog"`) || !strings.Contains(buttons[0], `aria-controls="playground-dialog"`) {
+	buttons := regexp.MustCompile(`(?s)<button[^>]*data-playground-open[^>]*>.*?</button>`).FindAllString(html, -1)
+	if len(buttons) != 5 {
 		t.Fatalf("play entry buttons: %v", buttons)
 	}
-	wantContains(t, "play entry", html, `试用模型`, `M8 5l11 7-11 7z`, `class="play-entry"`)
+	tops := 0
+	for _, button := range buttons {
+		if !strings.Contains(button, `aria-haspopup="dialog"`) || !strings.Contains(button, `aria-controls="playground-dialog"`) {
+			t.Fatalf("play entry button wiring: %v", button)
+		}
+		if strings.Contains(button, `data-playground-model=`) {
+			if !strings.Contains(button, `data-playground-model="deepseek-v4"`) && !strings.Contains(button, `data-playground-model="custom-model"`) && !strings.Contains(button, `data-playground-model="qwen-vl"`) {
+				t.Fatalf("unexpected row trial button: %v", button)
+			}
+			if !strings.Contains(button, `>试用</span>`) {
+				t.Fatalf("row trial label missing: %v", button)
+			}
+			continue
+		}
+		tops++
+		if strings.Contains(button, `class="primary play-top mobile-try"`) {
+			if !strings.Contains(button, `在线试用`) {
+				t.Fatalf("mobile play label missing: %v", button)
+			}
+			continue
+		}
+		if !strings.Contains(button, `class="play-entry play-top"`) || !strings.Contains(button, `>试用模型</button>`) {
+			t.Fatalf("top play entry mismatch: %v", button)
+		}
+	}
+	if tops != 2 {
+		t.Fatalf("expected two top play entries, got %d", tops)
+	}
+	for _, id := range []string{"gpt-image-1", "qwen3-asr"} {
+		if strings.Contains(html, `data-playground-model="`+id+`"`) {
+			t.Fatalf("ineligible model exposed row trial: %s", id)
+		}
+	}
+	wantContains(t, "play entry", html, `试用模型`, `M8 5l11 7-11 7z`, `class="play-entry play-top"`, `class="row-action" data-copy="model-0"`, `>复制 ID</span>`)
 	for i, model := range models {
 		wantContains(t, "mixed catalog", html, fmt.Sprintf(`data-copy="model-%d"`, i), fmt.Sprintf(`<code id="model-%d">%s</code>`, i, model.ID))
 	}
@@ -889,10 +922,16 @@ function page(view,html,dialog){
   restoredDialog.querySelector=sel=>sel==='#playground-model'?restoredSelect:null;
   nextMain=page('view-1','next-3',restoredDialog);
   await intervalFn();
-  assert.equal(entry.hidden,false);
-  assert.equal(entry.disabled,false);
   assert.equal(select.value,'deepseek-v4');
   assert.equal(dialog.dataset.proof,'proof-4');
+  assert.equal(entry.hidden,true);
+  assert.equal(entry.disabled,true);
+  context.openPlayground();
+  assert.equal(dialog.open,false);
+  search.value='';
+  context.filter();
+  assert.equal(entry.hidden,false);
+  assert.equal(entry.disabled,false);
   context.openPlayground();
   assert.equal(dialog.open,true);
   assert.equal(select.value,'deepseek-v4');
@@ -954,7 +993,9 @@ function page(view,html,dialog){
   assert.notEqual(prompt.value,'机密失效');
   assert.equal(reply.hidden,true);
   assert.equal(replyText.textContent,'');
-  assert.ok(main.innerHTML.includes('暂时无法验证'));
+  assert.ok(main.innerHTML.includes('暂时无法核验连接，正在重试'));
+  assert.ok(main.innerHTML.includes('立即重试'));
+  assert.ok(!main.innerHTML.includes('当前连接没有可用模型'));
   assert.equal(reloads,0);
   nextLanguage='en';
   nextMain=page('view-2','private-data',null);

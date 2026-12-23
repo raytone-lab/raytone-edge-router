@@ -39,6 +39,7 @@ button:focus-visible,a:focus-visible,.search:focus-within{outline:2px solid #659
 .primary{justify-content:center;gap:7px;text-decoration:none;font-size:13px;font-weight:550;border:1px solid transparent;background:var(--navy);color:white;border-radius:9px;padding:7px 15px;box-shadow:0 2px 4px #18264916}
 .top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .title{grid-column:1/-1;min-height:40px;margin-bottom:2px}
+.mobile-actions{display:none}
 section{min-width:0;padding:20px 24px;background:#ffffffbf;border:1px solid var(--edge);border-radius:14px;box-shadow:inset 0 1px #fff,0 2px 5px #1e376003}
 .sub{flex:none}
 .usage{--fill:var(--gold);margin-top:18px;font-size:13px}
@@ -55,15 +56,25 @@ progress::-moz-progress-bar{background:var(--fill);border-radius:6px}
 .stats{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;margin-top:16px}
 .stats strong{display:block;font-size:16px;color:var(--navy);font-weight:600;overflow-wrap:anywhere;margin-top:3px}
 .held{margin-top:12px;color:#865709;font-size:12px}
+.quota-hint{margin-top:6px}
+.quota-hint a,.held a{color:var(--navy);font-weight:550}
 .access{display:flex;flex-direction:column;gap:16px}
 .access .note{margin-top:9px}
+.manual{display:flex;flex-direction:column;gap:10px}
+.manual-line{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 10px 8px 13px;border:1px solid var(--edge);background:#eff3fa;border-radius:10px;color:var(--navy);font-size:12px}
+.manual-line .note{margin:0;color:#455777}
+.manual-line a{color:#33448a;font-weight:550}
 .action,.command{width:100%;min-height:48px;border:1px solid var(--edge);background:#eff3fa;border-radius:10px;padding:8px 10px 8px 13px;text-align:left;color:var(--navy);gap:12px}
 .key{flex:none;padding-right:12px;border-right:1px solid #d4dce9;font-weight:400}
 code{font:500 13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.copy-action{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex:none}
+.copy-label{color:var(--muted);font-size:12px;white-space:nowrap}
+.copy-label+.copy-icon{margin-left:0}
 .copy-icon{flex:none;justify-content:center;width:30px;height:30px;margin-left:auto;background:white;border:1px solid var(--edge);border-radius:8px}
 .setup-url{margin-top:auto;border-top:1px solid var(--edge);padding-top:13px}
 .setup-url .action{background:none;border:none;padding:0;min-height:32px}
 .setup-url code{font-size:12px}
+.setup-unavailable{margin-top:12px}
 .catalog{margin-top:18px;padding-block:18px 12px}
 .count{border-radius:7px;background:#e9edf6;color:var(--navy);padding:2px 8px;font-size:12px;font-weight:550}
 .search{border:1px solid #d7dfec;border-radius:10px;background:#ffffffdf;color:var(--muted);padding:0 11px;width:min(250px,48%);gap:7px}
@@ -72,6 +83,8 @@ code{font:500 13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;ove
 .catalog-tools .search{width:250px;max-width:42vw;flex:none}
 .play-entry{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:none;border:1px solid #c9d2f2;border-radius:10px;background:#eef2ff;color:#33448a;font-size:13px;font-weight:550;padding:7px 12px;min-height:36px}
 .play-entry .icon{width:15px;height:15px}
+.play-note{color:var(--muted);font-size:12px;flex:none}
+button.play-note{border:0;background:none;padding:4px 0;font-weight:550;color:#33448a;text-decoration:underline}
 input{width:100%;min-width:0;border:0;padding:8px 0;background:transparent;outline:none;font-size:13px;color:var(--navy)}
 input::placeholder{color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:22px;margin-top:16px;border-top:1px solid var(--edge)}
@@ -79,6 +92,10 @@ input::placeholder{color:var(--muted)}
 .row code{font-family:inherit;line-height:1.45;font-weight:550;font-size:14px}
 .row small{display:block;font-size:12px;color:var(--muted);margin-top:2px;font-weight:400}
 .row .icon{color:#78869e;width:16px;height:16px}
+.row-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.row-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;background:white;border:1px solid #dae1ed;border-radius:8px;padding:5px 8px;min-height:32px;font-size:12px}
+.row-action .icon{width:14px;height:14px}
+.row-try{border-color:#c9d2f2;background:#eef2ff;color:#33448a}
 .badge{display:grid;place-items:center;border:1px solid var(--edge);border-radius:9px;width:34px;height:34px;font-size:15px;font-weight:600;text-transform:uppercase;color:var(--navy);background:white}
 .badge svg{width:1em;height:1em;font-size:21px;display:block}
 .marks{position:absolute;width:0;height:0;overflow:hidden}
@@ -87,6 +104,7 @@ input::placeholder{color:var(--muted)}
 .unavailable{text-align:center;padding:58px 20px}
 .unavailable .icon{margin-bottom:12px;color:var(--muted);width:38px;height:38px}
 .unavailable p{margin-top:10px;font-size:14px}
+.unavailable-actions{display:flex;justify-content:center;margin-top:18px}
 #feedback:not(:empty){position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--navy);color:white;border-radius:10px;padding:10px 18px;font-size:13px;box-shadow:0 4px 20px #1826491f;white-space:nowrap}
 .modal{padding:24px;width:min(540px,94vw);max-width:94vw;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:18px;color:inherit;background:white;box-shadow:0 18px 70px #18264929,0 2px 8px #1826490d}
 .modal::backdrop{background:#13244240;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
@@ -112,6 +130,8 @@ input::placeholder{color:var(--muted)}
 .playground-spinner{width:14px;height:14px;flex:none;border:2px solid #d7dfec;border-top-color:#6675d8;border-radius:50%}
 .playground-error{margin-top:12px;color:#b6441f;font-size:13px;overflow-wrap:anywhere}
 .playground-notice{margin-top:12px;color:var(--muted);font-size:13px}
+.playground-quota{color:#865709}
+.playground-quota a{color:var(--navy);font-weight:550}
 .playground-reply{margin-top:16px;border:1px solid var(--edge);border-radius:12px;background:#f6f8fc;padding:12px 14px}
 .playground-reply-head{display:flex;align-items:center;gap:10px}
 .playground-reply-head strong{color:var(--navy);font-size:13px;font-weight:600}
@@ -158,11 +178,12 @@ input::placeholder{color:var(--muted)}
 #setup-feedback:empty{display:none}
 @media(hover:hover){
  button:hover{background:#f3f5fa;border-color:#a8b2c7}
- .play-entry:hover{background:#e5ebff;border-color:#aebaf0}
+ .play-entry:hover,.row-try:hover{background:#e5ebff;border-color:#aebaf0}
  .primary:hover{background:#293b65;border-color:transparent}
  .row:hover{background:#f1f5fb;border-color:var(--edge)}
  .row:hover .icon,.os-option:hover,.close:hover{color:var(--navy)}
  .action:hover .copy-icon{border-color:#a8b2c7}
+ .action:hover .copy-label{color:var(--navy)}
 }
 @media(prefers-reduced-motion:no-preference){
  button,.os-option,.primary,.copy-icon{transition:background-color .2s,border-color .2s,color .2s,box-shadow .22s}
@@ -196,6 +217,15 @@ input::placeholder{color:var(--muted)}
  main.wrap{padding:16px 0 30px}
  h1{font-size:19px}
  .title,.line,h2{gap:7px}
+ .title{min-height:0}
+ .desktop-setup{display:none}
+ .mobile-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:1/-1}
+ .mobile-actions .primary,.mobile-actions .mobile-copy{min-height:40px}
+ .mobile-actions .mobile-copy{display:inline-flex;align-items:center;gap:6px}
+ .mobile-actions .mobile-copy .icon{width:15px;height:15px}
+ .mobile-actions .play-note{flex-basis:100%;text-align:left;white-space:normal}
+ .catalog-head .play-note{grid-column:1/-1}
+ .manual-line{flex-wrap:wrap;gap:5px;padding:8px}
  section{padding:16px}
  .grid{grid-template-columns:minmax(0,1fr);margin-top:12px}
  .catalog{padding:14px 16px 9px}
@@ -230,6 +260,8 @@ input::placeholder{color:var(--muted)}
  .setup-entry{padding-inline:10px}
  .play-entry{padding:7px 9px;font-size:12px}
  .sub{font-size:11px}
+ .row{grid-template-columns:auto minmax(0,1fr);row-gap:6px}
+ .row-actions{grid-column:2;justify-content:flex-start}
  .modal{padding:16px}
  .modal-head h2{font-size:15px}
  .os-option{font-size:12px}
@@ -238,7 +270,7 @@ input::placeholder{color:var(--muted)}
 @media(max-width:370px){
  .header-tools{gap:5px}
  .brand svg{width:58px}
- .action .key{flex-basis:100%;border:0}
+ .action .key,.manual-line .key{flex-basis:100%;border:0}
  .os-option svg{display:none}
  .modal-actions .primary{width:100%}
  .modal-actions{flex-direction:column-reverse}
@@ -249,6 +281,9 @@ input::placeholder{color:var(--muted)}
  .stats{grid-template-columns:1fr 1fr}
  .stats div:last-child{grid-column:1/-1;display:flex;align-items:center;gap:8px}
  .stats div:last-child strong{margin:0}
+}
+@media(scripting:none){
+ .desktop-setup,.mobile-actions,.catalog-tools,.row-actions,.copy-action,.copy-icon,.tokenSwitch{display:none!important}
 }
 </style>
 </head>
@@ -277,9 +312,24 @@ input::placeholder{color:var(--muted)}
   <div class="title line">
     <h1>{{$.T "我的模型" "My models"}}</h1>
     {{if not .SetupUnavailable}}
-    <div data-setup-entry>
-      <button type="button" class="primary setup-entry" data-setup-open aria-haspopup="dialog" aria-controls="setup-dialog">{{template "download"}}{{$.T "一键配置模型客户端" "Set up model client"}}</button>
+    <div data-setup-entry class="desktop-setup">
+      <button type="button" class="primary setup-entry" data-setup-open aria-haspopup="dialog" aria-controls="setup-dialog">{{template "download"}}{{$.T "下载电脑配置工具" "Download computer setup tool"}}</button>
     </div>
+    {{end}}
+  </div>
+  <div class="mobile-actions">
+    {{if .QuotaExhausted}}
+    <p class="held mobile-quota">{{$.T "今日额度已用完 · 上海时间 00:00 重置" "Daily quota used up · Resets at 00:00 Shanghai time"}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>
+    {{else if .QuotaPending}}
+    <p class="held mobile-quota">{{if $.English}}0 available now · {{template "tokens" .Held}} token{{if ne .Held 1}}s{{end}} pending. Refresh after requests settle to check again{{else}}当前可用 0 · {{template "tokens" .Held}} 待结算。请求结算后可刷新查看{{end}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>
+    {{end}}
+    {{if and (not .QuotaBlocked) .HasPlayableModels}}
+    <button type="button" class="primary play-top mobile-try" data-playground-open aria-haspopup="dialog" aria-controls="playground-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>{{$.T "在线试用" "Try online"}}</button>
+    {{end}}
+    <span class="play-note" data-play-empty{{if .HasPlayableModels}} hidden{{end}}>{{$.T "当前结果不支持网页试用" "No web trial for the current results"}}</span>
+    <button type="button" class="play-note play-clear" data-search-clear hidden>{{$.T "没有匹配项 · 清除搜索" "No matches · Clear search"}}</button>
+    {{if not .SetupUnavailable}}
+    <button type="button" class="mobile-copy" data-copy="setup-link" aria-label="{{$.T "复制电脑配置链接" "Copy computer setup link"}}">{{template "copy"}}{{$.T "复制电脑配置链接" "Copy computer setup link"}}</button>
     {{end}}
   </div>
   <section class="summary">
@@ -288,7 +338,7 @@ input::placeholder{color:var(--muted)}
       <span class="sub">{{$.T "每日 00:00 重置 · 上海时间" "Resets daily at 00:00 · Shanghai time"}}</span>
     </div>
     <div class="usage{{if .LowBalance}} low{{end}}">
-      <div class="line">{{$.T "今日剩余 Token" "Tokens left today"}}<button type="button" class="tokenSwitch" title="{{$.T "K 为千，M 为百万，B 为十亿" "K = thousand, M = million, B = billion"}}" hidden>{{$.T "显示完整数值" "Show full values"}}</button></div>
+      <div class="line">{{$.T "当前可用 Token" "Available tokens now"}}<button type="button" class="tokenSwitch" title="{{$.T "K 为千，M 为百万，B 为十亿" "K = thousand, M = million, B = billion"}}" hidden>{{$.T "显示完整数值" "Show full values"}}</button></div>
       {{$percent := .RemainingPercent}}
       <div class="line"><strong>{{template "tokens" .Left}}</strong><span class="percent">{{$percent}}</span></div>
       {{if gt .Limit 0}}<progress max="{{.Limit}}" value="{{.Left}}" aria-label="{{$.T "今日剩余 Token 比例" "Remaining token share for today"}}" aria-valuetext="{{$percent}}"></progress>{{end}}
@@ -298,83 +348,85 @@ input::placeholder{color:var(--muted)}
       <div><span>{{$.T "每日额度" "Daily limit"}}</span><strong>{{template "tokens" .Limit}}</strong></div>
       <div><span>{{$.T "今日请求" "Requests today"}}</span><strong>{{number .Requests}}</strong></div>
     </div>
-    {{if .Held}}<p class="held">{{if $.English}}{{template "tokens" .Held}} token{{if ne .Held 1}}s{{end}} pending{{else}}待结算预留 {{template "tokens" .Held}} Token{{end}}</p>{{end}}
+    {{if .QuotaExhausted}}
+    <p class="held quota-state" id="quota-status">{{$.T "今日额度已用完 · 上海时间 00:00 重置" "Daily quota used up · Resets at 00:00 Shanghai time"}}</p>
+    {{else if .QuotaPending}}
+    <p class="held quota-state" id="quota-status" role="status">{{if $.English}}0 available now · {{template "tokens" .Held}} token{{if ne .Held 1}}s{{end}} pending{{else}}当前可用 0 · {{template "tokens" .Held}} 待结算{{end}}</p>
+    <p class="note quota-hint">{{$.T "请求结算后可刷新查看" "Refresh after requests settle to check again"}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>
+    {{else if .Held}}
+    <p class="held">{{if $.English}}{{template "tokens" .Held}} token{{if ne .Held 1}}s{{end}} pending{{else}}待结算预留 {{template "tokens" .Held}} Token{{end}}</p>
+    {{end}}
   </section>
   <section class="access">
     <div class="line">
-      <h2><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>{{$.T "Agent 接入" "Agent access"}}</h2>
+      <h2><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>{{$.T "手动接入客户端" "Manual client setup"}}</h2>
       <span class="protocol">Chat Completions</span>
     </div>
-    <div>
-      <button class="action" data-copy="endpoint" aria-label="{{$.T "复制 Base URL" "Copy Base URL"}}" title="{{$.T "复制地址" "Copy address"}}"><span class="key">Base URL</span><code id="endpoint">{{.URL}}</code><span class="copy-icon">{{template "copy"}}</span></button>
-      <p class="note">{{$.T "API Key 使用当前 Wi-Fi 的个人密码。" "Use your personal Wi-Fi password as the API key."}}</p>
+    <div class="manual">
+      <button class="action" data-copy="endpoint" aria-label="{{$.T "复制接口地址" "Copy endpoint"}}" title="{{$.T "复制接口地址" "Copy endpoint"}}"><span class="key">Base URL</span><code id="endpoint">{{.URL}}</code><span class="copy-action"><span class="copy-label">{{$.T "复制接口地址" "Copy endpoint"}}</span><span class="copy-icon">{{template "copy"}}</span></span></button>
+      <div class="manual-line"><span class="key">API Key</span><span class="note">{{$.T "使用个人 Wi-Fi 密码" "Use your personal Wi-Fi password"}}</span></div>
+      <div class="manual-line"><span class="key">{{$.T "模型 ID" "Model ID"}}</span><a class="note" href="#models">{{$.T "选择并复制模型 ID" "Choose and copy a model ID"}}</a></div>
     </div>
     {{if not .SetupUnavailable}}
     <div class="setup-url">
-      <button class="action" data-copy="setup-link" aria-label="{{$.T "复制电脑配置页地址" "Copy computer setup page address"}}" title="{{$.T "复制地址，在电脑浏览器中打开" "Copy address to open in a desktop browser"}}"><span class="key">{{$.T "电脑配置页" "Computer setup page"}}</span><code id="setup-link">http://192.168.8.1:18885/#setup</code><span class="copy-icon">{{template "copy"}}</span></button>
+      <div class="line"><h2><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>{{$.T "电脑自动配置" "Automatic computer setup"}}</h2></div>
+      <button class="action" data-copy="setup-link" aria-label="{{$.T "复制电脑配置链接" "Copy computer setup link"}}" title="{{$.T "复制电脑配置链接，在电脑浏览器中打开" "Copy the computer setup link to open in a desktop browser"}}"><span class="key">{{$.T "电脑配置页" "Computer setup page"}}</span><code id="setup-link">http://192.168.8.1:18885/#setup</code><span class="copy-action"><span class="copy-label">{{$.T "复制电脑配置链接" "Copy computer setup link"}}</span><span class="copy-icon">{{template "copy"}}</span></span></button>
       <noscript><p class="note setup-url">{{$.T "直接下载：" "Direct download: "}}<a href="/setup-windows.exe" download="raytone-setup-windows.exe">Windows</a> · <a href="/setup-macos.zip" download="raytone-setup-macos.zip">macOS</a> · <a href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz">Linux x64</a> · <a href="/setup-linux-arm64.tar.gz" download="raytone-setup-linux-arm64.tar.gz">Linux ARM64</a></p></noscript>
     </div>
+    {{else}}
+    <p class="note setup-unavailable">{{$.T "电脑配置工具当前不可用，请按上方手动接入客户端。" "The computer setup tool is unavailable. Use the manual client setup above."}}</p>
     {{end}}
   </section>
 </div>
-<section class="catalog">
+<section class="catalog" id="models">
   <div class="line catalog-head">
-    <h2><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>{{$.T "可用模型" "Available models"}}<span class="count">{{len .Models}}</span></h2>
+    <h2><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>{{$.T "可用模型" "Available models"}}<span class="count">{{if $.English}}Showing {{len .Models}} of {{len .Models}}{{else}}找到 {{len .Models}} 个，共 {{len .Models}} 个{{end}}</span></h2>
     <div class="catalog-tools">
       <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="{{$.T "搜索模型" "Search models"}}" placeholder="{{$.T "搜索模型" "Search models"}}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-      <button type="button" class="play-entry" data-playground-open aria-haspopup="dialog" aria-controls="playground-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>{{$.T "试用模型" "Try a model"}}</button>
+      <button type="button" class="play-entry play-top" data-playground-open aria-haspopup="dialog" aria-controls="playground-dialog"{{if not .HasPlayableModels}} hidden disabled{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>{{$.T "试用模型" "Try a model"}}</button>
+      <span class="play-note" data-play-empty{{if .HasPlayableModels}} hidden{{end}}>{{$.T "当前结果不支持网页试用" "No web trial for the current results"}}</span>
+      <button type="button" class="play-note play-clear" data-search-clear hidden>{{$.T "没有匹配项 · 清除搜索" "No matches · Clear search"}}</button>
     </div>
   </div>
   <div class="grid">
-    {{range $i,$m := .Models}}<button class="row" data-copy="model-{{$i}}" aria-label="{{$.T (printf "复制 %s 模型 ID" .ID) (printf "Copy %s model ID" .ID)}}" title="{{$.T "复制模型 ID" "Copy model ID"}}">
+    {{range $i,$m := .Models}}<div class="row">
       <span class="badge" aria-hidden="true">{{with .Mark}}<svg><use href="#mark-{{.}}"/></svg>{{else}}{{printf "%.1s" .ID}}{{end}}</span>
       <span><code id="model-{{$i}}">{{.ID}}</code>{{if .Requests}}<small id="usage-{{$i}}">{{if $.English}}{{number .Requests}} request{{if ne .Requests 1}}s{{end}} today · {{template "tokens" .Used}} token{{if ne .Used 1}}s{{end}}{{else}}今日 {{number .Requests}} 次 · {{template "tokens" .Used}} Token{{end}}</small>{{end}}</span>
-      {{template "copy"}}
-    </button>{{end}}
+      <span class="row-actions">
+        <button type="button" class="row-action" data-copy="model-{{$i}}" aria-label="{{$.T (printf "复制 %s 模型 ID" .ID) (printf "Copy %s model ID" .ID)}}" title="{{$.T "复制模型 ID" "Copy model ID"}}">{{template "copy"}}<span>{{$.T "复制 ID" "Copy ID"}}</span></button>
+        {{if .PlaygroundEligible}}<button type="button" class="row-action row-try" data-playground-open data-playground-model="{{.ID}}" aria-label="{{$.T (printf "试用 %s" .ID) (printf "Try %s" .ID)}}" aria-haspopup="dialog" aria-controls="playground-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span>{{$.T "试用" "Try"}}</span></button>{{end}}
+      </span>
+    </div>{{end}}
   </div>
   <p id="empty" class="note" hidden>{{$.T "没有匹配的模型" "No matching models"}}</p>
-  <p class="note">{{if $.English}}The router handles up to {{routerLimit}} model requests at once, with a limit of {{deviceLimit}} per device. The playground and API share these limits. Excess requests are rejected without queuing.<br>Use the local HTTP API only on a trusted network. When you use a cloud model, your request is sent to the model provider.{{else}}整机最多同时处理 {{routerLimit}} 个模型请求，每台终端最多 {{deviceLimit}} 个。网页试用和 API 共用名额，超出限制的请求不排队。<br>本地接口使用 HTTP，仅适用于可信局域网。调用云端模型时，请求内容会发送给相应的模型供应商。{{end}}</p>
+  <p class="note">{{if $.English}}The router handles up to {{routerLimit}} model requests at once, with a limit of {{deviceLimit}} per device. Concurrent requests are limited by the router and this device, and the playground and API share these slots. Daily tokens are shared by devices under the account. Excess requests are rejected without queuing; please try again later.<br>Use the local HTTP API only on a trusted network. When you use a cloud model, your request is sent to the model provider.{{else}}整机最多同时处理 {{routerLimit}} 个模型请求，每台终端最多 {{deviceLimit}} 个。同时请求受整机和本设备限制，网页试用与 API 共用名额。每日 Token 由账号下的设备共享。超出限制的请求不排队，请稍后重试。<br>本地接口使用 HTTP，仅适用于可信局域网。调用云端模型时，请求内容会发送给相应的模型供应商。{{end}}</p>
   {{if .Other.Requests}}<p id="other-usage" class="note">{{if $.English}}Today’s totals include {{number .Other.Requests}} request{{if ne .Other.Requests 1}}s{{end}} and {{template "tokens" .Other.Used}} token{{if ne .Other.Used 1}}s{{end}} for models that are currently unavailable.{{else}}今日合计还包含当前不可用的模型，共 {{number .Other.Requests}} 次请求，已用 {{template "tokens" .Other.Used}} Token。{{end}}</p>{{end}}
 </section>
 {{if not .SetupUnavailable}}
 <dialog id="setup-dialog" class="modal" aria-labelledby="setup-dialog-title" aria-describedby="setup-description" data-auto-open="{{if and .Welcome (ne .Platform "mobile")}}true{{else}}false{{end}}" data-platform="{{.Platform}}">
 <div class="modal-head line">
- <h2 id="setup-dialog-title" tabindex="-1" autofocus><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3M7 10l3 3 6-6"/></svg>{{$.T "一键配置模型客户端" "Set up model client"}}</h2>
- <button type="button" class="close" data-setup-close aria-label="{{$.T "关闭配置面板" "Close setup panel"}}" title="{{$.T "关闭" "Close"}}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
-</div>
-<p class="note intro" id="setup-description">{{$.T "自动检测 Claude Code、Codex、OpenCode、OpenClaw 等客户端。预览后，确认一次即可批量配置。" "Automatically detects Claude Code, Codex, OpenCode, OpenClaw, and more. Preview the changes, then confirm once to configure them all."}}</p>
+<h2 id="setup-dialog-title" tabindex="-1" autofocus><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3M7 10l3 3 6-6"/></svg>{{$.T "一键配置模型客户端" "Set up model client"}}</h2><button type="button" class="close" data-setup-close aria-label="{{$.T "关闭配置面板" "Close setup panel"}}" title="{{$.T "关闭" "Close"}}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+<p class="note intro" id="setup-description">{{$.T "检测 Claude Code、Codex、OpenCode、OpenClaw 等，预览后确认一次即可。已连接 Wi-Fi，只上网可跳过。" "Automatically detects Claude Code, Codex, OpenCode, OpenClaw, and more. Preview the changes, then confirm once to configure them all. Already on Wi-Fi? Skip this if you only need internet."}}</p>
 <div class="os-switch" role="group" aria-label="{{$.T "切换系统" "Choose operating system"}}">
- <a class="os-option{{if eq .Platform "windows"}} matched{{end}}" data-setup-os="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if eq .Platform "windows"}} aria-current="true"{{end}}><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M1 1h8.3v8.3H1zm9.7 0H19v8.3h-8.3zM1 10.7h8.3V19H1zm9.7 0H19V19h-8.3z"/></svg>Windows</a>
- <a class="os-option{{if eq .Platform "macos"}} matched{{end}}" data-setup-os="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if eq .Platform "macos"}} aria-current="true"{{end}}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.9 1c.1 2.5-1.9 5.1-4.5 5.1-.2-2.4 1.9-4.9 4.5-5.1ZM20.9 8c-3.9 2.4-3.2 7.3.6 8.8-.7 2.1-3 6.2-5.2 6.2-1.4 0-2.1-1-4-1s-2.7 1-4.1 1c-2.4 0-6.1-6.1-6.1-10.5 0-3.7 2.5-6.4 5.8-6.4 1.8 0 3 1.2 4.4 1.2 1.2 0 2.6-1.2 4.6-1.2 1.5 0 3 .6 4 1.9Z"/></svg>macOS</a>
- <a class="os-option{{if eq .Platform "linux"}} matched{{end}}" data-setup-os="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if eq .Platform "linux"}} aria-current="true"{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Linux</a>
-</div>
+<a class="os-option{{if eq .Platform "windows"}} matched{{end}}" data-setup-os="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if eq .Platform "windows"}} aria-current="true"{{end}}><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M1 1h8.3v8.3H1zm9.7 0H19v8.3h-8.3zM1 10.7h8.3V19H1zm9.7 0H19V19h-8.3z"/></svg>Windows</a>
+<a class="os-option{{if eq .Platform "macos"}} matched{{end}}" data-setup-os="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if eq .Platform "macos"}} aria-current="true"{{end}}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.9 1c.1 2.5-1.9 5.1-4.5 5.1-.2-2.4 1.9-4.9 4.5-5.1ZM20.9 8c-3.9 2.4-3.2 7.3.6 8.8-.7 2.1-3 6.2-5.2 6.2-1.4 0-2.1-1-4-1s-2.7 1-4.1 1c-2.4 0-6.1-6.1-6.1-10.5 0-3.7 2.5-6.4 5.8-6.4 1.8 0 3 1.2 4.4 1.2 1.2 0 2.6-1.2 4.6-1.2 1.5 0 3 .6 4 1.9Z"/></svg>macOS</a>
+<a class="os-option{{if eq .Platform "linux"}} matched{{end}}" data-setup-os="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if eq .Platform "linux"}} aria-current="true"{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Linux</a></div>
 <div class="guide" aria-live="polite">
- <div data-guide="windows" aria-hidden="{{ne .Platform "windows"}}">
-  <p class="note">{{$.T "下载后双击运行，按提示配置。" "Download, double-click to run, and follow the prompts."}}</p>
-  <div class="command file-info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></svg>{{$.T "运行前请核对数字签名和发布者。" "Verify the digital signature and publisher before running."}}</div>
- </div>
- <div data-guide="macos" aria-hidden="{{ne .Platform "macos"}}">
-  <p class="note">{{$.T "解压后双击 Raytone Setup，在浏览器中完成配置。" "Unzip, double-click Raytone Setup, and finish setup in your browser."}}</p>
-  <div class="command file-info">{{$.T "通用版，兼容 Apple 芯片和 Intel 处理器。" "Universal build for Apple silicon and Intel processors."}}</div>
- </div>
- <div data-guide="linux" aria-hidden="{{ne .Platform "linux"}}">
-  <p class="note">{{$.T "解压后运行 Raytone-Setup，在浏览器中完成配置。" "Unzip, run Raytone-Setup, and finish setup in your browser."}}</p>
-  <div class="command file-info"><label for="linux-cpu">{{$.T "处理器" "Processor"}}</label><select id="linux-cpu"><option value="amd64">{{$.T "x64（Intel / AMD）" "x64 (Intel / AMD)"}}</option><option value="arm64">ARM64 (AArch64)</option></select></div>
- </div>
- <div data-guide="manual" aria-hidden="{{or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}}">
-  <p class="note" data-setup-hint>{{if eq .Platform "mobile"}}{{$.T "检测到移动端，请在电脑上打开本页。" "Mobile device detected. Open this page on a computer."}}{{else}}{{$.T "未能识别当前系统，请手动选择。" "Could not detect your operating system. Select one manually."}}{{end}}</p>
-  <div class="command"><code id="setup-address">http://192.168.8.1:18885/#setup</code><button type="button" data-copy="setup-address" aria-label="{{$.T "复制电脑配置页地址" "Copy computer setup page address"}}">{{template "copy"}}{{$.T "复制" "Copy"}}</button></div>
- </div>
-</div>
-<p class="security"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span>{{$.T "仅在可信 Wi-Fi 下运行。工具通过路由器 /v1/models 校验个人 Wi-Fi 密码，确认后将密码以明文保存在本机配置中。" "Run only on trusted Wi-Fi. The tool checks your personal Wi-Fi password through the router /v1/models endpoint, then stores it in plain text in the local configuration after confirmation."}}</span></p>
+<div data-guide="windows" aria-hidden="{{ne .Platform "windows"}}"><p class="note">{{$.T "下载后双击运行，窗口中预览后输入 y 确认，直接回车取消。" "Download, double-click to run, preview in the window, then type y to confirm or press Enter to cancel."}}</p>
+<div class="command file-info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></svg>{{if $.English}}Verify the digital signature. Expected publisher: {{windowsPublisher}}.{{else}}运行前请核对数字签名。预期发布者：{{windowsPublisher}}。{{end}}</div></div>
+<div data-guide="macos" aria-hidden="{{ne .Platform "macos"}}"><p class="note">{{$.T "解压后双击 Raytone Setup，在浏览器中预览并确认配置。" "Unzip, double-click Raytone Setup, preview and confirm the configuration in your browser."}}</p>
+<div class="command file-info">{{$.T "支持 Apple 芯片和 Intel。" "Universal build for Apple silicon and Intel processors."}}</div></div>
+<div data-guide="linux" aria-hidden="{{ne .Platform "linux"}}"><p class="note">{{$.T "解压后运行 Raytone-Setup，在浏览器中预览并确认配置。" "Unzip, run Raytone-Setup, preview and confirm the configuration in your browser."}}</p>
+<div class="command file-info"><label for="linux-cpu">{{$.T "处理器" "Processor"}}</label><select id="linux-cpu"><option value="amd64">{{$.T "x64" "x64 (Intel / AMD)"}}</option><option value="arm64">ARM64</option></select></div></div>
+<div data-guide="manual" aria-hidden="{{or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}}"><p class="note" data-setup-hint>{{if eq .Platform "mobile"}}{{$.T "检测到移动端，请用电脑打开。" "Mobile device detected. Open this page on a computer."}}{{else}}{{$.T "未能识别当前系统，请选择。" "Could not detect your operating system. Select one manually."}}{{end}}</p><div class="command"><code id="setup-address">http://192.168.8.1:18885/#setup</code><button type="button" data-copy="setup-address" aria-label="{{$.T "复制电脑配置页地址" "Copy computer setup page address"}}">{{template "copy"}}{{$.T "复制" "Copy"}}</button></div></div></div>
+<p class="security"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span>{{$.T "仅在可信 Wi-Fi 下运行。经 /v1/models 校验个人 Wi-Fi 密码，确认后明文保存到本机配置。" "Run only on trusted Wi-Fi. The tool checks your personal Wi-Fi password through the router /v1/models endpoint, then stores it in plain text in the local configuration after confirmation."}}</span></p>
 <div class="modal-actions">
- <span role="status" id="setup-feedback"></span>
- <button type="button" class="skip" data-setup-close>{{$.T "稍后配置" "Set up later"}}</button>
- <a class="primary" data-setup-download="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if ne .Platform "windows"}} hidden{{end}}>{{template "download"}}{{$.T "下载 Windows x64 配置工具" "Download Windows x64 setup tool"}}</a>
- <a class="primary" data-setup-download="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if ne .Platform "macos"}} hidden{{end}}>{{template "download"}}{{$.T "下载 macOS 配置工具" "Download macOS setup tool"}}</a>
- <a class="primary" data-setup-download="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if ne .Platform "linux"}} hidden{{end}}>{{template "download"}}{{$.T "下载 Linux 配置工具" "Download Linux setup tool"}}</a>
- <span class="note" data-setup-choose{{if or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}} hidden{{end}}>{{$.T "请选择电脑系统" "Choose your computer OS"}}</span>
-</div>
+<span role="status" id="setup-feedback"></span>
+<button type="button" class="skip" data-setup-close>{{$.T "稍后配置" "Set up later"}}</button>
+<a class="primary" data-setup-download="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if ne .Platform "windows"}} hidden{{end}}>{{template "download"}}{{$.T "下载 Windows x64 配置工具" "Download Windows x64 setup tool"}}</a>
+<a class="primary" data-setup-download="macos" href="/setup-macos.zip" download="raytone-setup-macos.zip"{{if ne .Platform "macos"}} hidden{{end}}>{{template "download"}}{{$.T "下载 macOS 配置工具" "Download macOS setup tool"}}</a>
+<a class="primary" data-setup-download="linux" href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz"{{if ne .Platform "linux"}} hidden{{end}}>{{template "download"}}<span data-setup-linux-label>{{$.T "下载 Linux x64 工具" "Download Linux x64 setup tool"}}</span></a>
+<span class="note" data-setup-choose{{if or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}} hidden{{end}}>{{$.T "请选择电脑系统" "Choose your computer OS"}}</span></div>
 </dialog>
 {{end}}
 <dialog id="playground-dialog" class="modal playground" aria-labelledby="playground-title" data-proof="{{.Proof}}">
@@ -396,6 +448,7 @@ input::placeholder{color:var(--muted)}
 <div class="playground-wait" id="playground-waiting" role="status" hidden><span class="playground-spinner" aria-hidden="true"></span><span>{{$.T "正在等待模型回复…" "Waiting for the model…"}}</span></div>
 <p class="playground-error" id="playground-error" role="alert" hidden></p>
 <p class="playground-notice" id="playground-notice" role="status" hidden></p>
+{{if .QuotaExhausted}}<p class="playground-notice playground-quota" id="playground-quota" role="status">{{$.T "今日额度已用完 · 上海时间 00:00 重置" "Daily quota used up · Resets at 00:00 Shanghai time"}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>{{else if .QuotaPending}}<p class="playground-notice playground-quota" id="playground-quota" role="status">{{if $.English}}0 available now · {{template "tokens" .Held}} token{{if ne .Held 1}}s{{end}} pending. Refresh after requests settle to check again{{else}}当前可用 0 · {{template "tokens" .Held}} 待结算。请求结算后可刷新查看{{end}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>{{else}}<p class="playground-notice playground-quota" id="playground-quota" role="status" hidden></p>{{end}}
 <section class="playground-reply" id="playground-reply" aria-labelledby="playground-reply-title" hidden>
  <div class="playground-reply-head">
   <strong id="playground-reply-title">{{$.T "模型回复" "Model reply"}}</strong>
@@ -408,13 +461,15 @@ input::placeholder{color:var(--muted)}
 <div class="modal-actions playground-actions">
  <span class="note">{{$.T "试用会计入今日用量" "Playground usage counts toward your daily usage."}}</span>
  <div class="playground-actions-buttons">
-  <button type="button" class="primary playground-send" id="playground-send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg><span id="playground-send-label">{{$.T "发送测试" "Send test"}}</span></button>
+  <button type="button" class="primary playground-send" id="playground-send"{{if .QuotaBlocked}} disabled{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg><span id="playground-send-label">{{$.T "发送测试" "Send test"}}</span></button>
   <button type="button" class="playground-stop" id="playground-stop" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>{{$.T "停止" "Stop"}}</button>
  </div>
 </div>
 </dialog>
+{{else if .Unverified}}
+<section class="unavailable" role="status"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></svg><h1>{{$.T "暂时无法核验连接，正在重试" "Unable to verify your connection right now. Retrying."}}</h1><p class="note">{{$.T "页面会自动重试，也可以立即重试。" "This page retries automatically, or you can retry now."}}</p><div class="unavailable-actions"><a class="primary" href="/" data-retry>{{$.T "立即重试" "Retry now"}}</a></div><p class="note">{{$.T "仅上网可关闭此页" "If you only need internet access, you can close this page."}}</p></section>
 {{else}}
-<section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>{{$.T "当前连接没有可用模型" "No models available on this connection"}}</h1><p class="note">{{$.T "请用管理员分配的个人密码连接 Wi-Fi，并确认账号已开通模型。" "Connect to Wi-Fi with the personal password assigned by your administrator, and confirm model access is enabled for your account."}}</p></section>
+<section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>{{$.T "当前连接没有可用模型" "No models available on this connection"}}</h1><p class="note">{{$.T "确认已连用户 Wi-Fi → 请管理员核对模型授权和供应商" "Confirm you are connected to the user Wi-Fi → Ask your administrator to check model access and providers"}}</p><p class="note">{{$.T "仅上网可关闭此页" "If you only need internet access, you can close this page."}}</p></section>
 {{end}}
 </main>
 <div role="status" id="feedback"></div>
@@ -427,8 +482,10 @@ function switchLanguage(){
  location.reload();
 }
 if(languageButton) languageButton.addEventListener('click',switchLanguage);
-const UNAVAILABLE_TITLE={{$.T "当前连接没有可用模型" "No models available on this connection"}};
-const UNAVAILABLE_VERIFY={{$.T "暂时无法验证当前连接，请稍后重试。" "Unable to verify this connection right now. Please try again later."}};
+const UNAVAILABLE_TITLE={{$.T "暂时无法核验连接，正在重试" "Unable to verify your connection right now. Retrying."}};
+const UNAVAILABLE_VERIFY={{$.T "页面会自动重试，也可以立即重试。" "This page retries automatically, or you can retry now."}};
+const UNAVAILABLE_RETRY={{$.T "立即重试" "Retry now"}};
+const UNAVAILABLE_CLOSE={{$.T "仅上网可关闭此页" "If you only need internet access, you can close this page."}};
 const timers=new WeakMap();
 const compactTokens=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2});
 let fullTokens=false;
@@ -438,7 +495,7 @@ const PLAYGROUND_PROMPT={{$.T "用一句话解释，为什么天空是蓝色的�
 const PLAYGROUND_STOPPED={{$.T "已停止等待，已产生的用量仍会计入今日额度" "Stopped waiting. Usage already incurred still counts toward your daily quota."}};
 const PLAYGROUND_INVALID={{$.T "模型响应无效，请稍后重试。" "Invalid model response. Please try again later."}};
 const MARK_OK=new Set(['deepseek','glm','kimi','qwen','gpt','claude']);
-const play={state:'idle',seq:0,controller:null,started:0,reply:'',model:''};
+const play={state:'idle',seq:0,controller:null,started:0,reply:'',model:'',blocked:false};
 const wiredDialogs=new WeakSet();
 function renderTokens(){
  const toggle=main.querySelector('.tokenSwitch');
@@ -453,19 +510,51 @@ function renderTokens(){
   if(n.textContent!==text) n.textContent=text;
  }
 }
+function countText(found,total){
+ {{if $.English}}return 'Showing '+found+' of '+total;{{else}}return '找到 '+found+' 个，共 '+total+' 个';{{end}}
+}
+function topPlayButtons(){
+ const buttons=main.querySelectorAll?Array.from(main.querySelectorAll('.play-top')):[];
+ if(buttons.length) return buttons;
+ const fallback=main.querySelector?main.querySelector('[data-playground-open]'):null;
+ return fallback&&!(fallback.dataset&&fallback.dataset.playgroundModel)?[fallback]:[];
+}
+function updatePlayEntry(){
+ const select=document.getElementById('playground-model');
+ const options=select&&select.options?Array.from(select.options):[];
+ const eligible=new Set(options.map(option=>option.value));
+ const rows=Array.from(main.querySelectorAll('.row'));
+ let visible=0,playable=0;
+ for(const row of rows){
+  if(row.hidden) continue;
+  visible++;
+  const code=row.querySelector('code');
+  if(code && eligible.has(code.textContent)) playable++;
+ }
+ const show=playable>0;
+ for(const button of topPlayButtons()){
+  button.hidden=!show;
+  button.disabled=!show;
+ }
+ for(const node of main.querySelectorAll('[data-play-empty]')) node.hidden=show || visible===0;
+ for(const node of main.querySelectorAll('[data-search-clear]')) node.hidden=visible!==0;
+}
 function filter(){
  const input=main.querySelector('input');
  if(!input) return;
  const q=input.value.trim().toLowerCase();
+ const rows=Array.from(main.querySelectorAll('.row'));
  let count=0;
- for(const row of main.querySelectorAll('.row')){
-  row.hidden=!row.querySelector('code').textContent.toLowerCase().includes(q);
+ for(const row of rows){
+  const code=row.querySelector('code');
+  row.hidden=!code.textContent.toLowerCase().includes(q);
   if(!row.hidden) count++;
  }
  const countNode=main.querySelector('.count');
- if(countNode) countNode.textContent=count;
+ if(countNode) countNode.textContent=countText(count,rows.length);
  const empty=document.getElementById('empty');
  if(empty) empty.hidden=count!==0;
+ updatePlayEntry();
 }
 main.addEventListener('input',e=>{
  if(e.target && e.target.id==='playground-prompt'){
@@ -478,14 +567,28 @@ main.addEventListener('input',e=>{
  filter();
 });
 main.addEventListener('click',async e=>{
+ if(e.target.closest('[data-refresh],[data-retry]')){
+  if(location.protocol!=='file:'){e.preventDefault();pageRefresh()}
+  return;
+ }
  if(e.target.closest('.tokenSwitch')){
   fullTokens=!fullTokens;
   renderTokens();
   return;
  }
+ if(e.target.closest('[data-search-clear]')){
+  const input=main.querySelector('input');
+  if(input){
+   input.value='';
+   filter();
+   if(typeof input.focus==='function') input.focus();
+  }
+  return;
+ }
  const button=e.target.closest('[data-copy]');
  if(!button) return;
  const field=document.getElementById(button.dataset.copy);
+ if(!field) return;
  let ok=false;
  try {await navigator.clipboard.writeText(field.textContent);ok=true} catch {
   const selection=window.getSelection();
@@ -493,9 +596,9 @@ main.addEventListener('click',async e=>{
   try {ok=document.execCommand('copy')} catch {}
   if(ok) selection.removeAllRanges();
  }
- const label=(field.id==='endpoint'||field.id==='setup-link'||field.id==='setup-address')?{{$.T "已复制地址" "Address copied"}}:{{$.T "已复制模型 ID" "Model ID copied"}};
+ const label=field.id==='endpoint'?{{$.T "已复制接口地址" "Endpoint copied"}}:(field.id==='setup-link'||field.id==='setup-address')?{{$.T "已复制电脑配置链接" "Computer setup link copied"}}:{{$.T "已复制模型 ID" "Model ID copied"}};
  const status=button.closest('dialog')?document.getElementById('setup-feedback'):feedback;
- status.textContent=ok?label:{{$.T "已选中，请手动复制" "Selected. Copy manually."}};
+ status.textContent=ok?label:{{$.T "已选中，请按 Ctrl/⌘+C 手动复制" "Selected. Press Ctrl/⌘+C to copy manually."}};
  clearTimeout(timers.get(status));
  timers.set(status,setTimeout(()=>{status.textContent=''},1600));
 });
@@ -522,6 +625,7 @@ function pickOS(){
 }
 let selected=pickOS();
 let linuxCPU=/aarch64|arm64/i.test((navigator.platform||'')+' '+(navigator.userAgent||''))?'arm64':'amd64';
+const LINUX_LABELS={amd64:{{$.T "下载 Linux x64 工具" "Download Linux x64 setup tool"}},arm64:{{$.T "下载 Linux ARM64 工具" "Download Linux ARM64 setup tool"}}};
 function applyLinuxCPU(){
  const cpu=main.querySelector('#linux-cpu');
  if(!cpu) return;
@@ -530,6 +634,10 @@ function applyLinuxCPU(){
  for(const link of main.querySelectorAll('[data-setup-os="linux"],[data-setup-download="linux"]')){
   link.href='/'+name;
   link.download='raytone-'+name;
+  if(typeof link.querySelector==='function'){
+   const label=link.querySelector('[data-setup-linux-label]');
+   if(label) label.textContent=LINUX_LABELS[linuxCPU];
+  }
  }
 }
 main.addEventListener('change',e=>{
@@ -594,7 +702,7 @@ function playgroundDialog(){
 }
 function playgroundVisibleModels(){
  const ids=new Set();
- for(const row of main.querySelectorAll('.grid .row')){
+ for(const row of main.querySelectorAll('.row')){
   if(row.hidden) continue;
   const code=row.querySelector('code');
   if(code) ids.add(code.textContent);
@@ -652,7 +760,7 @@ function clearPlaygroundReply(){
   if(timers.has(status)){clearTimeout(timers.get(status));timers.delete(status)}
  }
  const send=document.getElementById('playground-send');
- if(send && play.state!=='waiting') send.disabled=false;
+ if(send && play.state!=='waiting') send.disabled=play.blocked;
  const label=document.getElementById('playground-send-label');
  if(label && play.state!=='waiting') label.textContent={{$.T "发送测试" "Send test"}};
 }
@@ -660,7 +768,7 @@ function setPlaygroundWaiting(waiting){
  const waitingNode=document.getElementById('playground-waiting');
  if(waitingNode) waitingNode.hidden=!waiting;
  const send=document.getElementById('playground-send');
- if(send) send.disabled=waiting;
+ if(send) send.disabled=waiting||play.blocked;
  const stop=document.getElementById('playground-stop');
  if(stop) stop.hidden=!waiting;
  const label=document.getElementById('playground-send-label');
@@ -690,7 +798,7 @@ function resetPlayground(){
  const select=document.getElementById('playground-model');
  if(select) select.disabled=false;
  const send=document.getElementById('playground-send');
- if(send) send.disabled=false;
+ if(send) send.disabled=play.blocked;
  const stop=document.getElementById('playground-stop');
  if(stop) stop.hidden=true;
  const label=document.getElementById('playground-send-label');
@@ -714,6 +822,25 @@ function wirePlayground(){
   dialog.addEventListener('close',resetPlayground);
   dialog.addEventListener('cancel',resetPlayground);
  }
+}
+function syncPlaygroundQuota(sourceDialog){
+ const dialog=playgroundDialog();
+ if(!dialog) return;
+ const quota=document.getElementById('playground-quota');
+ if(!quota) return;
+ if(sourceDialog && sourceDialog!==dialog && typeof sourceDialog.querySelector==='function'){
+  const source=sourceDialog.querySelector('#playground-quota');
+  if(source){
+   quota.innerHTML=source.innerHTML;
+   quota.hidden=!!source.hidden;
+  }
+ }
+ play.blocked=!quota.hidden && !!(quota.textContent&&quota.textContent.trim());
+ applyPlaygroundBlocked();
+}
+function applyPlaygroundBlocked(){
+ const send=document.getElementById('playground-send');
+ if(send) send.disabled=(play.state==='waiting')||play.blocked;
 }
 function syncPlaygroundModels(sourceDialog){
  const dialog=playgroundDialog();
@@ -744,21 +871,31 @@ function syncPlaygroundModels(sourceDialog){
  else select.value='';
  play.model=select.value||'';
  refreshPlaygroundBadge(select);
- const entry=main.querySelector('[data-playground-open]');
- if(entry){
-  entry.hidden=!opts.length;
-  entry.disabled=!opts.length;
- }
  if(!opts.length) invalidatePlayground();
+ syncPlaygroundQuota(sourceDialog);
+ updatePlayEntry();
 }
-function openPlayground(){
+function openPlayground(modelId){
  const dialog=playgroundDialog();
  if(!dialog || dialog.open) return;
  const select=document.getElementById('playground-model');
  if(!select || !select.options || !select.options.length) return;
- const visible=playgroundVisibleModels();
  const options=Array.from(select.options);
- const option=options.find(item=>visible.has(item.value))||options[0];
+ let option=null;
+ if(modelId){
+  let visibleRow=false;
+  for(const row of main.querySelectorAll('.row')){
+   if(row.hidden) continue;
+   const code=row.querySelector('code');
+   if(code && code.textContent===modelId){visibleRow=true;break}
+  }
+  if(!visibleRow) return;
+  option=options.find(item=>item.value===modelId)||null;
+ } else {
+  const visible=playgroundVisibleModels();
+  option=options.find(item=>visible.has(item.value))||null;
+ }
+ if(!option) return;
  select.value=option.value;
  play.model=select.value;
  refreshPlaygroundBadge(select);
@@ -791,7 +928,7 @@ function stopPlayground(){
  showPlaygroundNotice(PLAYGROUND_STOPPED);
 }
 async function sendPlayground(){
- if(play.state==='waiting') return;
+ if(play.state==='waiting' || play.blocked) return;
  const dialog=playgroundDialog();
  if(!dialog) return;
  const select=document.getElementById('playground-model');
@@ -864,15 +1001,16 @@ async function copyPlaygroundReply(){
  }
  const status=document.getElementById('playground-feedback');
  if(status){
-  status.textContent=ok?{{$.T "已复制回复" "Reply copied"}}:{{$.T "已选中，请手动复制" "Selected. Copy manually."}};
+  status.textContent=ok?{{$.T "已复制回复" "Reply copied"}}:{{$.T "已选中，请按 Ctrl/⌘+C 手动复制" "Selected. Press Ctrl/⌘+C to copy manually."}};
   if(timers.has(status)) clearTimeout(timers.get(status));
   timers.set(status,setTimeout(()=>{status.textContent=''},1600));
  }
 }
 main.addEventListener('click',e=>{
  const dialog=playgroundDialog();
- if(e.target.closest('[data-playground-open]')){
-  openPlayground();
+ const trigger=e.target.closest('[data-playground-open]');
+ if(trigger){
+  openPlayground(trigger.dataset&&trigger.dataset.playgroundModel?trigger.dataset.playgroundModel:'');
   return;
  }
  if(e.target.closest('[data-playground-close]')){
@@ -965,7 +1103,10 @@ function clearPrivate(){
  if(setup && setup.open && typeof setup.close==='function') setup.close();
  setMainView('');
  content='';
- main.innerHTML='<section class="unavailable"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h1>'+UNAVAILABLE_TITLE+'</h1><p class="note">'+UNAVAILABLE_VERIFY+'</p></section>';
+ play.blocked=false;
+ if(main.dataset) delete main.dataset.quota;
+ if(feedback) feedback.textContent='';
+ main.innerHTML='<section class="unavailable" role="status"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></svg><h1>'+UNAVAILABLE_TITLE+'</h1><p class="note">'+UNAVAILABLE_VERIFY+'</p><div class="unavailable-actions"><a class="primary" href="/" data-retry>'+UNAVAILABLE_RETRY+'</a></div><p class="note">'+UNAVAILABLE_CLOSE+'</p></section>';
 }
 wirePlayground();
 syncPlaygroundModels();
@@ -985,7 +1126,7 @@ if (location.protocol!=='file:') {
   let next=null,nextHTML='';
   try {
    const res=await fetch('/',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000)});
-   if(res.status!==200 && res.status!==403) throw Error();
+   if(res.status!==200 && res.status!==403 && res.status!==503) throw Error();
    const html=await res.text();
    const page=new DOMParser().parseFromString(html,'text/html');
    if(page.documentElement.lang!==document.documentElement.lang){

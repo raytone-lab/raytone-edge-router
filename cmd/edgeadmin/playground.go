@@ -360,7 +360,7 @@ func playgroundMessage(lang portalLocale, code string) string {
 	case "model_forbidden", "policy_changed":
 		return text("该模型当前不可用，请重新选择模型。", "This model is currently unavailable. Select another model.")
 	case "daily_budget":
-		return text("今日额度不足，无法继续试用。", "Daily quota is insufficient for this playground request.")
+		return text("今日额度不足，请查看页面上的当前可用 Token。", "Daily quota is insufficient. Check the available tokens on this page.")
 	case "edge_busy":
 		return text(
 			fmt.Sprintf("整机已有 %d 个模型请求正在处理，请稍后再试。", agentapi.MaxConcurrent),

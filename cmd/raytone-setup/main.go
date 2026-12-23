@@ -139,6 +139,9 @@ func restoreCommand(dir string) string {
 }
 
 func (lang language) configure(b *batch, plans []plan, in *bufio.Reader, out io.Writer) error {
+	if err := checkCodexChoice(plans); err != nil {
+		return err
+	}
 	var count int
 	for _, p := range plans {
 		if p.err != nil {
@@ -164,8 +167,8 @@ func (lang language) configure(b *batch, plans []plan, in *bufio.Reader, out io.
 		fmt.Fprintln(out, lang.text("已取消，未写入文件。", "Cancelled. No files were written."))
 		return nil
 	}
-	err = applyPlans(b, plans)
-	if n := len(b.index.Entries); n > 0 {
+	_, n, err := executePlans(b, plans)
+	if n > 0 {
 		fmt.Fprintf(out, lang.text("已写入 %s。请重启客户端或使用上方专用启动器。\n", "Wrote %s. Restart your clients or use the dedicated launchers above.\n"), lang.files(n))
 		fmt.Fprintln(out, lang.text("备份目录", "Backup directory"), b.dir)
 		fmt.Fprintln(out, lang.text("恢复命令", "Restore command"), restoreCommand(b.dir))
@@ -173,24 +176,89 @@ func (lang language) configure(b *batch, plans []plan, in *bufio.Reader, out io.
 	return err
 }
 
-func applyPlans(b *batch, plans []plan) error {
-	var failures []error
-	keyReady := false
+type planOutcome struct {
+	plan   plan
+	status string
+	paths  []string
+	reason error
+}
+
+func checkCodexChoice(plans []plan) error {
 	for _, p := range plans {
-		if p.err != nil || p.needsKey && !keyReady {
-			continue
-		}
-		for _, e := range p.edits {
-			if err := b.apply(e); err != nil {
-				failures = append(failures, p.failure(err))
-				break
-			}
-		}
-		if p.providesKey {
-			keyReady = len(failures) == 0
+		if p.codex != nil && p.codex.Required {
+			return issue("原默认模型已不可用，请指定替代模型", "The original default model is unavailable. Specify a replacement model.")
 		}
 	}
-	return errors.Join(failures...)
+	return nil
+}
+
+func fileIssue(path string, err error) error {
+	return issue(path+"："+err.Error(), path+": "+english.describe(err))
+}
+
+func executePlans(b *batch, plans []plan) ([]planOutcome, int, error) {
+	if err := checkCodexChoice(plans); err != nil {
+		return nil, 0, err
+	}
+	var outcomes []planOutcome
+	var failures []error
+	keyReady := false
+	written := 0
+	for _, p := range plans {
+		out := planOutcome{plan: p, status: "无需修改"}
+		if p.err != nil {
+			out.status = "已跳过"
+			out.reason = p.err
+			outcomes = append(outcomes, out)
+			continue
+		}
+		if p.needsKey && !keyReady {
+			out.status = "已跳过"
+			out.reason = issue("启动器共享凭据未保存，未写入", "Launcher credentials were not saved; nothing was written")
+			outcomes = append(outcomes, out)
+			continue
+		}
+		if len(p.edits) == 0 {
+			if p.providesKey {
+				keyReady = true
+				out.status = "无需修改"
+			} else {
+				out.status = "手动配置"
+			}
+			outcomes = append(outcomes, out)
+			continue
+		}
+		var failure error
+		for _, e := range p.edits {
+			changed := e.changed()
+			if err := b.apply(e); err != nil {
+				fileErr := fileIssue(e.path, err)
+				failure = p.failure(fileErr)
+				break
+			}
+			if changed {
+				written++
+				out.paths = append(out.paths, e.path)
+			}
+		}
+		if failure != nil {
+			out.status = "失败"
+			out.reason = failure
+			failures = append(failures, failure)
+		} else if len(out.paths) > 0 {
+			out.status = "已写入"
+		}
+		if p.providesKey {
+			keyReady = failure == nil
+		}
+		outcomes = append(outcomes, out)
+	}
+	return outcomes, written, errors.Join(failures...)
+}
+
+func applyPlans(b *batch, plans []plan) error {
+	_, _, err := executePlans(b, plans)
+	return err
 }
 
 func (lang language) run(args []string, in *bufio.Reader) error {

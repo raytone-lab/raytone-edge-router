@@ -51,7 +51,7 @@ function createUplinkPage(){
    }
    throw err;
   }finally{
-   if(source){source.disabled=false;source.textContent=fields.connect?t('保存并连接'):t('保存')}
+   if(source){source.disabled=false;source.textContent=fields.connect?t('保存并立即连接'):t('保存为备用')}
    if(id===epoch&&!state.conflict){note.textContent='';auto.disabled=false}
   }
  }
@@ -130,7 +130,18 @@ function createUplinkPage(){
  function render(data,saved){
   state=data;
   auto.setAttribute('aria-checked',String(data.enabled));
-  $('#relaySummary').textContent=data.enabled?t('断网后按优先级依次尝试连接，当前网络正常时不切换。'):t('自动切换已关闭，断网后需手动选择上游 Wi-Fi。');
+  const active=data.items.find(item=>item.active);
+  const running=data.running===true;
+  let summaryText;
+  if(!data.enabled)summaryText=t('自动切换已关闭，断网后需手动选择上游 Wi-Fi。');
+  else if(data.conflict)summaryText=messages.settings;
+  else if(data.reason==='wired')summaryText=t('自动切换未运行：当前使用有线 WAN 出口。');
+  else if(!active||data.reason==='no-selection')summaryText=t('无线中继已暂停 · 选择一个网络连接后恢复自动切换。');
+  else if(!running)summaryText=t('自动切换暂未运行，请刷新或保存配置后核对。');
+  else if(!data.items.some(item=>!item.active))summaryText=(active.connected?'':t('当前选用，尚未连通')+' · ')+t('尚无备用网络，无法自动切换。请添加另一个上游 Wi-Fi。');
+  else if(active.connected)summaryText=t('自动切换正在运行：当前线路正常时不切换，断网后按优先级尝试其他网络。');
+  else summaryText=t('自动切换正在运行；当前选用「{ssid}」尚未连通。先暂停中继，再点设置修改密码。',{ssid:active.ssid});
+  $('#relaySummary').textContent=summaryText;
   auto.disabled=add.disabled=data.conflict;
   note.textContent=data.conflict?messages.settings:'';
   if(!data.items.length){
@@ -138,8 +149,7 @@ function createUplinkPage(){
    list.querySelector('.relayStart').append(add);return;
   }
   pane.querySelector('.title').append(add);list.replaceChildren();
-  const current=data.items.find(item=>item.connected);
-  const overview=tag(current?t('当前连接 · {ssid}',{ssid:current.ssid}):t('当前未连接上游 Wi-Fi'),t('已保存 {count} 个网络',{count:data.items.length}));
+  const overview=tag(active?(active.connected?t('当前连接 · {ssid}',{ssid:active.ssid}):t('当前选用 · {ssid}，尚未连通',{ssid:active.ssid})):t('当前未连接上游 Wi-Fi'),t('已保存 {count} 个网络',{count:data.items.length}));
   overview.className='relayOverview';list.append(overview);
   data.items.forEach((w,i)=>{
    const row=node('div','');row.className='relayRow';
@@ -149,17 +159,26 @@ function createUplinkPage(){
     row.addEventListener('pointerdown',startDrag);
    }
    const desc=tag(w.ssid,summary(w));desc.className='relayName';
+   if(w.active&&!w.connected){
+    const hint=node('small',t('先暂停中继，再点「设置」修改密码。'));hint.className='relayHint';desc.append(hint);
+   }
    const moves=node('div','');moves.className='relayMoves';
    for(const step of [-1,1]){
     const m=iconButton(t(step===-1?'上移 {ssid}':'下移 {ssid}',{ssid:w.ssid}),step===-1?'M5 15l7-7 7 7':'M5 9l7 7 7-7',()=>change({action:'move',id:w.id,position:i+1+step}));
     m.disabled=i+step<0||i+step>=data.items.length||data.conflict;
     moves.append(m);
    }
-   const status=node('span',w.active?(w.connected?t('已连接'):t('未连接')):data.enabled?t('待机'):t('已保存'));status.className='badge';
+   const status=node('span',w.connected?t('已连接'):w.active?t('当前选用，尚未连通'):t('已保存备用'));status.className='badge';
    row.classList.toggle('connected',!!w.connected);
+   row.classList.toggle('pendingSelection',!!w.active&&!w.connected);
    const actions=node('div','');actions.className='actions';
-   const toggle=button(w.active?t('断开'):t('连接'),async()=>{
-    const prompt=w.active?t('断开此上游后，无线中继会暂停。'):t('连接「{ssid}」时，本机热点可能短暂重连。',{ssid:w.ssid});
+   const toggle=button(w.active?(w.connected?t('断开'):t('暂停中继')):t('连接'),async()=>{
+    let prompt;
+    if(w.active&&w.connected)prompt=t('断开后无线中继会暂停，现有上网连接将中断。');
+    else if(w.active)prompt=t('当前尚未连通，暂停不会中断现有上游连接，但本机热点可能短暂重连。稍后可点「设置」修改密码。');
+    else if(active?.connected)prompt=t('连接「{ssid}」会从「{current}」切换，现有上网连接将中断，本机热点可能短暂重连。',{ssid:w.ssid,current:active.ssid});
+    else if(active)prompt=t('连接「{ssid}」会替换当前选用的「{current}」，本机热点可能短暂重连。',{ssid:w.ssid,current:active.ssid});
+    else prompt=t('连接「{ssid}」后，本机热点可能短暂重连。',{ssid:w.ssid});
     if(await ask(prompt+t('继续吗？')))await change({action:w.active?'disconnect':'connect',id:w.id});
    });
    toggle.disabled=data.conflict;actions.append(toggle);
@@ -199,10 +218,13 @@ function createUplinkPage(){
    pos.value=String(saved?state.items.indexOf(saved)+1:(i<0?remaining.length+1:i+1));
   }
   suggest();channel.onchange=suggest;
-  if(remaining.length)inputs.push(field(t('优先级'),pos));
+  if(remaining.length){
+   inputs.push(field(t('优先级'),pos));
+   inputs.push(node('p',t('优先级只决定断网后的尝试顺序，不会立即切换当前线路。')));
+  }
   const connect=first&&!saved;
-  if(connect)inputs.push(node('p',t('保存后立即连接，热点可能短暂重连。')));
-  const save=button(connect?t('保存并连接'):t('保存'),async()=>{
+  inputs.push(node('p',connect?t('保存后立即连接，本机热点可能短暂重连。'):t('保存为备用，不会切换当前上网线路。')));
+  const save=button(connect?t('保存并立即连接'):t('保存为备用'),async()=>{
    const length=value=>new TextEncoder().encode(value).length;
    if(!name.value.trim()||length(name.value)>32||!channel.value||!security.value)throw Error(messages.invalid);
    if((!saved||pw.value)&&(length(pw.value)<8||length(pw.value)>63))throw Error(messages.password);
@@ -228,19 +250,23 @@ function createUplinkPage(){
   const again=button(t('重新扫描'),()=>{scan()});
   function selectNetwork(network){picked=network;location.hash='uplinks/network'}
   const manual=button(t('手动输入'),()=>selectNetwork({radio:band.value}));
-  const controls=group(band,again,manual);controls.className='relayTools';
+  const controls=group(band,again);
+  if(state.items.length)controls.append(button(t('回到已保存网络'),()=>location.hash='uplinks'));
+  controls.append(manual);
+  controls.className='relayTools';
   const lookup=node('input','');lookup.type='search';lookup.placeholder=t('搜索 Wi-Fi');lookup.hidden=true;
   async function scan(){
-   const current=band.value;
+   const current=band.value,other=current==='radio1'?'radio0':'radio1';
    results.textContent=t('正在扫描 {band}…',{band:bandName(current)});lookup.hidden=true;band.disabled=again.disabled=manual.disabled=true;
    try{
     const data=await call({action:'scan',radio:current});
     if(!editor.contains(results))return;
     const items=data.networks||[];
     lookup.hidden=!items.length;lookup.value='';
-    lookup.oninput=()=>{
+    function draw(){
      results.replaceChildren();
-     for(const w of items.filter(x=>x.ssid.toLowerCase().includes(lookup.value.toLowerCase()))){
+     const query=lookup.value.trim();
+     for(const w of items.filter(x=>x.ssid.toLowerCase().includes(query.toLowerCase()))){
       const known=state.items.find(v=>v.radio===current&&v.ssid===w.ssid);
       const item=button('',()=>selectNetwork({...w,radio:current}),'relayChoice');
       const info=known?t('已保存'):!w.encryption?t('不支持的加密方式'):!w.supported?t('信道受限'):labels[w.encryption];
@@ -251,8 +277,17 @@ function createUplinkPage(){
       item.append(icon,tag(w.ssid,t('{band} · 信道 {channel} · {info}',{band:bandName(current),channel:w.channel,info})),node('span',w.signal+' dBm'));
       item.disabled=!!known||!w.supported;results.append(item);
      }
-     if(!results.childElementCount)results.textContent=t('没有找到匹配的 Wi-Fi');
-    };lookup.oninput();
+     if(results.childElementCount)return;
+     const empty=node('div','');empty.className='relayEmptyResult';
+     empty.append(node('strong',query?t('{band} 下没有匹配项',{band:bandName(current)}):t('{band} 下没有发现可添加的网络',{band:bandName(current)})));
+     const actions=node('div','');actions.className='relayEmptyActions';
+     if(query)actions.append(button(t('清除搜索'),()=>{lookup.value='';draw();lookup.focus()}));
+     actions.append(button(t('扫描 {band}',{band:bandName(other)}),()=>{band.value=other;scan()}));
+     actions.append(button(t('手动输入'),()=>selectNetwork({radio:current})));
+     empty.append(actions);results.append(empty);
+    }
+    lookup.oninput=draw;
+    draw();
    }catch(e){results.textContent=e.message}
    finally{band.disabled=again.disabled=manual.disabled=false}
   }

@@ -66,6 +66,7 @@ func (b *service) dispatch(c command) (any, error) {
 				d.AdminMAC = d.MAC
 			}
 		}
+		r.Setup = &setupSummary{Accounts: len(b.Owners), Providers: len(b.Providers)}
 		return r, e
 	case "status":
 		r, _, e := b.collect(nil)
@@ -74,12 +75,13 @@ func (b *service) dispatch(c command) (any, error) {
 		}
 		date := day(time.Now())
 		accounts := []object{}
-		for _, a := range b.Owners {
-			u, e := b.totals(a.ID, date)
+		for i := range b.Owners {
+			a := &b.Owners[i]
+			row, e := b.accountRow(a, date)
 			if e != nil {
 				return nil, e
 			}
-			accounts = append(accounts, object{"policy": a.policy, "requests": u.Requests, "used": u.Used, "held": u.Held, "synced": b.synced[a.ID] && (len(a.Models) == 0 || b.gatewayOK)})
+			accounts = append(accounts, row)
 		}
 		return object{"defaultLimit": defaultDailyTokens, "maxProviderModels": gateway.MaxProviderModels, "accounts": accounts, "ap": r.AP, "catalog": b.catalog(), "presets": slices.Sorted(maps.Keys(gateway.Catalog())), "wireless": b.wirelessOK, "day": date, "providerEnabled": b.providerEnabled, "providers": b.Providers, "keyPools": b.poolViews(), "models": b.models(), "url": lanURL + "v1"}, nil
 	case "create", "edit", "rotate":
@@ -93,7 +95,7 @@ func (b *service) dispatch(c command) (any, error) {
 			a = &b.Owners[len(b.Owners)-1]
 		}
 		b.synced[a.ID] = b.provision(ctx, a)
-		return object{"id": a.ID, "pass": pass, "wireless": b.wirelessOK, "synced": b.synced[a.ID] && (len(a.Models) == 0 || b.gatewayOK)}, nil
+		return object{"id": a.ID, "pass": pass, "wireless": b.wirelessOK, "synced": b.accountSynced(a)}, nil
 	case "restore-provider":
 		return object{"ok": true}, b.restoreProvider(c.Provider)
 	case "restore-pass":
@@ -123,17 +125,56 @@ func (b *service) dispatch(c command) (any, error) {
 		}
 		return object{"sessions": items}, rows.Err()
 	case "disconnect":
-		for _, m := range b.aps {
-			for mac, j := range m.stations {
-				if j.session == c.Session && m.command("DEAUTHENTICATE "+mac) {
-					b.end(m, mac)
-					return object{"ok": true}, nil
-				}
-			}
+		m, mac := b.disconnectTarget(c)
+		if m != nil && m.command("DEAUTHENTICATE "+mac) {
+			b.end(m, mac)
+			return object{"ok": true}, nil
 		}
 	}
 	return nil, errors.New("invalid")
 }
+
+func (b *service) disconnectTarget(c command) (*monitor, string) {
+	if c.Session == "" {
+		return nil, ""
+	}
+	var account, device string
+	var version int
+	err := b.db.QueryRow(`SELECT account,version,device FROM sessions WHERE id=? AND ended IS NULL`, c.Session).Scan(&account, &version, &device)
+	if err != nil || account == "" || (c.ID != "" && c.ID != account) || (c.Device != "" && c.Device != device) {
+		return nil, ""
+	}
+	a := b.account(account)
+	if a == nil || a.Version != version || a.KeyID == "" {
+		return nil, ""
+	}
+	var target *monitor
+	var mac string
+	for _, m := range b.aps {
+		if m == nil {
+			continue
+		}
+		for candidate, j := range m.stations {
+			if j.session != c.Session {
+				continue
+			}
+			if target != nil || j.key != a.KeyID || deviceID(b.Salt, candidate) != device {
+				return nil, ""
+			}
+			target, mac = m, candidate
+		}
+	}
+	return target, mac
+}
+
+func (b *service) accountRow(a *owner, date string) (object, error) {
+	u, err := b.totals(a.ID, date)
+	if err != nil {
+		return nil, err
+	}
+	return object{"policy": a.policy, "requests": u.Requests, "used": u.Used, "held": u.Held, "synced": b.accountSynced(a), "removable": b.removable(a) == nil}, nil
+}
+
 func (b *service) control(conn net.Conn) {
 	defer conn.Close()
 	scanner := bufio.NewScanner(conn)

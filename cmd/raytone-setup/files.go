@@ -250,41 +250,66 @@ func restore(root, dir string, allowed map[string]bool) (int, error) {
 	return restoreFiles(abs, m, allowed, false, linked)
 }
 
+type restoreOutcome struct {
+	path   string
+	status string
+	reason error
+}
+
 func restoreFiles(abs string, m manifest, allowed map[string]bool, validateOnly, linked bool) (int, error) {
+	_, count, err := restoreFilesOutcomes(abs, m, allowed, validateOnly, linked)
+	return count, err
+}
+
+func restoreFilesOutcomes(abs string, m manifest, allowed map[string]bool, validateOnly, linked bool) ([]restoreOutcome, int, error) {
 	seen := map[string]bool{}
+	var outcomes []restoreOutcome
 	var problems []error
 	count := 0
 	for i := len(m.Entries) - 1; i >= 0; i-- {
-		if linked && len(problems) != 0 {
-			break
-		}
 		r := m.Entries[i]
+		out := restoreOutcome{path: r.Path}
+		fail := func(err error) {
+			out.status = "失败"
+			out.reason = err
+			problems = append(problems, err)
+			outcomes = append(outcomes, out)
+		}
+		if linked && len(problems) != 0 {
+			out.status = "已跳过"
+			out.reason = issue("前一项恢复失败，未继续执行", "Stopped after a previous restore failed")
+			outcomes = append(outcomes, out)
+			continue
+		}
 		if !allowed[r.Path] || seen[r.Path] || r.Existed == nil || len(r.WrittenHash) != 64 {
-			problems = append(problems, issue("备份含无效或重复目标", "Backup contains invalid or duplicate targets"))
+			fail(issue("备份含无效或重复目标", "Backup contains invalid or duplicate targets"))
 			continue
 		}
 		seen[r.Path] = true
 		current, err := inspect(r.Path)
 		if err != nil {
-			problems = append(problems, err)
+			fail(err)
 			continue
 		}
 		if !current.exists && !*r.Existed {
+			out.status = "无需修改"
+			out.reason = issue("新增文件已不存在", "The new file is already absent")
+			outcomes = append(outcomes, out)
 			continue
 		}
 		if !current.exists || checksum(current.data) != r.WrittenHash {
-			problems = append(problems, issue(fmt.Sprintf("文件缺失或后来已修改，跳过 %s", r.Path), fmt.Sprintf("Skipped a missing or modified file %s", r.Path)))
+			fail(issue(fmt.Sprintf("文件缺失或后来已修改，跳过 %s", r.Path), fmt.Sprintf("Skipped a missing or modified file %s", r.Path)))
 			continue
 		}
 		if *r.Existed {
 			rel := "files/" + strconv.Itoa(i)
 			if filepath.ToSlash(r.Backup) != rel {
-				problems = append(problems, issue("无效的备份路径", "Invalid backup path"))
+				fail(issue("无效的备份路径", "Invalid backup path"))
 				continue
 			}
 			original, readErr := inspect(filepath.Join(abs, rel))
 			if readErr != nil || !original.exists || checksum(original.data) != r.OriginalHash {
-				problems = append(problems, issue("备份文件校验失败", "Backup file verification failed"))
+				fail(issue("备份文件校验失败", "Backup file verification failed"))
 				continue
 			}
 			if !validateOnly {
@@ -294,10 +319,22 @@ func restoreFiles(abs string, m manifest, allowed map[string]bool, validateOnly,
 			err = os.Remove(r.Path)
 		}
 		if err != nil {
-			problems = append(problems, err)
-		} else {
-			count++
+			fail(err)
+			continue
 		}
+		count++
+		if *r.Existed {
+			out.status = "恢复原文件"
+			if !validateOnly {
+				out.status = "已还原"
+			}
+		} else {
+			out.status = "移除新增文件"
+			if !validateOnly {
+				out.status = "已移除"
+			}
+		}
+		outcomes = append(outcomes, out)
 	}
-	return count, errors.Join(problems...)
+	return outcomes, count, errors.Join(problems...)
 }

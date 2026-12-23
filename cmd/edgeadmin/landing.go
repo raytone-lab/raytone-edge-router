@@ -17,6 +17,7 @@ import (
 
 const lanURL = "http://" + lanAddress + "/"
 const lanOrigin = "http://" + lanAddress
+const windowsSetupPublisher = "Shenzhen iSoftStone Information Technology Company Limited"
 
 var lanSubnet = netip.MustParsePrefix("192.168.8.0/24")
 
@@ -27,9 +28,10 @@ var landing = newLandingTemplate()
 
 func newLandingTemplate() *template.Template {
 	page := template.Must(template.New("landing").Funcs(template.FuncMap{
-		"number":      number,
-		"routerLimit": func() int { return agentapi.MaxConcurrent },
-		"deviceLimit": func() int { return agentapi.MaxConcurrentPerDevice },
+		"number":           number,
+		"routerLimit":      func() int { return agentapi.MaxConcurrent },
+		"deviceLimit":      func() int { return agentapi.MaxConcurrentPerDevice },
+		"windowsPublisher": func() string { return windowsSetupPublisher },
 	}).Parse(userTemplate))
 	for _, name := range []string{"raytone-international", "deepseek-color", "zhipu-color", "kimi-color", "qwen-color", "openai", "anthropic"} {
 		data, err := console.Assets.ReadFile("logos/" + name + ".svg")
@@ -91,6 +93,7 @@ type userPage struct {
 	usage
 	Welcome          bool
 	SetupUnavailable bool
+	Unverified       bool
 	portalLocale
 	Models []modelRow
 	Other  usage
@@ -124,14 +127,38 @@ func (p userPage) LowBalance() bool {
 	return p.Limit > 0 && int64(p.Left)*10 <= int64(p.Limit)
 }
 
+func (p userPage) QuotaExhausted() bool {
+	return p.Limit > 0 && p.Used >= p.Limit
+}
+
+func (p userPage) QuotaPending() bool {
+	return p.Limit > 0 && p.Left <= 0 && p.Used < p.Limit && p.Held > 0
+}
+
+func (p userPage) QuotaBlocked() bool {
+	return p.QuotaExhausted() || p.QuotaPending()
+}
+
+func (p userPage) HasPlayableModels() bool {
+	for _, model := range p.Models {
+		if model.PlaygroundEligible() {
+			return true
+		}
+	}
+	return false
+}
+
 // Use the same accounting day and settled/reserved columns as the admin ledger.
 // A removed model still contributes to the shared budget, but its ID stays private.
 func (b *service) overview(ctx context.Context, st agentapi.Station, navigation bool) (userPage, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	a := b.account(st.Account)
-	if !st.Enabled || !st.Active || a == nil || a.KeyID != st.CredentialVersion || !a.WiFi || len(a.Models) == 0 || !b.synced[a.ID] || !b.gatewayOK || !b.wirelessOK {
+	if !st.Enabled || !st.Active || a == nil || a.KeyID != st.CredentialVersion || !a.WiFi || len(a.Models) == 0 {
 		return userPage{}, nil
+	}
+	if !b.synced[a.ID] || !b.gatewayOK || !b.wirelessOK {
+		return userPage{Unverified: true}, nil
 	}
 	rows, err := b.db.QueryContext(ctx, `SELECT model,count(*),coalesce(sum(used),0),coalesce(sum(reserved),0)
  FROM calls WHERE account=? AND day=? GROUP BY model`, a.ID, day(time.Now()))
@@ -257,20 +284,26 @@ func (b *service) public(api http.Handler) http.Handler {
 		if e == nil {
 			data, e = b.overview(ctx, st, documentNavigation(r))
 		}
-		data.portalLocale = portalLanguage(r)
-		w.Header().Set("Content-Language", data.Lang())
-		data.Platform = requestPlatform(r.UserAgent())
-		data.SetupUnavailable = len(data.Models) > 0 && len(setupDownloads()) == 0
-		if e == nil && len(data.Models) > 0 && ctx.Err() == nil {
-			data.Proof, data.View = b.issuePlaygroundProof(st)
-		}
-		data.Nonce = token(16)
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'nonce-"+data.Nonce+"'; script-src 'nonce-"+data.Nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		locale := portalLanguage(r)
+		platform := requestPlatform(r.UserAgent())
+		nonce := token(16)
+		w.Header().Set("Content-Language", locale.Lang())
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		if e != nil || ctx.Err() != nil {
-			http.Error(w, data.T("暂时无法读取账号，请稍后重试。", "Unable to read your account. Please try again later."), http.StatusServiceUnavailable)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			landing.Execute(w, userPage{Unverified: true, portalLocale: locale, Platform: platform, Nonce: nonce})
 			return
 		}
-		if len(data.Models) == 0 {
+		data.portalLocale = locale
+		data.Platform = platform
+		data.Nonce = nonce
+		data.SetupUnavailable = len(data.Models) > 0 && len(setupDownloads()) == 0
+		if len(data.Models) > 0 && ctx.Err() == nil {
+			data.Proof, data.View = b.issuePlaygroundProof(st)
+		}
+		if data.Unverified {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		} else if len(data.Models) == 0 {
 			w.WriteHeader(http.StatusForbidden)
 		}
 		landing.Execute(w, data)

@@ -379,6 +379,7 @@ type plan struct {
 	edits                   []edit
 	err                     error
 	needsKey, providesKey   bool
+	codex                   *codexChoice
 }
 
 func (p plan) label(lang language) string {

@@ -13,7 +13,7 @@ async function verify(){
  const failures=new Set();
  const check=(ok,message)=>{if(!ok)failures.add(message)};
  check(get('#language').textContent===(english?'中文':'English'),'Switch must name the alternative language');
- check(get('nav a[href="#accounts"]').textContent.trim()===(english?'Wi-Fi accounts':'Wi-Fi 账号'),'Account navigation must match the selected language');
+  check(get('nav a[href="#accounts"]').textContent.trim()===(english?'Accounts & access':'账号与授权'),'Account navigation must match the selected language');
  const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
  async function until(ready,label){
   for(let i=0;i<60;i++){
@@ -28,7 +28,7 @@ async function verify(){
   status.accounts.push({policy:{id,name:id,limit},used,held,requests:1});
  }
  const audit=(id,count)=>({calls:Array.from({length:count},()=>({account:'a',model:'demo/model',device:'demo',used:1,at:1,id}))});
- let pending,savedProvider,enabled=true;
+ let pending,savedProvider,fetchTarget,enabled=true;
  win.fetch=async(path,options)=>{
   const body=JSON.parse(options.body||'{}');
   if(path==='/api/uplinks'){
@@ -37,6 +37,7 @@ async function verify(){
   }
   if(body.action==='sessions')return Response.json({sessions:[{id:'test',device:'sample',used:1,start:1}]});
   if(body.action==='providers'){savedProvider=body.provider;return Response.json({ok:true})}
+  if(body.action==='fetch-models')fetchTarget=body.provider;
   if(options.method==='POST')return new Promise(resolve=>{pending=data=>resolve(Response.json(data))});
   return Response.json(status);
  };
@@ -187,6 +188,19 @@ async function verify(){
  const filterGroup=value=>{category.value=value;category.dispatchEvent(new win.Event('change'))};
  const filterText=value=>{search.value=value;search.dispatchEvent(new win.Event('input'))};
  const click=async selector=>{get(selector).click();await Promise.resolve()};
+ frame.height=844;
+ for(const width of [320,390,1024])for(const end of ['first','last']){
+  frame.width=width;
+  const row='#editor .keyRow:'+end+'-child';
+  await click(row+' .keyCount');await click('#editor .selectVisible');
+  const suffix=end==='first'?'0000':'0001';
+  check(get(row+' .providerError').textContent.includes(suffix)&&get('#editor .vendorActions [role=alert]').textContent.includes(suffix),'Immediate validation must identify the empty key');
+  await click('#editor .vendorActions .primary');await nextFrame();
+  const error=get(row+' .providerError').getBoundingClientRect();
+  check(!savedProvider&&doc.activeElement===get(row+' .keyCount')&&error.top>=0&&error.bottom<=win.innerHeight,'Invalid '+end+' key must be visible and focused at '+width);
+  await click('#editor .selectVisible');await click('#editor .scopeBack');
+  check(!get('#editor .vendorActions [role=alert]').textContent,'Restoring selections clears the warning');
+ }
  for(const width of [320,360,390,611,800,1024,1280]){
   frame.width=width;
   for(const mask of doc.querySelectorAll('#editor .keyMask')){
@@ -215,7 +229,9 @@ async function verify(){
  await click('#editor .selectVisible');
  const expected=chosen.includes('qwen3-asr')?chosen.filter(m=>m!=='qwen3-asr'):[...chosen,'qwen3-asr'];
  await click('#editor .keyCount');
- check(!category.value&&!search.value&&String(ids())===String(offered),'Key scope resets filters and keeps the original offer');
+ check(category.value==='音频'&&search.value==='qwen'&&String(ids())==='qwen3-asr','Key scope retains group and query');
+ filterGroup('');filterText('');
+ check(String(ids())===String(offered),'Clearing filters restores the original key offer');
  for(const index of [0,Math.floor(offered.length/2),offered.length-1]){
   const input=()=>labels()[index].querySelector('input');
   const original=input().checked;
@@ -228,8 +244,11 @@ async function verify(){
  filterGroup('图像');
  await click('#editor .selectVisible');
  await click('#editor .scopeBack');
+ filterText('absent');
+ check(get('#editor .providerChanges').textContent.includes('0000')&&!ids().length,'Hidden key changes must stay in the save summary');
  await click('#editor .vendorActions .primary');
  await until(()=>savedProvider&&win.location.hash==='#providers','provider save');
+ check(get('#notice a')?.hash==='#accounts','Saved providers must offer a separate account assignment action');
  check(String(savedProvider.models)===String(expected),'A filtered bulk change must preserve all other choices and their order');
  check(String(savedProvider.keys[0].skip.map(i=>offered[i]))===String([...families.图像].sort())&&!savedProvider.keys[1].skip.length,'Key exclusions preserve original offer indexes across groups');
  await follow('#addProvider','#providers/add');
@@ -238,7 +257,9 @@ async function verify(){
  const providerName=get('#content input[placeholder]');
  check(dialog.open&&providerName?.placeholder===(english?'Provider name':'供应商名称'),'Custom provider form must open in the selected language');
  providerName.value='Demo';
- get('#content input[type=url]').value='https://example.invalid/v1';
+ const address=get('#content input[type=url]');
+ const setAddress=value=>{address.value=value;address.dispatchEvent(new win.Event('input'))};
+ const original='https://example.invalid/v1';setAddress(original);
  get('#content .keyEntry input').value='test-example-key';
  await click('#content .scopeHeading button:last-child');
  pending({counts:[offered.length],offers:[offered],models:offered,preview:'demo'});
@@ -251,7 +272,38 @@ async function verify(){
   menu.children[[...picker.options].findIndex(o=>o.value===name)].click();
   check(picker.value===name&&get('#content .modelGroup').ariaLabel===groupLabel(name),'Modal picker must filter the offered models');
  }
- dialog.close();
+ const mask=get('#content .keyMask'),masked=mask.textContent,secret=fetchTarget.keys[0].key;
+ const action=label=>[...doc.querySelectorAll('#content .keyRow button')].find(b=>b.textContent===label);
+ const show=()=>action(english?'Show for 30 seconds':'显示 30 秒');
+ let copied,expire;
+ Object.defineProperty(win.navigator,'clipboard',{configurable:true,value:{writeText:value=>{copied=value}}});
+ const timeout=win.setTimeout;win.setTimeout=(fn,ms,...args)=>ms===30000?(expire=fn,0):timeout(fn,ms,...args);
+ for(const manual of [false,true]){
+  mask.click();await nextFrame();check(mask.textContent===masked&&!copied,'Plain mask clicks cannot disclose a key');
+  show().click();await nextFrame();check(mask.textContent===secret,'Explicit reveal shows the draft');
+  if(manual)action(english?'Hide now':'立即隐藏').click();else expire();
+  await nextFrame();check(mask.textContent===masked,'Manual and timed hiding restore the mask');
+ }
+ win.setTimeout=timeout;
+ action(english?'Copy full key':'复制完整密钥').click();await nextFrame();
+ check(copied===secret&&mask.textContent===masked&&!get('#content .keyRow [role=status]').textContent.includes(secret),'Copy only discloses the value to the clipboard');
+ for(const change of ['address','protocol','both']){
+  if(change!=='protocol')setAddress(original+'2');
+  if(change!=='address')await click('#content button[value=anthropic]');
+  check(!get('.targetPrompt').hidden&&mask.isConnected&&get('#content .scopeHeading button:last-child').disabled,'Staged changes preserve drafts and block requests');
+  if(change==='address')setAddress(original);else await click('.targetPrompt button');
+  check(address.value===original&&get('#content button[value=chat]').ariaPressed==='true'&&mask.isConnected&&get('#content .modelGroup')&&!get('#content .scopeHeading button:last-child').disabled,'Reverting the endpoint restores the draft and fetched offers');
+ }
+ setAddress('https://example.invalid/v2');await click('.targetPrompt .danger');
+ check(!get('#content .keyRow')&&!get('#content .modelGroup')&&!get('#content .keyEntry input').value,'Confirmed changes discard key material and offers together');
+ get('#content .keyEntry input').value='another-example-key';await click('#content .keyEntry button');
+ await click('#content .scopeHeading button:last-child');
+ const freshKey=fetchTarget.keys[0].key;
+ check(fetchTarget.url==='https://example.invalid/v2'&&fetchTarget.keys.length===1&&(doc.documentElement.hasAttribute('data-demo')?/^demo-[0-9a-f-]{36}$/.test(freshKey):freshKey==='another-example-key')&&!JSON.stringify(fetchTarget).includes(secret),'Only newly added keys may reach a changed endpoint');
+ pending({counts:[1],offers:[['fresh']],models:['fresh'],preview:'new'});
+ await until(()=>get('#content .modelGroup'),'new endpoint offers');
+ const finalMask=get('#content .keyMask');show().click();await nextFrame();dialog.close();await nextFrame();await nextFrame();
+ check(finalMask.textContent!==freshKey,'Closing the editor hides revealed keys');
  output.textContent=failures.size?'FAIL\n'+[...failures].join('\n'):'PASS · 320–1280px, masked keys, quota balances and units, audit ordering, account and session returns, uplink switch, model groups, selection and key scopes';
 }
 window.addEventListener('load',()=>verify().catch(error=>{output.textContent='FAIL '+error.message}));

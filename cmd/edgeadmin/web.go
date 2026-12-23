@@ -26,14 +26,15 @@ type consoleSession struct {
 }
 
 type consoleHandler struct {
-	service  *service
-	relayMu  sync.Mutex
-	mu       sync.Mutex
-	sessions map[string]consoleSession
-	attempt  time.Time
-	wiredMAC func(netip.Addr) string
-	wifiMAC  func(netip.Addr) string
-	verify   func(context.Context, string) bool
+	service    *service
+	relayMu    sync.Mutex
+	mu         sync.Mutex
+	sessions   map[string]consoleSession
+	attempt    time.Time
+	wiredMAC   func(netip.Addr) string
+	wifiMAC    func(netip.Addr) string
+	verify     func(context.Context, string) bool
+	relayWired func() bool
 }
 
 // OpenWrt validates the password locally. The short-lived rpcd result is never

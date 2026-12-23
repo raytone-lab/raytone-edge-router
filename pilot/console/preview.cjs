@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const {randomUUID} = require('node:crypto');
 const presets = require('../../internal/gateway/catalog.json');
-const host = '127.0.0.1:18882';
+const port = process.argv.includes('--ephemeral')?0:18882;
 const now = () => Math.floor(Date.now()/1000);
 const invalid = {error:'invalid'};
 const conflict = {error:'conflict'};
@@ -54,8 +54,15 @@ function demo(){
  }));
  const items = [0,1,3].map(index=>({...networks[index],id:randomUUID(),channel:index===3?'auto':networks[index].channel,active:!index,connected:!index}));
  const uplinks = {items,revision:1,enabled:true,conflict:false};
+ function relayState(){
+  const active=items.some(item=>item.active);
+  let reason='';
+  if(!uplinks.enabled)reason='off';
+  else if(!active)reason='no-selection';
+  return {...uplinks,running:!reason,reason};
+ }
  function relay(body){
-  if(!body)return uplinks;
+  if(!body)return relayState();
   const {action,id,radio,position,ssid,channel,encryption} = body;
   if(action==='scan')return {networks:networks.filter(net=>net.radio===radio)};
   if(body.revision!==uplinks.revision)return conflict;
@@ -77,7 +84,7 @@ function demo(){
    for(const item of items)item.connected=item.active=action==='connect'&&item.id===id;
   }else return invalid;
   uplinks.revision++;
-  return uplinks;
+  return relayState();
  }
  function devices(){
   const current = items.find(item=>item.connected);
@@ -85,10 +92,10 @@ function demo(){
   let online=0;
   for(const session of sessions.filter(item=>!item.end)){
    const owner = session.account, ownerName = accounts.find(item=>item.policy.id===owner).policy.name;
-   ap.find(item=>item.band===session.band).devices.push({id:session.device,name:session.name,owner,ownerName,ip:'192.0.2.'+(10+online),signal:-44-online*8,seconds:now()-session.start});
+   ap.find(item=>item.band===session.band).devices.push({id:session.device,session:session.id,name:session.name,owner,ownerName,ip:'192.0.2.'+(10+online),signal:-44-online*8,seconds:now()-session.start});
    online++;
   }
-  return {ap,online,route:current?'wwan':'wan',wan:current?'down':'up',relay_channel:current?.channel==='auto'?6:current?.channel};
+  return {ap,online,route:current?'wwan':'wan',wan:current?'down':'up',relay_channel:current?.channel==='auto'?6:current?.channel,setup:{accounts:accounts.length,providers:Object.keys(providers).length}};
  }
  function supplier(action,change){
   const {keys,models,name,url,protocol,ref} = change;
@@ -101,6 +108,16 @@ function demo(){
   const offered = catalog[id]?.models||customModels;
   if(action==='fetch-models')return {preview:randomUUID(),counts:keys.map(key=>key.off?0:offered.length),offers:keys.map(key=>key.off?[]:offered),models:offered};
   if(action!=='providers')return invalid;
+  if(JSON.stringify(change.previous)!==JSON.stringify(providers[id]))return conflict;
+  const selected=new Set(change.remove?[]:models),prefix=id+'/',affected=[];
+  for(const {policy} of accounts){
+   const routes=policy.models.filter(route=>route.startsWith(prefix)&&!selected.has(route.slice(prefix.length)));
+   if(!routes.length)continue;
+   const confirmed=change.revocations?.[policy.id];
+   if(confirmed?.revision!==policy.revision||!Array.isArray(confirmed.routes)||JSON.stringify(confirmed.routes.sort())!==JSON.stringify(routes.sort()))return conflict;
+   affected.push({policy,routes});
+  }
+  if(Object.keys(change.revocations||{}).length!==affected.length)return conflict;
   if(change.remove){
    delete providers[id];delete providerEnabled[id];delete keyPools[id];
    if(!Object.hasOwn(presets,id))delete catalog[id];
@@ -114,29 +131,31 @@ function demo(){
    if(!change.id)catalog[id]={name,url,protocol,models:offered};
    providers[id]=models;providerEnabled[id]??=true;keyPools[id]={rows,revision:(pool?.revision||0)+1};
   }
-  const available = new Set(routes());
-  for(const {policy} of accounts){
-   const remaining = policy.models.filter(route=>available.has(route));
-   if(remaining.length!==policy.models.length){policy.models=remaining;policy.revision++}
+  for(const {policy,routes} of affected){
+   policy.models=policy.models.filter(route=>!routes.includes(route));
+   policy.revision++;
   }
   return {ok:true,id};
  }
+ function removable({policy,synced}){
+  return !policy.wifi&&synced&&!sessions.some(item=>item.account===policy.id)&&!calls.some(item=>item.account===policy.id);
+ }
  function accountApi(body){
-  if(!body)return {accounts,ap:devices().ap,wireless:true,day,defaultLimit:100000,maxProviderModels:128,providers,providerEnabled,keyPools,catalog,presets:Object.keys(presets),models:routes(),url:'http://preview.invalid/v1'};
+  if(!body)return {accounts:accounts.map(account=>({...account,removable:removable(account)})),ap:devices().ap,wireless:true,day,defaultLimit:100000,maxProviderModels:128,providers,providerEnabled,keyPools,catalog,presets:Object.keys(presets),models:routes(),url:'http://preview.invalid/v1'};
   const {action,id,session,before,models,limit,wifi,revision} = body;
   if(body.provider)return supplier(action,body.provider);
   if(action==='sessions')return {sessions:sessions.filter(item=>item.account===id)};
-  if(action==='audit')return {calls:calls.filter(call=>(!id||call.account===id)&&(!session||call.session===session)&&(!before||call.row<before)).slice(0,100)};
+  if(action==='audit')return {calls:calls.filter(call=>(!id||call.account===id)&&(!session||call.session===session)&&(!body.day||new Date((call.at+28800)*1000).toISOString().slice(0,10)===body.day)&&(!before||call.row<before)).slice(0,100)};
   if(action==='disconnect'){
    const target = sessions.find(item=>item.id===session);
-   if(!target)return invalid;
+   if(!target||target.end||target.account!==id||target.device!==body.device)return conflict;
    target.end=now();return {ok:true};
   }
   const account = accounts.find(item=>item.policy.id===id);
   if(action!=='create'&&(!account||revision!==account.policy.revision))return conflict;
   const result = {id:id||randomUUID(),synced:true,wireless:true};
   if(action==='remove'){
-   if(account.policy.wifi||sessions.some(item=>item.account===id))return {error:'history'};
+   if(!removable(account))return {error:'history'};
    accounts.splice(accounts.indexOf(account),1);passwords.delete(id);return result;
   }
   if(action==='create'||action==='edit'){
@@ -171,7 +190,8 @@ function demo(){
 }
 
 let api = demo();
-http.createServer(async (request,response)=>{
+const server=http.createServer(async (request,response)=>{
+ const host='127.0.0.1:'+server.address().port;
  const {url,headers,method} = request;
  response.setHeader('Cache-Control','no-store');
  if(headers.host!==host||(headers.origin&&headers.origin!=='http://'+host)||!['GET','POST'].includes(method))return response.writeHead(403).end();
@@ -199,4 +219,6 @@ http.createServer(async (request,response)=>{
   response.setHeader('Content-Type',type+'; charset=utf-8');
   response.end(file==='/index.html'?text.replace('<html lang="zh-CN">','<html lang="zh-CN" data-demo>'):text);
  });
-}).listen(18882,'127.0.0.1',()=>console.log('http://'+host));
+});
+if(require.main===module)server.listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port));
+module.exports=server;

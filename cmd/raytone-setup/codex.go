@@ -21,6 +21,13 @@ import (
 
 const wifiProvider = "raytone-wifi"
 
+type codexChoice struct {
+	Required, Keep                  bool
+	KeepLabel, EnglishKeepLabel     string
+	Placeholder, EnglishPlaceholder string
+	Provider                        string
+}
+
 type codexSettings struct {
 	Model     string            `toml:"model"`
 	Provider  string            `toml:"model_provider"`
@@ -204,7 +211,7 @@ func (s system) codexEdit(key string) (edit, error) {
 	return edit{path: path, old: old, mode: 0600}, err
 }
 
-func (s system) originalProfile(cfg codexSettings, managed bool) ([]edit, []catalogModel, error) {
+func (s system) originalProfile(cfg *codexSettings, managed bool) ([]edit, []catalogModel, error) {
 	profile, err := s.codexEdit("codexOriginal")
 	if err != nil {
 		return nil, nil, err
@@ -214,7 +221,8 @@ func (s system) originalProfile(cfg codexSettings, managed bool) ([]edit, []cata
 		return nil, nil, err
 	}
 	if managed {
-		if !profile.old.exists || !saved.old.exists || toml.Unmarshal(profile.old.data, &cfg) != nil || cfg.Catalog != saved.path || cfg.Provider == wifiProvider || cfg.Provider == "" {
+		var original codexSettings
+		if !profile.old.exists || !saved.old.exists || toml.Unmarshal(profile.old.data, &original) != nil || original.Catalog != saved.path || original.Provider == wifiProvider || original.Provider == "" {
 			return nil, nil, conflict
 		}
 		items, err := readOriginal(saved.old.data)
@@ -254,6 +262,18 @@ func (s system) originalProfile(cfg codexSettings, managed bool) ([]edit, []cata
 	saved.data = original.data
 	profile.data = []byte(cfg.header())
 	return []edit{saved, profile}, items, nil
+}
+
+func keepCodexLabel(managed bool, provider, model string) (string, string) {
+	if managed {
+		return fmt.Sprintf("保留当前默认（供应商 %s，模型 %s）", provider, model), fmt.Sprintf("Keep current default (provider %s, model %s)", provider, model)
+	}
+	zh, en := "保留原默认，仅使用专用启动器", "Keep original default; use dedicated launcher only"
+	if provider != "" && model != "" {
+		zh += fmt.Sprintf("（供应商 %s，模型 %s）", provider, model)
+		en += fmt.Sprintf(" (provider %s, model %s)", provider, model)
+	}
+	return zh, en
 }
 
 func (s system) codexPlan(models []string, switchDefault bool, preferred string) (plan, error) {
@@ -296,27 +316,52 @@ func (s system) codexPlan(models []string, switchDefault bool, preferred string)
 		return p, conflict
 	}
 	var original []catalogModel
-	p.hint = "专用启动器 " + launch.path
-	p.englishHint = "Dedicated launcher " + launch.path
+	choice := &codexChoice{Provider: wifiProvider}
+	keepValid := managed && slices.Contains(models, cfg.Model)
+	required := managed && preferred == "" && !keepValid
 	if switchDefault || managed {
-		p.edits, original, err = s.originalProfile(cfg, managed)
+		before := cfg
+		p.edits, original, err = s.originalProfile(&before, managed)
 		if err != nil {
 			return p, err
 		}
-		goal := codexSettings{Model: models[0], Provider: wifiProvider, Catalog: catalog.path}
-		if preferred != "" {
-			goal.Model = preferred
-		} else if managed && slices.Contains(models, cfg.Model) {
-			goal.Model = cfg.Model
+		if required {
+			choice.Required = true
+			choice.Placeholder = "原默认模型已不可用，请选择替代模型"
+			choice.EnglishPlaceholder = "The original default model is unavailable. Choose a replacement model"
+			p.hint = fmt.Sprintf("原默认模型 %s 已不可用。变更前：供应商 %s、模型 %s；变更后：供应商 %s、模型 <所选模型>。请在上方选择替代模型。使用原供应商请另开 codex -p original。", cfg.Model, wifiProvider, cfg.Model, wifiProvider)
+			p.englishHint = fmt.Sprintf("The original default model %s is unavailable. Before: provider %s, model %s. After: provider %s, model <chosen model>. Choose a replacement model above. Run codex -p original to use the original provider.", cfg.Model, wifiProvider, cfg.Model, wifiProvider)
+		} else {
+			goal := codexSettings{Model: models[0], Provider: wifiProvider, Catalog: catalog.path}
+			if preferred != "" {
+				goal.Model = preferred
+			} else if managed && keepValid {
+				goal.Model = cfg.Model
+			}
+			base.data, err = updateCodexBase(base.old.data, goal, table)
+			if err != nil {
+				return p, err
+			}
+			if keepValid || !managed {
+				choice.Keep = true
+				choice.KeepLabel, choice.EnglishKeepLabel = keepCodexLabel(managed, before.Provider, before.Model)
+			}
+			if before.Provider == goal.Provider && before.Model == goal.Model {
+				p.hint = fmt.Sprintf("普通 codex 默认保持 供应商 %s、模型 %s。使用原供应商请另开 codex -p original，/model 仅切换模型。", goal.Provider, goal.Model)
+				p.englishHint = fmt.Sprintf("Codex keeps default provider %s and model %s. Run codex -p original to use your original provider. /model only switches models.", goal.Provider, goal.Model)
+			} else {
+				p.hint = fmt.Sprintf("普通 codex 默认配置将从 供应商 %s、模型 %s 改为 供应商 %s、模型 %s。使用原供应商请另开 codex -p original，/model 仅切换模型。", before.Provider, before.Model, goal.Provider, goal.Model)
+				p.englishHint = fmt.Sprintf("Codex default changes from provider %s, model %s to provider %s, model %s. Run codex -p original to use your original provider. /model only switches models.", before.Provider, before.Model, goal.Provider, goal.Model)
+			}
+			models = append([]string{goal.Model}, slices.DeleteFunc(slices.Clone(models), func(id string) bool { return id == goal.Model })...)
 		}
-		base.data, err = updateCodexBase(base.old.data, goal, table)
-		if err != nil {
-			return p, err
-		}
-		p.hint = "普通 codex 默认走 Raytone Wi-Fi，模型为 " + goal.Model + "。使用原供应商请另开 codex -p original，/model 仅切换模型。"
-		p.englishHint = "Codex will use " + goal.Model + " through Raytone Wi-Fi by default. Run codex -p original to use your original provider. /model only switches models."
-		models = append([]string{goal.Model}, slices.DeleteFunc(slices.Clone(models), func(id string) bool { return id == goal.Model })...)
+	} else {
+		choice.Keep = true
+		choice.KeepLabel, choice.EnglishKeepLabel = keepCodexLabel(false, cfg.Provider, cfg.Model)
+		p.hint = "专用启动器 " + launch.path + "；普通 codex 保留原默认配置"
+		p.englishHint = "Dedicated launcher " + launch.path + "; the default codex configuration is left unchanged"
 	}
+	p.codex = choice
 	catalog.data, err = s.mergedCatalog(models, original)
 	if err != nil {
 		return p, err
@@ -344,15 +389,20 @@ func (s system) codexPlan(models []string, switchDefault bool, preferred string)
 }
 
 func (s system) offerCodexDefault(lang language, plans []plan, models []string, in *bufio.Reader, out io.Writer) {
-	if s.platform != "windows" {
-		return
-	}
 	for i, p := range plans {
+		required := p.codex != nil && p.codex.Required
+		if !required && s.platform != "windows" {
+			continue
+		}
 		if p.name != "Codex" || p.err != nil || slices.ContainsFunc(p.edits, func(e edit) bool { return e.path == s.targets["codexBase"][0] }) {
 			continue
 		}
-		fmt.Fprintln(out, lang.text("如需让普通 codex 默认走路由器，请输入上方授权模型 ID。原模型将合并显示，用 codex -p original 切回原供应商。", "Enter an authorized model ID to use the router by default in Codex. Your original models will remain listed. Run codex -p original to use your original provider."))
-		fmt.Fprint(out, lang.text("直接回车保留现有默认配置，仅添加专用启动器。模型 ID ", "Press Enter to keep your current default and add only the dedicated launcher. Model ID "))
+		if required {
+			fmt.Fprint(out, lang.text("原默认模型已不可用，请输入已授权的替代模型 ID，直接回车取消配置。", "Default model unavailable. Enter an authorized replacement model ID or press Enter to cancel setup. "))
+		} else {
+			fmt.Fprintln(out, lang.text("如需让普通 codex 默认走路由器，请输入上方授权模型 ID。原模型将合并显示，用 codex -p original 切回原供应商。", "Enter an authorized model ID to use the router by default in Codex. Your original models will remain listed. Run codex -p original to use your original provider."))
+			fmt.Fprint(out, lang.text("直接回车保留现有默认配置，仅添加专用启动器。模型 ID ", "Press Enter to keep your current default and add only the dedicated launcher. Model ID "))
+		}
 		line, err := in.ReadString('\n')
 		id := strings.TrimSpace(line)
 		if err != nil || id == "" {

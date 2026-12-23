@@ -51,6 +51,31 @@ type relayReply struct {
 	Revision string      `json:"revision,omitempty"`
 	Enabled  bool        `json:"enabled"`
 	Conflict bool        `json:"conflict"`
+	Running  bool        `json:"running"`
+	Reason   string      `json:"reason,omitempty"`
+}
+
+func relayOperationalState(reply relayReply, wired bool) (bool, string) {
+	if !reply.Enabled {
+		return false, "off"
+	}
+	if reply.Conflict {
+		return false, "conflict"
+	}
+	active := false
+	for _, item := range reply.Items {
+		if item.Active {
+			active = true
+			break
+		}
+	}
+	if !active {
+		return false, "no-selection"
+	}
+	if wired {
+		return false, "wired"
+	}
+	return true, ""
 }
 
 func (h *consoleHandler) uplinks(w http.ResponseWriter, r *http.Request, raw []byte) {
@@ -129,6 +154,13 @@ func (h *consoleHandler) sendRelay(w http.ResponseWriter, r *http.Request, chang
 	if change.Action == "admin-info" || change.Action == "admin-toggle" {
 		respond(w, 200, object{"ssid": result.SSID, "enabled": result.Enabled, "active": result.Active, "revision": result.Revision})
 		return
+	}
+	if change.Action != "scan" {
+		wired := wiredDefaultRoute
+		if h.relayWired != nil {
+			wired = h.relayWired
+		}
+		result.Running, result.Reason = relayOperationalState(result, wired())
 	}
 	respond(w, 200, result)
 }

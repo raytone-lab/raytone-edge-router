@@ -50,6 +50,66 @@ func TestRelayManagementAccess(t *testing.T) {
 	}
 }
 
+func TestRelayOperationalState(t *testing.T) {
+	itemSets := [][]relayItem{
+		{},
+		{{Active: false}},
+		{{Active: true}},
+		{{Active: true}, {Active: false}},
+		{{Active: true}, {Active: true}},
+	}
+	for _, enabled := range []bool{false, true} {
+		for _, conflict := range []bool{false, true} {
+			for _, items := range itemSets {
+				for _, wired := range []bool{false, true} {
+					reply := relayReply{Enabled: enabled, Conflict: conflict, Items: items}
+					running, reason := relayOperationalState(reply, wired)
+					active := false
+					for _, item := range items {
+						active = active || item.Active
+					}
+					if !enabled {
+						if running || reason != "off" {
+							t.Fatalf("disabled auto reported running=%v reason=%q", running, reason)
+						}
+						continue
+					}
+					if conflict {
+						if running || reason != "conflict" {
+							t.Fatalf("conflict reported running=%v reason=%q", running, reason)
+						}
+						continue
+					}
+					if !active {
+						if running || reason != "no-selection" {
+							t.Fatalf("no selection reported running=%v reason=%q", running, reason)
+						}
+						continue
+					}
+					if wired {
+						if running || reason != "wired" {
+							t.Fatalf("wired route reported running=%v reason=%q", running, reason)
+						}
+						continue
+					}
+					if !running || reason != "" {
+						t.Fatalf("active wireless route reported running=%v reason=%q", running, reason)
+					}
+				}
+			}
+		}
+	}
+}
+func TestWiredRouteClassification(t *testing.T) {
+	for dev, want := range map[string]bool{
+		"": false, "phy0-sta0": false, "phy1-sta0": false,
+		"eth1": true, "br-lan": true, "phy1-ap0": true,
+	} {
+		if got := wiredRouteDevice(dev); got != want {
+			t.Fatalf("%q: got %v, want %v", dev, got, want)
+		}
+	}
+}
 func TestRelayPublicFields(t *testing.T) {
 	var out relayReply
 	if json.Unmarshal([]byte(`{"items":[{"id":"one","ssid":"test","channel":"36","key":"redact"}],"networks":[{"channel":36,"password":"redact","bssid":"redact"}]}`), &out) != nil {

@@ -39,6 +39,10 @@ type accessPoint struct {
 	Channel     int      `json:"channel"`
 	Devices     []device `json:"devices"`
 }
+type setupSummary struct {
+	Accounts  int `json:"accounts"`
+	Providers int `json:"providers"`
+}
 type report struct {
 	Route        string        `json:"route"`
 	WAN          string        `json:"wan"`
@@ -48,6 +52,7 @@ type report struct {
 	Online       int           `json:"online"`
 	Lab          *wireless.Lab `json:"lab"`
 	RSS          int           `json:"rss_kib"`
+	Setup        *setupSummary `json:"setup,omitempty"`
 }
 
 // Leases may provide display hints only. Ignore conflicting leases.
@@ -192,6 +197,18 @@ func routeDevice(route string) string {
 		}
 	}
 	return ""
+}
+func wiredRouteDevice(dev string) bool {
+	return dev != "" && !(strings.HasPrefix(dev, "phy") && strings.Contains(dev, "-sta"))
+}
+func wiredDefaultRoute() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	raw, err := exec.CommandContext(ctx, "/sbin/ip", "-4", "route", "get", "1.1.1.1").Output()
+	if err != nil {
+		return false
+	}
+	return wiredRouteDevice(routeDevice(string(raw)))
 }
 func (r *report) uplink() {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)

@@ -132,12 +132,33 @@ func TestCodexUnionOriginalProviderAndReversibleDefault(t *testing.T) {
 					}
 				}
 			}
+			priorCatalog := readFile(t, def.Catalog)
+			for _, order := range [][]string{{"both", "new"}, {"new", "both"}} {
+				kept, err := s.codexPlan(order, false, "")
+				if err != nil || !kept.codex.Keep || kept.codex.Required || !strings.Contains(kept.codex.EnglishKeepLabel, "new") {
+					t.Fatal("authorized default must survive model reordering", err)
+				}
+				for _, e := range kept.edits {
+					if e.changed() {
+						t.Fatal("reordering changed the two-model configuration", e.path)
+					}
+				}
+			}
 			ids = []string{"next"}
 			refresh, err := s.codexPlan(ids, false, "")
 			if err != nil {
 				t.Fatal(err)
 			}
 			b2 := batch{root: b.root}
+			blocked := []plan{{providesKey: true}, refresh}
+			if refresh.codex == nil || !refresh.codex.Required || refresh.codex.Keep || chinese.configure(&b2, blocked, bufio.NewReader(strings.NewReader("y\n")), io.Discard) == nil || applyPlans(&b2, blocked) == nil || b2.dir != "" || config("codexBase").Model != "new" {
+				t.Fatal("missing replacement must block the entire batch")
+			}
+			if readFile(t, def.Catalog) != priorCatalog {
+				t.Fatal("catalog changed without consent")
+			}
+			s.offerCodexDefault(english, blocked, ids, bufio.NewReader(strings.NewReader("next\n")), io.Discard)
+			refresh = blocked[1]
 			if err = chinese.configure(&b2, []plan{{providesKey: true}, refresh}, bufio.NewReader(strings.NewReader("y\n")), io.Discard); err != nil {
 				t.Fatal(err)
 			}

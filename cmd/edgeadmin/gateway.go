@@ -119,6 +119,11 @@ type keyChange struct {
 	Ref, Key string
 	Off      bool
 }
+type grantRevocation struct {
+	Revision int
+	Routes   []string
+}
+
 type providerChange struct {
 	Preview                      string
 	Enabled                      *bool
@@ -127,6 +132,7 @@ type providerChange struct {
 	ID, Name, URL, Protocol, Key string
 	Models, Previous             []string
 	Remove                       bool
+	Revocations                  map[string]grantRevocation
 }
 
 func (b *service) catalog() map[string]gateway.Spec {
@@ -300,6 +306,31 @@ func (b *service) switchProvider(ctx context.Context, c providerChange) (object,
 	return object{"enabled": *c.Enabled}, nil
 }
 
+func (s *state) confirmRevocations(before []owner, affected []int, confirmed map[string]grantRevocation) bool {
+	if len(confirmed) != len(affected) {
+		return false
+	}
+	for _, i := range affected {
+		a := before[i]
+		change, ok := confirmed[a.ID]
+		if !ok || change.Revision != a.Revision {
+			return false
+		}
+		var removed []string
+		for _, route := range a.Models {
+			if !slices.Contains(s.Owners[i].Models, route) {
+				removed = append(removed, route)
+			}
+		}
+		slices.Sort(removed)
+		slices.Sort(change.Routes)
+		if !slices.Equal(removed, change.Routes) {
+			return false
+		}
+	}
+	return true
+}
+
 func (b *service) provider(ctx context.Context, c providerChange) (object, error) {
 	invalid := errors.New("endpoint")
 	id := c.ID
@@ -327,10 +358,18 @@ func (b *service) provider(ctx context.Context, c providerChange) (object, error
 		return nil, errors.New("conflict")
 	}
 	if c.Remove {
+		delete(s.Providers, id)
+	} else {
+		s.Providers[id] = c.Models
+	}
+	affected := s.pruneGrants(id)
+	if !s.confirmRevocations(b.Owners, affected, c.Revocations) {
+		return nil, errors.New("conflict")
+	}
+	if c.Remove {
 		if gateway.DeleteProvider(ctx, b.admin, id) != nil {
 			return nil, errors.New("provider")
 		}
-		delete(s.Providers, id)
 		delete(s.Custom, id)
 		s.ProviderKeys = maps.Clone(s.ProviderKeys)
 		delete(s.ProviderKeys, id)
@@ -365,7 +404,6 @@ func (b *service) provider(ctx context.Context, c providerChange) (object, error
 		}
 		s.Providers[id] = spec.Models
 	}
-	affected := s.pruneGrants(id)
 	if err := b.save(s); err != nil {
 		if undo != nil {
 			undo()
