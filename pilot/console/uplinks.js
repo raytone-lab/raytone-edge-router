@@ -17,7 +17,7 @@ function createUplinkPage(){
  const bandName=radio=>radio==='radio0'?'2.4 GHz':'5 GHz';
  const summary=w=>bandName(w.radio)+' · '+(w.channel==='auto'?t('自动信道'):t('信道 {channel}',{channel:w.channel}))+' · '+(labels[w.encryption]||t('其他加密'));
  async function call(body){
-  const r=await request('/api/uplinks',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const r=body?await request('/api/uplinks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}):await readRelay('/api/uplinks');
   const result=await r.json().catch(()=>({error:'unavailable'}));
   if(!r.ok||result.error)throw Object.assign(Error(messages[result.error]||messages.unavailable),{reason:result.error});
   return result;

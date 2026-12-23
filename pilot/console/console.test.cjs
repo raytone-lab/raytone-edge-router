@@ -851,3 +851,43 @@ test('navigation fits every language, entry, width, focus and language switch', 
     await app.close();
   }
 });
+
+test('fast navigation shares the same hotspot read, serializes different relay reads and recovers from failed reads', async t => {
+  const app = await startApp();
+  t.after(() => app.close());
+  const view = await openApp(app, { hash: '#devices', auth: 'ok' });
+  t.after(() => view.context.close());
+  const page = view.page;
+  const observed = await page.evaluate(async () => {
+    const original = window.fetch;
+    let active = 0, peak = 0, reject = false;
+    const calls = [];
+    window.fetch = async (path, options) => {
+      if (!['/api/management', '/api/uplinks'].includes(path)) return original(path, options);
+      calls.push(path);
+      peak = Math.max(peak, ++active);
+      try {
+        await new Promise(resolve => setTimeout(resolve, 45));
+        if (reject) { reject = false; throw Error('offline'); }
+        return await original(path, options);
+      } finally { active--; }
+    };
+    const visit = async hash => {
+      history.replaceState(null, '', hash);
+      await navigate();
+    };
+    try {
+      await visit('#overview');
+      await visit('#overview');
+      await visit('#management');
+      const same = calls.splice(0);
+      await Promise.all([visit('#uplinks'), visit('#overview'), visit('#management')]);
+      const mixed = calls.splice(0);
+      reject = true;
+      await Promise.all([visit('#uplinks'), visit('#management')]);
+      return { same, mixed, peak, recovered: !document.querySelector('#detail').hidden && !!document.querySelector('.adminPanel .switch') && document.querySelector('#alert').hidden };
+    } finally { window.fetch = original; }
+  });
+  assert.deepEqual(observed, { same: ['/api/management'], mixed: ['/api/uplinks', '/api/management'], peak: 1, recovered: true });
+  assertClean(view.errors);
+});

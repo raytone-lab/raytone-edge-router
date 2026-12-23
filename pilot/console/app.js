@@ -99,10 +99,22 @@ function renderSetup() {
   $('#networkSetup').hidden = !network;
   section.hidden = !goals.childElementCount && !network;
 }
+let relayRead;
+async function readRelay(path) {
+  if (relayRead?.path === path) return (await relayRead.result).clone();
+  const previous = relayRead?.result;
+  const result = previous ? previous.catch(() => {}).then(() => request(path)) : request(path);
+  relayRead = {path, result};
+  try {
+    return (await result).clone();
+  } finally {
+    if (relayRead?.result === result) relayRead = null;
+  }
+}
 async function loadManagementStatus(version) {
   if (!direct && !demoMode) return;
   try {
-    const response = await request('/api/management');
+    const response = await readRelay('/api/management');
     const info = await response.json();
     if (version !== pageVersion) return;
     managementState = response.ok && info.ssid ? info : null;
@@ -1750,13 +1762,13 @@ async function navigate(restoreY){
  enterPage(detail.hidden?$(active.hash):detail);
  if(detail.hidden)document.title=t(active.dataset.i18n||active.textContent)+' · Raytone Edge Router';window.scrollTo(0,typeof restoreY==='number'?restoreY:0);
  if(live)refresh();
- if(active.hash==='#overview')loadManagementStatus(version);
+ if(live&&active.hash==='#overview')loadManagementStatus(version);
  if(active.hash==='#accounts')accountTimer=setInterval(()=>{if(!document.hidden&&!modal.open&&detail.hidden)act(loadPage)},5000);
 }
 async function managementPanel(change){
  const version=pageVersion;
  const options=change?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(change)}:{};
- const res=await request('/api/management',options);
+ const res=change?await request('/api/management',options):await readRelay('/api/management');
  const info=await res.json();
  if(version!==pageVersion)return;
  if(!res.ok||!info.ssid)throw Error(info.error==='conflict'?t('配置有变化，请重新打开。'):t('无法读取管理 Wi-Fi 状态，请通过 LAN 5 检查配置。'));
