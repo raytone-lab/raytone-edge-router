@@ -202,7 +202,15 @@ const CHECK_SOURCE = `(() => {
     if (current.length !== 1) issues.push('current-nav:' + current.length);
     else {
       const hashRoot = location.hash.split('/')[0] || '#overview';
-      const root = hashRoot === '#management' ? '#overview' : hashRoot;
+      let root = hashRoot === '#management' ? '#overview' : hashRoot;
+      if (detailVisible && hashRoot === '#management') {
+        const back = document.querySelector('#detail .backLink')?.getAttribute('href') || '#overview';
+        const origin = [...document.querySelectorAll('nav a')].find(a => {
+          const href = a.getAttribute('href');
+          return back === href || back.startsWith(href + '/');
+        });
+        if (origin) root = origin.getAttribute('href');
+      }
       if (detailVisible ? current[0].hash !== root : panes.length === 1 && current[0].hash !== '#' + panes[0].id) issues.push('nav-pane-mismatch:' + current[0].hash + '/' + (detailVisible ? root : panes.map(el => el.id).join(',')));
     }
   }
