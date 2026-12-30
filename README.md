@@ -87,6 +87,7 @@ python3 -B tools/build_setup.py /tmp/raytone-setup
 - [客户端清单、配置位置与恢复](docs/setup-clients.md)
 - [模型并发与请求上限](docs/concurrency.md)
 - [界面设计规范](DESIGN.md)
+- [安全策略与漏洞报告](SECURITY.md)
 
 ## 第三方组件与商标
 
