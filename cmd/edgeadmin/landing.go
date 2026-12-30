@@ -18,7 +18,7 @@ import (
 
 const lanURL = "http://" + lanAddress + "/"
 const lanOrigin = "http://" + lanAddress
-const windowsSetupPublisher = "Shenzhen iSoftStone Information Technology Company Limited"
+var windowsSetupPublisher string
 
 var lanSubnet = netip.MustParsePrefix("192.168.8.0/24")
 

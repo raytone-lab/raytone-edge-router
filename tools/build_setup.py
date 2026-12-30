@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import plistlib
+import re
 import struct
 import subprocess
 import sys
@@ -72,7 +73,13 @@ def universal_binary(binaries):
     return out
 
 
-def notarized_archive(path, expected):
+def macos_requirement(team_id):
+    if not isinstance(team_id, str) or not re.fullmatch(r'[A-Z0-9]{10}', team_id):
+        raise ValueError('Supply a 10-character Apple Team ID to verify the notarized macOS archive')
+    return f'anchor apple generic and certificate leaf[subject.OU] = "{team_id}" and identifier "com.raytone.edge.setup"'
+
+
+def notarized_archive(path, expected, team_id):
     if sys.platform != 'darwin' or path.is_symlink() or not path.is_file() or path.stat().st_size > 8 << 20:
         raise ValueError('Expected a notarized macOS ZIP on a Mac')
     data = path.read_bytes()
@@ -96,7 +103,7 @@ def notarized_archive(path, expected):
             file = archive.extract(entry, folder)
             if executable:
                 Path(file).chmod(0o755)
-    requirement = 'anchor apple generic and certificate leaf[subject.OU] = "RZ54ZXPARL" and identifier "com.raytone.edge.setup"'
+    requirement = macos_requirement(team_id)
     subprocess.run(['codesign', '--verify', '--strict', '--all-architectures', '-R=' + requirement, app], check=True)
     subprocess.run(['xcrun', 'stapler', 'validate', app], stdout=subprocess.DEVNULL, check=True)
     for name in ['Info.plist', *MAC_RESOURCES]:
@@ -115,7 +122,7 @@ def notarized_archive(path, expected):
     return data
 
 
-def mac_archive(folder, binaries, signed=None):
+def mac_archive(folder, binaries, signed=None, macos_team_id=None):
     app = folder / 'Raytone Setup.app'
     contents = app / 'Contents'
     (contents / 'MacOS').mkdir(parents=True)
@@ -141,7 +148,7 @@ def mac_archive(folder, binaries, signed=None):
         'LSUIElement': True,
     }))
     if signed is not None:
-        return notarized_archive(signed, app)
+        return notarized_archive(signed, app, macos_team_id)
     if sys.platform == 'darwin':
         subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', str(app)], check=True)
         subprocess.run(['codesign', '--verify', '--strict', '--all-architectures', str(app)], check=True)
@@ -177,9 +184,11 @@ def windows_release(path, verified_sha256, unsigned):
     return data
 
 
-def build_packages(output, signed=None, *, windows_exe=None, windows_sha256=None):
+def build_packages(output, signed=None, *, windows_exe=None, windows_sha256=None, macos_team_id=None):
     if (windows_exe is None) != (windows_sha256 is None):
         raise ValueError('Supply both the signed Windows executable and its verified SHA-256')
+    if signed is not None:
+        macos_requirement(macos_team_id)
     output.mkdir(parents=True, exist_ok=True)
     hashes = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -199,7 +208,7 @@ def build_packages(output, signed=None, *, windows_exe=None, windows_sha256=None
             windows = windows_release(windows_exe, windows_sha256, windows)
         for target in DOWNLOADS:
             if target == 'macos-universal':
-                data = mac_archive(Path(tmp), binaries, signed)
+                data = mac_archive(Path(tmp), binaries, signed, macos_team_id)
             elif target.startswith('linux-'):
                 data = linux_archive(binaries[target], target)
             else:
@@ -222,8 +231,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('output', type=Path)
     parser.add_argument('--macos-archive', type=Path)
+    parser.add_argument('--macos-team-id')
     parser.add_argument('--windows-exe', type=Path)
     parser.add_argument('--windows-sha256')
     args = parser.parse_args()
-    packages = build_packages(args.output.resolve(), args.macos_archive, windows_exe=args.windows_exe, windows_sha256=args.windows_sha256)
+    packages = build_packages(args.output.resolve(), args.macos_archive, windows_exe=args.windows_exe, windows_sha256=args.windows_sha256, macos_team_id=args.macos_team_id)
     print(','.join(f'{k}:{v}' for k, v in packages.items()))

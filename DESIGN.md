@@ -1,6 +1,6 @@
 # Raytone Edge Router 设计规范
 
-适用界面：路由器后台（`pilot/console/index.html` + `app.css`）、个人门户（`cmd/edgeadmin/landing.html` + `landing.go`）、手机入网卡（`pilot/card.html` + `pilot/wifi.py`）、管理卡（`pilot/management_card.py`）。
+适用界面：路由器后台（`pilot/console/index.html` + `app.css`）、个人门户（`cmd/edgeadmin/landing.html` + `landing.go`）。
 生效日期：2026-12-25。规范文档与代码冲突时，以本文件确定的规则为准，并同步修正代码；令牌值以 `pilot/console/tokens.css` 为唯一事实来源。
 
 ## 1. 选型结论
@@ -29,7 +29,7 @@ Ant Design 只作为业务信息层级（页标题 → 分区卡片 → 表格/�
 
 ## 2. 单一事实来源
 
-- **令牌文件**：`pilot/console/tokens.css`（唯一维护点）。后台通过 `/tokens.css` 加载；门户模板由 `landing.go` 在服务端读取并注入 `<style nonce>`；手机入网卡由 `wifi.py` 在服务端替换 `@TOKENS@`；管理卡由 `management_card.py` 读取后拼入内联样式。
+- **令牌文件**：`pilot/console/tokens.css`（唯一维护点）。后台通过 `/tokens.css` 加载；门户模板由 `landing.go` 在服务端读取并注入 `<style nonce>`。
 - 页面和组件代码中禁止新增 hex、`rem`/`em` 经验值、魔法圆角和魔法时长；需要新值时先加入 `tokens.css`，再在 `DESIGN.md` 登记用途，并在样式测试中补断言。
 - 颜色使用语义令牌（`--color-text-secondary`、`--color-support-success`），不直接引用品牌色或原始色值；只有品牌 logo/插画等不可令牌化的资源例外。
 - 令牌按“原始刻度 → 语义别名 → 组件”顺序使用；组件层不要反向定义一套平行变量。
@@ -40,8 +40,6 @@ Ant Design 只作为业务信息层级（页标题 → 分区卡片 → 表格/�
 | --- | --- | --- |
 | 路由器后台 | `/tokens.css` + `app.css` 变量映射 | 已接入；`app.css` 仍保留少数旧局部值，见 §11 |
 | 个人门户 | 服务端读取 `tokens.css` 注入每个 `<style nonce>` | 已接入 |
-| 手机入网卡 | `wifi.py` 读取 `tokens.css` 替换 `@TOKENS@` | 已接入 |
-| 管理卡（A4 打印/分享） | `management_card.py` 读取 `tokens.css` 拼入 `<style>` | 已接入 |
 
 ## 3. 颜色
 
@@ -271,7 +269,6 @@ Carbon 2x Grid 宏观断点：**小屏 320（`sm`）、中屏 672（`md`）、�
 - **断点**：宏观只认 320/672/1056/1312/1584；旧组件内部更细的换行阈值原样保留以通过既有布局测试，迁移时逐步收敛，不要继续扩散。
 - **CSS 变量不能进 `@media`**：媒体查询中直接写像素值，但须与 `tokens.css` 的 `--breakpoint-*` 保持一致。
 - **测试耦合**：`cmd/edgeadmin/landing_style_test.go` 会断言 `tokens.css` 与门户模板消费的令牌名；`pilot/console/console.test.cjs` 断言后台静态白名单。改动 `tokens.css` 令牌名或内嵌资源列表时必须同步更新测试与 `web.go` / `assets.go` / `preview.cjs`。
-- **本地参考稿**：`.local/` 下的个人入网卡/管理卡 HTML 是设计参考样本（已被仓库 exclude），不是运行时模板；运行时以 `pilot/card.html`、`pilot/management_card.py` 为准。
 
 ## 12. 文件地图
 
@@ -285,6 +282,4 @@ Carbon 2x Grid 宏观断点：**小屏 320（`sm`）、中屏 672（`md`）、�
 | `cmd/edgeadmin/landing.go` | 读入 `console.Assets` 中的 `tokens.css`，以 `tokens` 模板函数注入 `<style nonce>` |
 | `cmd/edgeadmin/landing.html` | 个人门户模板；所有颜色/圆角/字体使用令牌 |
 | `cmd/edgeadmin/landing_style_test.go` | 门户令牌与资源约束测试 |
-| `pilot/card.html` + `pilot/wifi.py` | 手机入网卡模板与生成逻辑（`@TOKENS@` 注入） |
-| `pilot/management_card.py` | 管理卡/打印卡生成，内联同一套令牌 |
 | `pilot/console/tokens.css` 注释与 `DESIGN.md` | 版本对齐：Carbon layout 11.65 / type 11.73 / motion 11.59 / grid 11.68；升级 Carbon 依赖时同步更新两处 |

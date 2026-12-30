@@ -1,0 +1,24 @@
+Raytone Edge Router
+Copyright 2026 Raytone-Lab
+
+This product incorporates design tokens derived from the IBM Carbon Design
+System (https://github.com/carbon-design-system/carbon), Copyright IBM Corp.,
+licensed under the Apache License, Version 2.0. Derived files include
+pilot/console/tokens.css and DESIGN.md.
+
+This product includes provider and product icons from LobeHub Icons
+(https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub, licensed
+under the MIT License. The full license text is in pilot/console/logos/LICENSE.
+
+Binary distributions include the following Go modules under their respective
+licenses: github.com/dustin/go-humanize (MIT), github.com/google/uuid
+(BSD-3-Clause), github.com/mattn/go-isatty (MIT), github.com/ncruces/go-strftime
+(MIT), github.com/pelletier/go-toml/v2 (MIT),
+github.com/remyoudompheng/bigfft (BSD-3-Clause), golang.org/x/exp
+(BSD-3-Clause), golang.org/x/sys (BSD-3-Clause), golang.org/x/term
+(BSD-3-Clause), gopkg.in/yaml.v3 (MIT and Apache-2.0), modernc.org/libc
+(BSD-3-Clause), modernc.org/mathutil (BSD-3-Clause), modernc.org/memory
+(BSD-3-Clause), modernc.org/sqlite (BSD-3-Clause).
+
+OpenWrt, GL.iNet, Magpie and model provider names and logos are trademarks of
+their respective owners. Their use does not imply affiliation or endorsement.

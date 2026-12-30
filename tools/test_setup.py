@@ -17,10 +17,19 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from build_setup import DOWNLOADS, ROOT, build_packages, compile_setup, linux_archive, windows_release
+from build_setup import DOWNLOADS, ROOT, build_packages, compile_setup, linux_archive, macos_requirement, windows_release
 
 
 class StandaloneSetup(unittest.TestCase):
+    def test_notarized_macos_archive_requires_configured_team_id(self):
+        self.assertEqual(macos_requirement('ABCDE12345'), 'anchor apple generic and certificate leaf[subject.OU] = "ABCDE12345" and identifier "com.raytone.edge.setup"')
+        for invalid in [None, '', 'ABCDE1234', 'abcde12345', 'ABCDE123456', 'ABCDE1234"']:
+            with self.assertRaises(ValueError):
+                macos_requirement(invalid)
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                build_packages(Path(temp), signed=Path(temp) / 'missing.zip')
+
     def test_archives_match_their_architectures_and_preserve_execution_permissions(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)

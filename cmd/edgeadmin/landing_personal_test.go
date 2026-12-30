@@ -151,17 +151,28 @@ func TestPersonalUnverifiedAndNoAccessStates(t *testing.T) {
 }
 
 func TestPersonalSetupGuidesExposePublisherAndArchitecture(t *testing.T) {
-	if windowsSetupPublisher != "Shenzhen iSoftStone Information Technology Company Limited" {
-		t.Fatal("unexpected delivery publisher", windowsSetupPublisher)
-	}
+	previous := windowsSetupPublisher
+	t.Cleanup(func() { windowsSetupPublisher = previous })
+	windowsSetupPublisher = "Example Software Ltd"
 	for _, platform := range []string{"windows", "macos", "linux", "mobile", ""} {
 		for _, lang := range []portalLocale{languageChinese, languageEnglish} {
 			html := renderLanding(t, userPage{Models: []modelRow{{ID: "deepseek-chat"}}, Platform: platform, portalLocale: lang})
 			if lang.English() {
-				wantContains(t, "english guides", html, "Verify the digital signature. Expected publisher: "+windowsSetupPublisher+".", "type y to confirm or press Enter to cancel", "preview and confirm the configuration in your browser", "Download Linux x64 setup tool")
+				wantContains(t, "english guides", html, "Verify the digital signature. Expected publisher: Example Software Ltd.", "type y to confirm or press Enter to cancel", "preview and confirm the configuration in your browser", "Download Linux x64 setup tool")
 			} else {
-				wantContains(t, "chinese guides", html, "运行前请核对数字签名。预期发布者："+windowsSetupPublisher+"。", "窗口中预览后输入 y 确认，直接回车取消", "在浏览器中预览并确认配置", "下载 Linux x64 工具")
+				wantContains(t, "chinese guides", html, "运行前请核对数字签名。预期发布者：Example Software Ltd。", "窗口中预览后输入 y 确认，直接回车取消", "在浏览器中预览并确认配置", "下载 Linux x64 工具")
 			}
+		}
+	}
+	windowsSetupPublisher = ""
+	for _, lang := range []portalLocale{languageChinese, languageEnglish} {
+		html := renderLanding(t, userPage{Models: []modelRow{{ID: "deepseek-chat"}}, Platform: "windows", portalLocale: lang})
+		if lang.English() {
+			wantContains(t, "english default signature", html, "Verify the digital signature.")
+			wantNotContains(t, "english default publisher", html, "Expected publisher", "Example Software Ltd")
+		} else {
+			wantContains(t, "chinese default signature", html, "运行前请核对数字签名。")
+			wantNotContains(t, "chinese default publisher", html, "预期发布者", "Example Software Ltd")
 		}
 	}
 }

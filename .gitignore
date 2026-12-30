@@ -1,0 +1,13 @@
+/.local/
+/evidence/
+/.ruff_cache/
+/*.command
+/pilot/*.py
+/pilot/*.html
+/pilot/*.css
+/pilot/*.swift
+__pycache__/
+*.pem
+*.key
+*.db*
+.DS_Store
