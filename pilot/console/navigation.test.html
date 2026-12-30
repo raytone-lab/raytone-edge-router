@@ -13,7 +13,7 @@ async function verify(){
  const failures=new Set();
  const check=(ok,message)=>{if(!ok)failures.add(message)};
  check(get('#language').textContent===(english?'中文':'English'),'Switch must name the alternative language');
-  check(get('nav a[href="#accounts"]').textContent.trim()===(english?'Accounts & access':'账号与授权'),'Account navigation must match the selected language');
+  check(get('nav a[href="#accounts"]').ariaLabel===(english?'Accounts & access':'账号与授权'),'Account navigation must match the selected language');
  const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
  async function until(ready,label){
   for(let i=0;i<60;i++){
@@ -53,8 +53,8 @@ async function verify(){
   check(panes.length===1&&get('nav a[aria-current="true"]')?.hash==='#'+panes[0].id,'Navigation must select exactly the visible pane');
   return panes[0]?.id;
  }
- const layout=()=>['header .wrap','main','nav','.title'].map(selector=>{
-  const box=get(selector==='.title'?'main > div:not([hidden]) .title':selector).getBoundingClientRect();
+ const layout=()=>['header .wrap','main','nav'].map(selector=>{
+  const box=get(selector).getBoundingClientRect();
   return [box.left,box.top,box.width];
  });
  function checkBalances(selector){
@@ -109,7 +109,7 @@ async function verify(){
    check(columns.size===1,'Exact figures must keep audit columns aligned');
    for(const n of doc.querySelectorAll('#audit [data-tokens]'))check(n.textContent===Number(n.dataset.tokens).toLocaleString('zh-CN'),'Expanded values must not use rounded units');
    get('#audit .tokenSwitch').click();
-   check(JSON.stringify(layout())===before,'Header, navigation and title must stay aligned at '+width+'px from '+source);
+   check(JSON.stringify(layout())===before,'Header and navigation must stay aligned at '+width+'px from '+source);
   }
   await visit('uplinks');
   check(visible()==='uplinks'&&get('#relays').childElementCount&&!get('#addUplink').disabled,'Uplinks must render after navigation');
@@ -286,7 +286,10 @@ async function verify(){
   await nextFrame();check(mask.textContent===masked,'Manual and timed hiding restore the mask');
  }
  win.setTimeout=timeout;
- action(english?'Copy full key':'复制完整密钥').click();await nextFrame();
+ get('#content .keyRow .copyAction').click();
+ await until(()=>get('#confirmation').open,'copy warning');
+ check(get('#question').textContent.includes(masked)&&!get('#question').textContent.includes(secret)&&!copied,'Confirm full key before copying');
+ get('#confirmation button[value=ok]').click();await until(()=>copied,'confirmed copy');
  check(copied===secret&&mask.textContent===masked&&!get('#content .keyRow [role=status]').textContent.includes(secret),'Copy only discloses the value to the clipboard');
  for(const change of ['address','protocol','both']){
   if(change!=='protocol')setAddress(original+'2');

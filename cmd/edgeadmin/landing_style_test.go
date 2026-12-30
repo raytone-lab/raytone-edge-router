@@ -11,19 +11,29 @@ import (
 )
 
 func TestPortalUsesConsoleThemeAndSelfContainedAssets(t *testing.T) {
+	tokens, err := console.Assets.ReadFile("tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range []string{"--color-brand-navy:#182649", "--color-brand-gold:#dfae39", "--color-text-secondary:#606a7d", "--color-border-subtle:#263d6314", "--gradient-page:linear-gradient(145deg,#faf5ef 0%,#f0f5fd 40%,#edf2fa 62%,#f7f8fb)", "--color-overlay:#13244240", "--radius-16:16px"} {
+		if !strings.Contains(string(tokens), rule) {
+			t.Fatalf("tokens.css missing %s", rule)
+		}
+	}
 	admin, err := console.Assets.ReadFile("app.css")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rule := range []string{"--navy:#182649", "--gold:#dfae39", "--muted:#606a7d", "--edge:#263d6314", "linear-gradient(145deg,#faf5ef 0%,#f0f5fd 40%,#edf2fa 62%,#f7f8fb)", "background:#13244240", "border-radius:14px"} {
+	for _, rule := range []string{"var(--color-brand-navy)", "var(--radius-16)"} {
 		if !strings.Contains(string(admin), rule) || !strings.Contains(userTemplate, rule) {
-			t.Fatalf("console and portal diverged at %s", rule)
+			t.Fatalf("console and portal do not consume token %s", rule)
 		}
 	}
 	tags := regexp.MustCompile(`<(?:style|script)\b[^>]*>`)
 	for _, state := range []userPage{{}, {Models: []modelRow{{ID: "example"}}, SetupUnavailable: true}, {Models: []modelRow{{ID: "example"}}, Welcome: true}} {
 		state.Nonce = "portal-test"
 		html := renderLanding(t, state)
+		wantContains(t, "design tokens", html, "--color-brand-navy:#182649", "--gradient-page:linear-gradient(145deg,#faf5ef 0%,#f0f5fd 40%,#edf2fa 62%,#f7f8fb)", "--radius-16:16px")
 		wantContains(t, "brand", html, `aria-label="Raytone"`, `viewBox="0 0 234.97 53.61"`)
 		wantNotContains(t, "portal assets", html, ` src=`, ` style=`, `<?xml`, `href="/logos/`, `href="/app.css"`)
 		for _, tag := range tags.FindAllString(html, -1) {
@@ -90,16 +100,16 @@ func TestPortalTokenAmountsKeepExactValues(t *testing.T) {
 			if held > 0 {
 				values = append(values, held)
 			}
-			if left == 0 && held > 0 && used < limit {
-				values = append(values, held, held)
+			if page.QuotaPending() {
+				values = append(values, held)
 			}
-			if strings.Count(html, "data-tokens=") != len(values) {
-				t.Fatal("Only token counts should be abbreviated")
+			if got := strings.Count(html, "data-tokens="); got != len(values) {
+				t.Fatalf("data-tokens count %d != expected %d (limit=%d left=%d used=%d held=%d)", got, len(values), limit, left, used, held)
 			}
 			for _, value := range values {
 				wantContains(t, "exact token fallback", html, fmt.Sprintf(`data-tokens="%d" title="%s Token">%s</span>`, value, number(value), number(value)))
 			}
-			wantContains(t, "exact units", html, "今日 1,234 次", fmt.Sprintf(`<progress max="%d" value="%d"`, limit, left))
+			wantContains(t, "exact units", html, `class="model-requests">1,234<`, fmt.Sprintf(`<progress max="%d" value="%d"`, limit, left))
 		}
 	}
 }
@@ -154,6 +164,58 @@ func TestPortalModelLimits(t *testing.T) {
 		for _, unavailable := range []bool{true, false} {
 			html := renderLanding(t, userPage{Models: []modelRow{{ID: "demo"}}, Platform: platform, SetupUnavailable: unavailable})
 			wantContains(t, "model limits", html, "整机最多同时处理 128 个模型请求", "每台终端最多 4 个", "超出限制的请求不排队", "可信局域网", "相应的模型供应商")
+		}
+	}
+}
+
+func TestStylesUseCanonicalTokensAndProductiveMotion(t *testing.T) {
+	tokens, err := console.Assets.ReadFile("tokens.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"--color-text-link:#182649", "--color-text-inverse:#ffffff", "--color-text-secondary:#606a7d", "--color-support-error:#b6441f", "--color-support-error-bg:#fff2ed", "--ease-productive:cubic-bezier(0.2,0,0.38,0.9)", "--duration-moderate-02:240ms", "--size-icon-sm:16px", "--radius-04:4px", "--font-size-label-sm:12px", "--line-height-label-sm:16px"} {
+		if !strings.Contains(string(tokens), token) {
+			t.Fatalf("tokens.css missing %s", token)
+		}
+	}
+	appCSS, err := console.Assets.ReadFile("app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	appJS, err := console.Assets.ReadFile("app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := map[string]string{"app.css": string(appCSS), "app.js": string(appJS), "landing": userTemplate}
+	for name, src := range sources {
+		wantNotContains(t, name, src, "font-weight:500", "font-weight:550", "font-weight:650", "font-weight:700", "font-size:11px", "clamp(12px", "cubic-bezier(", "#a34227")
+	}
+	wantNotContains(t, "portal hover copies", userTemplate, ".mobile-try circle{display:none}", ".mobile-try{border-radius:var(--radius-max)", ".action:not(:hover,:focus,[data-copied]) .icon{opacity:0}", "mobile-quota")
+	wantContains(t, "portal primary copy always visible", userTemplate, ".row:not(:hover,:focus-within) .row-action:not([data-copied]){opacity:0}")
+	if strings.Contains(string(appCSS), ".supplierDetails>.line,#editor>.item):not(:hover,:focus-within)") {
+		t.Fatal("supplier settings must not be hidden behind hover")
+	}
+	if !strings.Contains(string(appCSS), "input[type=checkbox]{appearance:none") || strings.Contains(string(appCSS), ":not(.modelList input)") || strings.Contains(string(appCSS), "border-radius:5px") {
+		t.Fatal("all checkboxes must share token radius and appearance")
+	}
+	wantNotContains(t, "chevrons", string(appCSS)+"\n"+userTemplate, "border-width:1.5px")
+}
+
+func TestPortalMobileAccessLayoutUsesTwoRowTokenGrid(t *testing.T) {
+	styleStart := strings.Index(userTemplate, "<style nonce=")
+	styleEnd := strings.Index(userTemplate, "</style>")
+	if styleStart < 0 || styleEnd < styleStart {
+		t.Fatal("missing landing style block")
+	}
+	style := userTemplate[styleStart:styleEnd]
+	mobileStart := strings.Index(style, "@media(max-width:640px)")
+	if mobileStart < 0 {
+		t.Fatal("missing max-width:640px block")
+	}
+	mobile := style[mobileStart:]
+	for _, rule := range []string{".action code{grid-area:value;text-align:left}", ".action .key{grid-area:key}", ".action .icon{grid-area:icon}"} {
+		if !strings.Contains(mobile, rule) {
+			t.Fatalf("mobile access rule missing %s", rule)
 		}
 	}
 }

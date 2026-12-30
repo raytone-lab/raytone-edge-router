@@ -97,7 +97,7 @@ before(async()=>{
  server=http.createServer((request,response)=>{
   const url=new URL(request.url,'http://127.0.0.1');
   let file=url.pathname==='/'?'/index.html':url.pathname;
-  if(!/^\/(index\.html|app\.js|app\.css|i18n\.js|uplinks\.js|favicon\.svg|logos\/[\w.-]+\.svg)$/.test(file)){response.writeHead(404);response.end();return}
+  if(!/^\/(index\.html|app\.js|app\.css|tokens\.css|i18n\.js|uplinks\.js|favicon\.svg|logos\/[\w.-]+\.svg)$/.test(file)){response.writeHead(404);response.end();return}
   fs.readFile(path.join(__dirname,file),(error,content)=>{
    if(error){response.writeHead(404);response.end();return}
    const type={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml'}[file.split('.').pop()];
@@ -256,6 +256,7 @@ test('session audit shows the real connection total and time range before the ac
  await waitCount(page,'#bills .item',3);
  await page.waitForSelector('#sessionSummaryBody .item');
  assert.equal((await page.locator('#audit h1').textContent()).includes('设计组 · 本次连接'),true);
+ assert.equal(await page.locator('#auditTitleBar').isVisible(),true);
  const summary=await page.locator('#sessionSummaryBody').textContent();
  assert.equal(summary.includes(stamp(YESTERDAY-300)),true);
  assert.equal(summary.includes(stamp(YESTERDAY+900)),true);
@@ -291,6 +292,84 @@ test('session audit shows the real connection total and time range before the ac
  assert.equal(ds2Request.body.id,'design-account');
  assert.equal(ds2Request.body.day,'');
  assert.equal((await page.locator('#audit h1').textContent()).includes('设计组 · 本次连接'),true);
+});
+test('usage figures and the no-quota mark share their heading edges in both number modes',async t=>{
+ const data=state();
+ const guest=account('guest','Guest');
+ guest.policy.limit=0;
+ guest.policy.models=[];
+ data.accounts.push(guest);
+ for(const locale of ['zh-CN','en']){
+  const {page}=await openApp(t,{locale,state:data});
+  await waitCount(page,'.usageRow',data.accounts.length);
+  for(const width of [320,390]){
+   await page.setViewportSize({width,height:900});
+   assert.ok(await page.locator('.usageRow').evaluateAll(rows=>rows.every(row=>row.offsetHeight<=120&&row.scrollWidth<=row.clientWidth)),`${locale} ${width} compact mobile usage`);
+  }
+  for(const width of [672,768,1024,1280,1440]){
+   await page.setViewportSize({width,height:900});
+   for(const mode of ['compact','exact']){
+    const errors=await page.evaluate(()=>{
+     const text=document.createRange();
+     function edge(element,index){
+      text.selectNodeContents(element);
+      const rect=text.getBoundingClientRect();
+      return index===0||index===5?rect.left:rect.right;
+     }
+     const headers=Array.from(document.querySelectorAll('.usageHead span'),edge);
+     const errors=[];
+     for(const row of document.querySelectorAll('.usageRow')){
+      Array.from(row.children).forEach((cell,index)=>{
+       const x=edge(cell.querySelector('.quotaLabel')||cell,index);
+       if(Math.abs(x-headers[index])>1)errors.push([row.value,index,x,headers[index]]);
+      });
+      if(innerWidth>=1056&&row.offsetHeight>48)errors.push([row.value,'height',row.offsetHeight]);
+     }
+     return errors;
+    });
+    assert.deepEqual(errors,[],`${locale} ${width} ${mode}`);
+    await page.locator('#audit .tokenSwitch').click();
+   }
+  }
+ }
+});
+test('audit usage and request lists stay flush with the primary pane edges across widths and languages',async t=>{
+ for(const locale of ['zh-CN','en-US']){
+  const {page}=await openApp(t,{locale,state:state(),hash:'#audit'});
+  await waitCount(page,'#bills .item',2);
+  for(const width of [320,390,620,768,1024,1440]){
+   await page.setViewportSize({width,height:900});
+   const offsets=await page.evaluate(()=>{
+    const rect=node=>node.getBoundingClientRect();
+    const pane=rect(document.querySelector('#audit'));
+    const issues=[];
+    const check=(label,row,first,last,edges=['row','content'])=>{
+     const box=rect(row),left=rect(first),right=rect(last);
+     if(!box.width)return;
+     for(const [kind,edge,paneEdge] of [['row-left',box.left,pane.left],['row-right',box.right,pane.right],['content-left',left.left,pane.left],['content-right',right.right,pane.right]]){
+      if(!edges.includes(kind.split('-')[0]))continue;
+      if(Math.abs(edge-paneEdge)>0.5)issues.push([label,kind,edge,paneEdge]);
+     }
+    };
+    for(const row of document.querySelectorAll('#daily .usageHead,#daily .usageRow')){
+     check(row.className,row,row.firstElementChild,row.lastElementChild);
+    }
+    for(const row of document.querySelectorAll('#bills .requestHead')){
+     check('requestHead',row,row.firstElementChild,row.lastElementChild,['row']);
+    }
+    for(const row of document.querySelectorAll('#bills .request>summary')){
+     check('requestSummary',row,row.firstElementChild,row.querySelector('.requestExpand'));
+    }
+    if(Math.abs(rect(document.querySelector('#usageHeading')).left-pane.left)>0.5)issues.push(['heading']);
+    if(!document.querySelector('#auditTitleBar').hidden)issues.push(['global-title-visible']);
+    for(const node of [document.querySelector('.billViewport'),...document.querySelectorAll('#bills .request')]){
+     if(node.scrollWidth>node.clientWidth)issues.push(['scroll',node.scrollWidth,node.clientWidth]);
+    }
+    return issues;
+   });
+   assert.deepEqual(offsets,[],`${locale} ${width}`);
+  }
+ }
 });
 test('mobile and keyboard summary activation reveals audit detail, focuses it and syncs non-sensitive filters',async t=>{
  for(const keyboard of [false,true]){
@@ -385,8 +464,11 @@ test('audit history restores filter scope and scroll position on back and forwar
  await waitCount(page,'#bills .item',2);
  const queue=deferredQueue();
  setResponder(queue.responder);
- const startY=await page.evaluate(()=>{window.scrollTo(0,180);return window.scrollY});
+ await page.evaluate(()=>window.scrollTo(0,180));
+ await page.locator('.usageRow[value="design-account"]').evaluate(el=>el.addEventListener('click',()=>{window.__clickY=window.scrollY},{once:true,capture:true}));
  await page.click('.usageRow[value="design-account"]');
+ const clickY=await page.evaluate(()=>window.__clickY);
+ assert.ok(clickY>0,'saved scroll position is non-zero');
  const designRequest=await queue.next();
  await designRequest.respond({calls:[call({row:2,id:'req-design',account:'design-account',session:'DS1',used:3210})]});
  await waitText(page,'#bills','req-design');
@@ -420,7 +502,7 @@ test('audit history restores filter scope and scroll position on back and forwar
  assert.equal(allRequest.body.day,'');
  await allRequest.respond({calls:[call({row:2,id:'req-design-global',account:'design-account',session:'DS1',used:3210})]});
  await waitText(page,'#bills','req-design-global');
- assert.ok(Math.abs((await page.evaluate(()=>window.scrollY))-startY)<2);
+ assert.ok(Math.abs((await page.evaluate(()=>window.scrollY))-clickY)<2);
  await page.goForward();
  await waitText(page,'#bills','正在加载设计组的请求…');
  assert.equal(await page.evaluate(()=>location.hash),'#audit?account=design-account');
@@ -471,6 +553,24 @@ test('language switch prompts before discarding an edited draft and never persis
  await waitText(page,'#scope','Shanghai time');
  await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.click('#language')]);
  assert.equal(await page.evaluate(()=>document.documentElement.lang),'zh-CN');
+});
+test('closed audit filters show the complete selected date and owner even for names with a shared prefix',async t=>{
+ const names=['Holder-'.repeat(5)+'A','Holder-'.repeat(5)+'B'];
+ const data=state();
+ data.accounts.forEach(({policy},index)=>policy.name=names[index]);
+ for(const locale of ['en','zh-CN']){
+  const {page}=await openApp(t,{locale,state:data,hash:'#audit'});
+  await page.locator('#auditDate').selectOption(DAY);
+  for(const width of [320,390,768,1280]){
+   await page.setViewportSize({width,height:850});
+   for(const {policy} of data.accounts){
+    await page.selectOption('#filter',policy.id);
+    const values=page.locator('.auditChoice span');
+    assert.deepEqual(await values.allInnerTexts(),[DAY,policy.name]);
+    assert.ok(await values.evaluateAll(nodes=>nodes.every(node=>node.offsetHeight>0&&node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().right<=innerWidth)));
+   }
+  }
+ }
 });
 test('rapidly reopening a filter never stacks a fading menu over the new menu',async t=>{
  const {page}=await openApp(t,{reducedMotion:'no-preference'});
@@ -572,7 +672,8 @@ test('request filters stay paired and rows keep account, time, model, tokens and
     };
    });
    const {title,date,account,head,rows:boxes}=layout,at=locale+' '+width;
-   assert.ok(Math.abs(date.top-account.top)<2&&date.right<=account.left&&account.right<=width,at);
+   const pane=await page.locator('#audit').evaluate(el=>el.getBoundingClientRect().toJSON());
+   assert.ok(Math.abs(date.top-account.top)<2&&date.right<=account.left&&account.right<=pane.right+1,at);
    assert.ok(width>800?title.right<=date.left&&title.bottom>date.top:title.bottom<=date.top,at);
    assert.equal(await page.locator('#scopeActions button').count(),2);
    assert.ok(boxes[1].rect.height<=(width<=620?108:66),at);

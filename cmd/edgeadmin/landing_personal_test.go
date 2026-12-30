@@ -79,7 +79,7 @@ func TestPersonalCopyTargetsAndFeedback(t *testing.T) {
 	rows := []modelRow{{ID: models[0]}, {ID: models[1]}}
 	html := renderLanding(t, userPage{Models: rows, Proof: "proof-token", View: "view-test"})
 	manualStart := strings.Index(html, "手动接入客户端")
-	manualEnd := strings.Index(html, "电脑自动配置")
+	manualEnd := strings.Index(html, `class="setup-url"`)
 	if manualStart < 0 || manualEnd <= manualStart {
 		t.Fatal("manual and automatic setup sections missing")
 	}
@@ -93,8 +93,10 @@ func TestPersonalCopyTargetsAndFeedback(t *testing.T) {
 		t.Fatal("manual setup steps out of order")
 	}
 	wantContains(t, "manual labels", manual, "复制接口地址", "Base URL", `id="endpoint">`+lanURL+`v1</code>`, "API Key", "使用个人 Wi-Fi 密码", "模型 ID", "选择并复制模型 ID", `href="#models"`)
-	wantContains(t, "auto labels", html[manualEnd:], "电脑自动配置", "复制电脑配置链接", `id="setup-link">http://192.168.8.1:18885/#setup</code>`)
-	wantContains(t, "row copy labels", html, `class="row-action" data-copy="model-0"`, `>复制 ID</span>`, `data-copy="model-1"`)
+	wantContains(t, "auto labels", html[manualEnd:], "复制电脑配置链接", `id="setup-link">http://192.168.8.1:18885/#setup</code>`)
+	for _, id := range models {
+		wantContains(t, "row copy labels", html, `aria-label="复制 `+id+` 模型 ID"`)
+	}
 	wantNotContains(t, "old labels", html, "已复制地址", "Address copied", "Agent 接入", "Agent access")
 	wantNotContains(t, "no password input", html, `type="password"`, `id="password"`, `value="secret"`)
 }
@@ -199,12 +201,101 @@ func TestPersonalConcurrencyAndQuotaMessages(t *testing.T) {
 	}
 }
 
+func TestPersonalQuotaStatusHasSingleCanonicalBlock(t *testing.T) {
+	base := userPage{Name: "研发组", URL: lanURL + "v1", Models: []modelRow{{ID: "deepseek-chat"}}}
+	for _, locale := range []portalLocale{languageChinese, languageEnglish} {
+		for _, limit := range []int{0, 1, 100000} {
+			for _, used := range []int{0, 1, limit / 2, max(0, limit-1), limit, limit + 1} {
+				for _, held := range []int{0, 1, 50000} {
+					page := base
+					page.portalLocale = locale
+					page.Limit, page.Used, page.Held = limit, used, held
+					page.Left = max(0, limit-used-held)
+					html := renderLanding(t, page)
+					wantNotContains(t, "no duplicate header quota", html, "mobile-quota")
+					if n := strings.Count(html, `class="held`); n > 1 {
+						t.Fatalf("at most one held/quota state block, got %d (limit=%d used=%d held=%d)", n, limit, used, held)
+					}
+					summaryStart := strings.Index(html, `class="summary"`)
+					accessStart := strings.Index(html, `<section class="access"`)
+					if summaryStart < 0 || accessStart < summaryStart {
+						t.Fatal("summary/access structure missing")
+					}
+					beforeSummary := html[:summaryStart]
+					summary := html[summaryStart:accessStart]
+					if n := strings.Count(beforeSummary, "data-refresh"); n != 0 {
+						t.Fatalf("title/actions area must not duplicate refresh action, got %d", n)
+					}
+					if page.QuotaBlocked() {
+						if strings.Count(summary, "data-refresh") != 1 || strings.Count(summary, `id="quota-status"`) != 1 {
+							t.Fatalf("blocked quota must have exactly one status and refresh in summary (limit=%d used=%d held=%d)", limit, used, held)
+						}
+						idx := strings.Index(html, `id="quota-status"`)
+						if idx < summaryStart || idx > accessStart {
+							t.Fatal("quota status must live in usage summary section")
+						}
+						block := html[idx:min(len(html), idx+700)]
+						if page.QuotaExhausted() {
+							if locale.English() {
+								wantContains(t, "exhausted status", block, "Daily quota used up")
+							} else {
+								wantContains(t, "exhausted status", block, "今日额度已用完")
+							}
+						} else if locale.English() {
+							wantContains(t, "pending status", block, "pending")
+						} else {
+							wantContains(t, "pending status", block, "待结算")
+						}
+					} else if strings.Contains(summary, `id="quota-status"`) || strings.Contains(summary, "data-refresh") {
+						t.Fatalf("healthy/unblocked quota must not render blocked status or refresh (limit=%d used=%d held=%d left=%d)", limit, used, held, page.Left)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestModelInitialComesFromUnprefixedName(t *testing.T) {
+	for _, tc := range []struct{ id, want string }{
+		{"openai/text-embedding-3-small", "T"},
+		{"org/sub/Custom-Model", "C"},
+		{"local-glm", "L"},
+		{"", "?"},
+		{"trailing/", "?"},
+		{"a/b/模型-1", "模"},
+	} {
+		if got := (modelRow{ID: tc.id}).Initial(); got != tc.want {
+			t.Fatalf("Initial(%q) = %q, want %q", tc.id, got, tc.want)
+		}
+	}
+	for _, prefix := range []string{"", "org/", "group/sub/"} {
+		for _, name := range []string{"text-embedding-3-small", "custom-model", "bge-m3"} {
+			m := modelRow{ID: prefix + name}
+			if m.Mark() != "" {
+				t.Fatalf("expected fallback mark for %s", m.ID)
+			}
+			html := renderLanding(t, userPage{Models: []modelRow{m}})
+			wantContains(t, "fallback badge", html, `<span class="badge" aria-hidden="true">`+m.Initial()+`</span>`)
+		}
+	}
+}
+
 func TestPersonalBrowserProperties(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil || exec.Command("node", "-e", "require.resolve(process.env.PLAYWRIGHT_CORE || 'playwright-core')").Run() != nil {
 		t.Skip("set NODE_PATH to the directory containing playwright-core for browser checks")
 	}
 	base := userPage{Name: "Private owner", View: "same", Proof: "test-proof", Platform: "windows", Models: []modelRow{{ID: "deepseek-chat"}, {ID: "glm-5.3"}, {ID: "gpt-image-1"}, {ID: "text-embedding-3-small"}, {ID: "qwen-plus"}, {ID: "kimi-k2"}}}
 	pages := map[string]string{"ready": renderLanding(t, base), "denied": renderLanding(t, userPage{})}
+	for _, locale := range []portalLocale{languageChinese, languageEnglish} {
+		catalog := base
+		catalog.portalLocale = locale
+		catalog.Name = strings.Repeat("Design-", 5)
+		catalog.Models = make([]modelRow, 32)
+		for i := range catalog.Models {
+			catalog.Models[i] = modelRow{ID: fmt.Sprintf("deepseek-%s%d", strings.Repeat("longname", i%4*4), i), usage: usage{Requests: i * 1001, Used: i * 123456}}
+		}
+		pages["catalog-"+locale.Lang()] = renderLanding(t, catalog)
+	}
 	for name, rows := range map[string][]modelRow{"images": base.Models[2:3], "embeddings": base.Models[3:4], "changed": base.Models[2:]} {
 		page := base
 		page.Models = rows
@@ -215,6 +306,9 @@ func TestPersonalBrowserProperties(t *testing.T) {
 		page.Limit, page.Used, page.Held = 100000, used, 100000-used
 		pages[name] = renderLanding(t, page)
 	}
+	heldPage := base
+	heldPage.Limit, heldPage.Left, heldPage.Used, heldPage.Held = 100000, 40000, 50000, 10000
+	pages["held"] = renderLanding(t, heldPage)
 	page := base
 	page.SetupUnavailable = true
 	pages["manual"] = renderLanding(t, page)

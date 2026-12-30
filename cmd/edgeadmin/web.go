@@ -131,10 +131,10 @@ func (h *consoleHandler) console(w http.ResponseWriter, r *http.Request, address
 				return
 			}
 		}
-		name := map[string]string{"/": "index.html", "/app.css": "app.css", "/i18n.js": "i18n.js", "/app.js": "app.js", "/uplinks.js": "uplinks.js", "/favicon.svg": "favicon.svg", "/favicon.ico": "favicon.svg"}[r.URL.Path]
+		name := map[string]string{"/": "index.html", "/tokens.css": "tokens.css", "/app.css": "app.css", "/i18n.js": "i18n.js", "/app.js": "app.js", "/uplinks.js": "uplinks.js", "/favicon.svg": "favicon.svg", "/favicon.ico": "favicon.svg"}[r.URL.Path]
 		if name != "" {
 			data, _ := console.Assets.ReadFile(name)
-			types := map[string]string{"index.html": "text/html", "app.css": "text/css", "i18n.js": "text/javascript", "app.js": "text/javascript", "uplinks.js": "text/javascript", "favicon.svg": "image/svg+xml"}
+			types := map[string]string{"index.html": "text/html", "tokens.css": "text/css", "app.css": "text/css", "i18n.js": "text/javascript", "app.js": "text/javascript", "uplinks.js": "text/javascript", "favicon.svg": "image/svg+xml"}
 			w.Header().Set("Content-Type", types[name]+"; charset=utf-8")
 			w.Write(data)
 			return

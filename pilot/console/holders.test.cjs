@@ -29,7 +29,7 @@ const confirm=async(page,label)=>{
  const ok=page.locator('#confirmation [value=ok]');assert.equal(await ok.innerText(),label);await ok.click();
 };
 async function moreAction(target,label){
- await click(target,'更多操作');
+ await target.locator('summary[aria-label^="更多操作"]').click();
  await click(target.locator('.morePanel'),label);
 }
 const row=page=>page.locator('#people>.item').first();
@@ -102,8 +102,8 @@ test('unknown counts and missing session identity never invent zero or a disconn
   await open(page,'accounts/sessions/team-0/'+suffix,'#editor button');assert.match(await page.locator('#editor').innerText(),/无法核对/);assert.equal(await page.locator('#editor .danger').count(),0);
  }
  await transform(page,'/api/devices',data=>{delete data.ap[0].devices[0].session;delete data.ap[1].devices[0].owner});
- await open(page,'devices','tbody tr');assert.equal(await page.locator('tbody tr').first().getByText('查看连接记录').count(),1);
- assert.equal(await page.locator('tbody tr').nth(1).locator('button').count(),0);
+ await open(page,'devices','tbody tr');assert.equal(await page.locator('tbody tr').first().getByRole('link',{name:/查看连接记录/}).count(),1);
+ assert.equal(await page.locator('tbody tr').nth(1).locator('button,a').count(),0);
 });
 test('disconnect is bound to owner, full device and live session and cannot be replayed',async t=>{
  const page=await pageFor(t,'zh-CN',390);await open(page,'devices','tbody tr');
@@ -111,7 +111,7 @@ test('disconnect is bound to owner, full device and live session and cannot be r
  const payload={action:'disconnect',id:device.owner,session:device.session,device:device.id};
  const post=data=>page.request.post(url+'/api/accounts',{headers:{'X-Edge-Console':'1'},data});
  for(const key of ['id','device','session'])assert.equal((await post({...payload,[key]:payload[key]+'x'})).ok(),false);
- await click(page.locator('tbody tr').first(),'查看本次连接');await page.locator('#editor .danger').waitFor();
+ await page.locator('tbody tr').first().getByRole('link',{name:/查看本次连接/}).press('Enter');await page.locator('#editor .danger').waitFor();
  const title=await page.locator('#detail h1').innerText();for(const text of [device.name,device.ip,device.ownerName])assert.ok(title.includes(text));
  await click(page.locator('#editor'),'断开这台设备');const pending=page.waitForRequest(r=>r.postDataJSON()?.action==='disconnect');await confirm(page,'断开这台设备');
  assert.deepEqual((await pending).postDataJSON(),payload);await page.locator('#editor .item').first().waitFor();assert.equal((await post(payload)).ok(),false);
@@ -159,9 +159,9 @@ test('internet-only creation, edits and rotation have distinct effects on unsave
  await click(editor,'创建并生成个人密码');await page.locator('.pass').waitFor();await page.locator('#close').click();
  assert.deepEqual(sent[0],{action:'create',name:'独立',wifi:true,models:[],limit:0});
  const last=page.locator('#people>.item').last();await last.getByText('独立').waitFor();
- await click(last,'权限与额度');await editor.locator('input').first().fill('已保存');await click(editor,'保存权限与额度');
+ await last.getByRole('button',{name:/权限与额度/}).click();await editor.locator('input').first().fill('已保存');await click(editor,'保存权限与额度');
  await last.getByText('已保存').waitFor();assert.equal(await page.locator('.pass').isVisible(),false);
- await click(last,'权限与额度');await editor.locator('input').first().fill('放弃');await click(editor,'重置密码');await confirm(page,'丢弃修改并重置密码');
+ await last.getByRole('button',{name:/权限与额度/}).click();await editor.locator('input').first().fill('放弃');await click(editor,'重置密码');await confirm(page,'丢弃修改并重置密码');
  await page.locator('.pass').waitFor();assert.deepEqual(sent.map(x=>x.action),['create','edit','rotate']);
  assert.equal(sent[2].name,undefined);assert.match(await last.innerText(),/已保存/);
 });
@@ -170,7 +170,7 @@ test('English actions fit phone and desktop widths',async t=>{
  for(const width of [390,1200]){
   await page.setViewportSize({width,height:850});
   for(const [hash,selector,text] of [['accounts','.connections','Access and quota'],['devices','tbody tr','View connection'],['accounts/new','#editor input','Create and generate']]){
-   await open(page,hash,selector);assert.ok((await page.locator('main').innerText()).includes(text));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await open(page,hash,selector);assert.ok((await page.locator('main').ariaSnapshot()).includes(text));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    if(process.env.HOLDERS_SHOTS)await page.screenshot({path:process.env.HOLDERS_SHOTS+'/'+width+'-'+hash.replace('/','-')+'.png'});
   }
  }

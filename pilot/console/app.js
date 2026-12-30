@@ -38,36 +38,46 @@ function duration(seconds) {
   const minutes = Math.floor(seconds / 60) % 60;
   return hours ? t('{hours} 小时 {minutes} 分钟', {hours, minutes}) : t('{minutes} 分钟', {minutes});
 }
+function signalReading(value){
+ const reading=node('span','');reading.className='signalReading';
+ if(value==null){reading.textContent='—';return reading}
+ const bars=node('span','');bars.className='signal';bars.setAttribute('aria-hidden','true');
+ for(const cutoff of [-128,-77,-65,-50]){
+  const bar=node('i','');
+  if(value>=cutoff)bar.className='on';
+  bars.append(bar);
+ }
+ reading.append(bars,value+' dBm');
+ return reading;
+}
 function row(device, band) {
   const tr = node('tr', '');
   const id = t('终端 {id}', {id:device.id.slice(0, 6).toUpperCase()});
-  const label = node('td', device.name || id);
-  label.title = id;
-  if (device.mac) label.append(node('small', 'MAC ' + device.mac.toUpperCase()));
-  const strength = node('td', '—');
-  if (device.signal != null) {
-    const bars = node('span', '');
-    bars.className = 'signal';
-    for (const cutoff of [-128,-77,-65,-50]) {
-      const bar = node('i', '');
-      if (device.signal >= cutoff) bar.className = 'on';
-      bars.append(bar);
-    }
-    strength.replaceChildren(bars, `${device.signal} dBm`);
-  }
+  const label = node('td', '');
+  const name = device.name || id;
   const owner = node('td', device.ownerName || device.owner || t('未归属'));
   if(device.owner){
-    const id=encodeURIComponent(device.owner);
-    const target='accounts/sessions/'+id;
+    const holder=encodeURIComponent(device.owner);
+    const target='#accounts/sessions/'+holder;
+    const connection=node('a',name);
+    connection.className='deviceLink';
+    connection.href=device.session?target+'/'+encodeURIComponent(device.session)+'/'+encodeURIComponent(device.id):target;
+    connection.title=device.session?t('查看本次连接'):t('查看连接记录');
+    connection.setAttribute('aria-label',name+' · '+connection.title);
+    label.append(connection);
     const account=node('a',owner.textContent);
-    account.href='#accounts/models/'+id;
+    account.href='#accounts/models/'+holder;
     account.setAttribute('aria-label',t('查看账号 {name}',{name:owner.textContent}));
-    owner.replaceChildren(account,
-      device.session?button(t('查看本次连接'),()=>location.hash=target+'/'+encodeURIComponent(device.session)+'/'+encodeURIComponent(device.id)):
-       button(t('查看连接记录'),()=>location.hash=target));
-  }else owner.append(node('small',t('请核验设备使用的个人密码。')));
+    owner.replaceChildren(account);
+  }else{
+    label.textContent=name;
+    owner.append(node('small',t('请核验设备使用的个人密码。')));
+  }
+  label.title = id;
+  if (device.mac) label.append(node('small', 'MAC ' + device.mac.toUpperCase()));
+  const strength = node('td', '');
+  strength.append(signalReading(device.signal));
   const elapsed = node('td', duration(device.seconds));
-  owner.dataset.label = t('账号');
   elapsed.dataset.label = t('连接时长');
   tr.append(label, owner, node('td', device.ip || '—'), node('td', band), strength, elapsed);
   return tr;
@@ -81,6 +91,7 @@ function setupLink(label, target) {
 function renderManagementStatus() {
   const status = $('#managementStatus');
   if (!status) return;
+  status.classList.toggle('online',!!managementState?.enabled&&!!managementState.active);
   if (!managementState) { status.textContent = t('状态未知'); return; }
   status.textContent = !managementState.enabled ? t('已关闭') : managementState.active ? t('已开启') : t('等待就绪');
 }
@@ -141,6 +152,8 @@ function render() {
   $('#connection').textContent = snapshot ? routeText : t('设备数据暂不可用');
   $('#connection').classList.toggle('online', !!snapshot && routeKnown && !partial);
   $('#wanStatus').textContent = wired[snapshot?.wan] || '—';
+  $('#wanStatus').classList.toggle('online',snapshot?.wan==='up');
+  $('#relayStatus').classList.toggle('online',snapshot?.route==='wwan');
   $('#relayStatus').textContent = !snapshot ? '—' : snapshot.route === 'wwan' ? t('使用中')+channel : t('未使用');
   const separator = document.documentElement.lang === 'en' ? ', ' : '、';
   const scopeText = t('已识别 {count} 台 · {bands} 未读到', {count:recognized.size, bands:missingBands.join(separator)});
@@ -174,7 +187,10 @@ function render() {
       rows.set(d.id, {device:d, bands:[...bands,ap.band]});
     }
   });
-  $('#devices tbody').replaceChildren(...Array.from(rows.values(), x => row(x.device,x.bands.join(' / '))));
+  const body=$('#devices tbody');
+  const focused=body.contains(document.activeElement)?document.activeElement:null;
+  body.replaceChildren(...Array.from(rows.values(), x => row(x.device,x.bands.join(' / '))));
+  if(focused)body.querySelector('a[href="'+CSS.escape(focused.hash)+'"]')?.focus({preventScroll:true});
   $('#empty').hidden = rows.size > 0;
   $('#empty').textContent = !snapshot ? t('设备数据暂不可用') : selected === 0 && partial ? t('可读取的热点中没有已认证终端，请检查未读取的频段') : t('当前没有已认证的无线终端');
   if (snapshot && aps[selected-1]?.unavailable) $('#empty').textContent = t('请在 LuCI 检查当前频段的热点与上游信道');
@@ -258,7 +274,7 @@ function tokenSwitch(){
  };
  return toggle;
 }
-$('#audit .title').append(tokenSwitch());
+$('#audit .usageTools').append(tokenSwitch());
 const stamp=n=>new Date(n*1000).toLocaleString(uiLocale(),{hour12:false,timeZone:'Asia/Shanghai'});
 function button(label,fn,style='') {const b=node('button',label); b.type='button';b.className=style;b.onclick=()=>act(fn);return b;}
 function group(...children){const line=node('div','');line.className='line item';line.append(...children);return line;}
@@ -307,8 +323,32 @@ globalThis.beforeLanguageSwitch=async()=>{
  if(!editingDraft())return true;
  return ask(t('切换语言将放弃当前未保存的草稿，确定继续？'),t('放弃草稿并切换'));
 };
+const editGlyph='M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4';
+const settingsGlyph='M10 2h4l.6 2.6 1.7 1 2.6-.8 2 3.5-2 1.9v3.6l2 1.9-2 3.5-2.6-.8-1.7 1L14 22h-4l-.6-2.6-1.7-1-2.6.8-2-3.5 2-1.9v-3.6l-2-1.9 2-3.5 2.6.8 1.7-1zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0';
+function iconControl(control,label,path){
+ control.title=label;
+ control.setAttribute('aria-label',label);
+ control.classList.add('iconAction');
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ shape.setAttribute('d',path);svg.append(shape);control.replaceChildren(svg);
+ return control;
+}
+function iconButton(label,path,fn){return iconControl(button('',fn),label,path)}
+const addGlyph='M12 5v14M5 12h14';
+function addControl(control){
+ control.classList.add('addAction');
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ shape.setAttribute('d',addGlyph);svg.append(shape);
+ control.prepend(svg);
+ return control;
+}
+for(const add of document.querySelectorAll('#create,#addProvider,#addUplink'))addControl(add);
+iconControl($('#close'),t('关闭'),'M6 6l12 12M6 18 18 6');
+iconControl($('#adminHotspotLink'),t('管理员热点'),'M2.5 7.5a13.5 13.5 0 0 1 19 0M6 11a8.5 8.5 0 0 1 12 0M7 15.5h10v5.5H7zM9.5 15.5v-1a2.5 2.5 0 0 1 5 0v1');
 function backLink(hash){
- const link=node('a',t('返回'));link.className='backLink';link.href=hash;
+ const link=iconControl(node('a',''),t('返回'),'M15 5l-7 7 7 7');link.classList.add('backLink');link.href=hash;
  link.onclick=event=>{
   if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   event.preventDefault();
@@ -348,7 +388,13 @@ function showMenu(select){
  menu.onkeydown=event=>{
   const index=items.indexOf(document.activeElement);
   const next={ArrowDown:index+1,ArrowUp:index-1,Home:0,End:items.length-1}[event.key];
-  if(next!==undefined){event.preventDefault();items[next]?.focus()}
+  if(next!==undefined){
+   event.preventDefault();
+   const step=event.key==='End'||event.key==='ArrowUp'?-1:1;
+   let position=next;
+   while(items[position]?.disabled)position+=step;
+   items[position]?.focus();
+  }
   if(event.key==='Tab')menu.hidePopover();
  };
  const dismiss=event=>{if(event.target!==menu&&menu.matches(':popover-open'))menu.hidePopover()};
@@ -387,21 +433,11 @@ function openPage(title,parent,...fields){
  document.title=title+' · Raytone Edge Router';if(!switching)window.scrollTo(0,0);
 }
 function rootTab(){return location.hash.split('?')[0].split('/')[0]||'#overview'}
-let pageMotion;
-function enterPage(page){
- pageMotion?.cancel();
- if(page.id==='overview'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- pageMotion=page.animate([
-  {opacity:.18,transform:'translateY(10px)'},
-  {opacity:1,transform:'translateY(0)'}
- ],{duration:320,easing:'cubic-bezier(.22,.8,.25,1)'});
-}
 function leavePage(){
  if(detail.hidden)return;
  clearSensitive();editor.replaceChildren();detail.hidden=true;
  history.replaceState(null,'',rootTab());
- enterPage($(rootTab()));
- document.title=$('nav a[aria-current=true]').textContent+' · Raytone Edge Router';
+ document.title=$('nav a[aria-current=true]').title+' · Raytone Edge Router';
 }
 const publicModel=m=>m.slice(m.indexOf('/')+1);
 function modelChips(models){
@@ -477,16 +513,24 @@ function accessSummary(account,balance,groups){
 function accountModels(account){
  const a=account.policy,groups=modelSources(a.models);
  const {label,status}=accessSummary(account,dailyBalance(account),groups);
- const fields=[tag(a.name,label),node('p',status),group(button(t('修改授权'),()=>location.hash='accounts/edit/'+encodeURIComponent(a.id)),button(t('查看供应商'),()=>location.hash='providers'),button(t('查看连接记录'),()=>location.hash='accounts/sessions/'+encodeURIComponent(a.id)))];
+ const tools=group(button(t('修改授权'),()=>location.hash='accounts/edit/'+encodeURIComponent(a.id)),button(t('查看供应商'),()=>location.hash='providers'),button(t('查看连接记录'),()=>location.hash='accounts/sessions/'+encodeURIComponent(a.id)));
+ tools.className='actions modelLinks';
+ const fields=[tag(label,status),tools];
  if(groups.size)fields.push(node('small',t('来源启用不代表上游已验证可用。')));
  for(const [model,ids] of groups){
   const details=node('details',''),summary=node('summary','');
   summary.append(node('code',model));details.append(summary);
   for(const id of ids){
    const name=state.catalog[id]?.name||id;
-   details.append(node('p',(state.presets?.includes(id)?t(name):name)+' · '+(state.providerEnabled?.[id]==null?t('状态未知'):state.providerEnabled[id]?t('已启用'):t('已暂停'))));
+   const enabled=state.providerEnabled?.[id];
+   const source=node('p','');
+   const stateLabel=node('span',enabled==null?t('状态未知'):enabled?t('已启用'):t('已暂停'));
+   if(enabled)stateLabel.className='online';
+   source.append(node('span',state.presets?.includes(id)?t(name):name),stateLabel);
+   details.append(source);
   }
-  fields.push(group(details,copyButton(t('复制')+' '+model,summary.firstChild)));
+  const entry=group(details,copyButton(t('复制')+' '+model,summary.firstChild));
+  entry.classList.add('accessModel');fields.push(entry);
  }
  openPage(t('{name} · 授权模型',{name:a.name}),'#accounts',...fields);
 }
@@ -552,7 +596,7 @@ function quotaMeter(account,balance,view){
 const rowPolicies=new WeakMap();
 function showAccounts(){
  $('#endpoint').textContent=state.url;
- $('#health').textContent=state.wireless?state.accounts.length:t('{count} · 无线设置未生效，请检查热点',{count:state.accounts.length});
+ $('#health').textContent=t(state.wireless?'{count} 个账号':'{count} · 无线设置未生效，请检查热点',{count:state.accounts.length});
  if(accountDraft){
   if(accountDraft.id&&!state.accounts.some(item=>item.policy.id===accountDraft.id))accountDraft=null;
   else $('#health').append(button(t('继续账号授权'),()=>location.hash=accountDraft.id?'accounts/edit/'+encodeURIComponent(accountDraft.id):'accounts/new'));
@@ -601,7 +645,8 @@ function showAccounts(){
   for(const {device,bands} of connected.values()){
    const line=node('div','');line.className='connectedDevice';
    line.append(tag(device.name||t('终端 {id}',{id:device.id.slice(0,6).toUpperCase()}),[device.ip,...bands].filter(Boolean).join(' · ')),
-    node('span',[device.signal!=null?device.signal+' dBm':'',device.seconds!=null?t('已连接 {duration}',{duration:duration(device.seconds)}):''].filter(Boolean).join(' · ')));
+    signalReading(device.signal),
+    node('span',device.seconds==null?'—':t('已连接 {duration}',{duration:duration(device.seconds)})));
    body.append(line);
   }
   if(partial||!count)body.append(node('p',partial?t('设备数据不完整，请刷新核对。'):t('当前没有在线设备')));
@@ -610,11 +655,11 @@ function showAccounts(){
   body.append(history);
   const quota=quotaMeter(account,balance,'accounts');
   const actions=node('div','');actions.className='actions';
-  const accessButton=button(t('权限与额度'),()=>location.hash='accounts/edit/'+encodeURIComponent(a.id));
+  const accessButton=iconButton(t('权限与额度')+' · '+a.name,editGlyph,()=>location.hash='accounts/edit/'+encodeURIComponent(a.id));
   accessButton.dataset.focus='access';
   const more=node('details','');more.className='more';
   more.open=openAccount===a.id;
-  const summary=node('summary',t('更多操作'));
+  const summary=iconControl(node('summary',''),t('更多操作')+' · '+a.name,'M5 12h.01M12 12h.01M19 12h.01');
   summary.dataset.focus='more';
   const morePanel=node('div','');morePanel.className='morePanel';
   if(direct||demoMode){
@@ -739,38 +784,52 @@ async function copyText(value){
   buffer.value='';buffer.remove();focus?.focus({preventScroll:true});
  }
 }
-function copyButton(label,source,caption=t('复制')){
+let fullKeyConfirmed=false;
+function keyCopyButton(mask,read,receipt){
+ const control=copyButton(t('复制完整密钥 {mask}',{mask}),async()=>{
+  if(!fullKeyConfirmed){
+   const accepted=await ask(t('将完整密钥 {mask} 复制到剪贴板？其他应用可能读取明文。',{mask}),t('复制完整密钥'));
+   if(!accepted||!control.isConnected||document.hidden)return;
+   fullKeyConfirmed=true;
+  }
+  if(receipt)receipt.textContent='';
+  return read();
+ },receipt);
+ return control;
+}
+function copyButton(label,source,receipt){
  let resetTimer;
  const control=button('',async()=>{
+  clearTimeout(resetTimer);
+  reset();
   const value=typeof source==='function'?await source():source.textContent;
   if(!value||!control.isConnected||document.hidden)return;
   try{await copyText(value)}catch{
-   reset();
+   if(receipt){receipt.textContent=t('复制失败，请重试。');return}
    if(typeof source==='function')throw Error(t('复制失败，请在供应商设置中选择「显示 30 秒」并手动复制。'));
    window.getSelection().selectAllChildren(source);
    throw Error(t('已选中内容，请手动复制。'));
   }
-  clearTimeout(resetTimer);
   control.classList.add('copied');
-  control.setAttribute('aria-label',t('已复制'));
+  status.textContent=t('已复制');
   resetTimer=setTimeout(reset,1700);
- },'copyAction');
+ },'iconAction copyAction');
  function reset(){
   control.classList.remove('copied');
-  control.setAttribute('aria-label',label);
+  status.textContent='';
  }
  control.title=label;control.setAttribute('aria-label',label);
- control.append($('#copyIcon').content.cloneNode(true));
- const text=node('span','');text.className='copyCaption';text.setAttribute('aria-hidden','true');
- text.append(node('span',caption),node('span',t('已复制')));control.append(text);
+ const status=node('span','');status.className='copyStatus';status.setAttribute('role','status');
+ control.append($('#copyIcon').content.cloneNode(true),status);
  return control;
 }
 const copyUrl=copyButton(t('复制 Base URL'),$('#endpoint'));
 copyUrl.id='copyUrl';$('#endpoint').after(copyUrl);
 function showPassword(holder,pass){
  const code=node('code',pass);code.className='pass';
- const copy=copyButton(t('复制密码'),code,t('复制密码'));
- openDialog(t('{holder} 的 Wi-Fi 密码',{holder}),code,copy,node('p',t('开通模型后，Agent 的 API Key 也填这份密码。')));
+ const line=node('div','');line.className='passwordLine';
+ line.append(code,copyButton(t('复制密码'),code));
+ openDialog(t('{holder} 的 Wi-Fi 密码',{holder}),line,node('p',t('开通模型后，Agent 的 API Key 也填这份密码。')));
  setTimeout(()=>{if(code.isConnected)modal.close()},30000);
 }
 function hidePassword(){hideProviderKey();if(content.querySelector('.pass')){content.replaceChildren();modal.close()}}
@@ -813,16 +872,19 @@ async function sessions(a,sessionId,deviceId){
   openPage(title,'#'+history,...fields);return;
  }
  const list=data.sessions.map(s=>{
-  const usage=button('',()=>auditFor(a.id,s.id));
+  const usage=button('',()=>auditFor(a.id,s.id),'sessionUsage');
+  usage.title=t('查看历次请求');
   usage.append(tokenNumber(s.used),t(' Token'));
   const device=connection(s);
   const title=device?[device.name||device.id,device.ip,s.band].filter(Boolean).join(' · '):t('终端 {id} · {band}',{id:s.device,band:s.band});
   const line=group(tag(title,s.end?t('{start} · 已断开 {end}',{start:stamp(s.start),end:stamp(s.end)}):t('{start} · 在线',{start:stamp(s.start)})),usage);
-  if(device)line.append(button(t('查看本次连接'),()=>location.hash=history+'/'+encodeURIComponent(s.id)+'/'+encodeURIComponent(s.device)));
+  line.classList.add('sessionRow');
+  if(device)line.append(iconButton(t('查看本次连接')+' · '+title,'M9 5l7 7-7 7',()=>location.hash=history+'/'+encodeURIComponent(s.id)+'/'+encodeURIComponent(s.device)));
   return line;
  });
- const intro=node('p',list.length?t('最近 100 次连接 · 点击用量查看明细'):t('暂无个人密码接入记录'));
- if(list.length){intro.className='line';intro.append(tokenSwitch())}
+ const intro=node('p',list.length?t('最近 100 次连接'):t('暂无个人密码接入记录'));
+ if(list.length){intro.className='line sessionHeading';intro.append(tokenSwitch())}
+ else intro.className='emptyState';
  openPage(t('{name} · 连接记录',{name:a.name}),'#accounts',intro,...list);
 }
 function auditFor(id,sessionId=''){
@@ -872,6 +934,7 @@ function renderAuditScope(){
  select.replaceChildren(new Option(t('全部账号'),''),...state.accounts.map(({policy:a})=>new Option(a.name,a.id)));
  select.value=filter;
  select.hidden=auditMode!=='global';
+ select.previousElementSibling.textContent=auditSubject();
  const date=$('#auditDate');
  const options=[new Option(t('全部日期'),'')];
  if(state.day)options.push(new Option(t('今天 · {day}',{day:state.day}),state.day));
@@ -879,6 +942,7 @@ function renderAuditScope(){
  date.replaceChildren(...options);
  date.value=auditDate;
  date.hidden=auditMode==='session';
+ date.previousElementSibling.textContent=auditDate||date.selectedOptions[0].label;
  for(const row of document.querySelectorAll('.usageRow'))row.setAttribute('aria-pressed',String(row.value===filter));
  $('#scope').textContent=auditTitle();
  $('#scope').setAttribute('aria-label',session?auditTitle():t('{account} · {date} · 上海时间',{account:auditSubject(),date:auditDate||t('全部日期')}));
@@ -950,10 +1014,9 @@ function auditHash(){
  if(auditMode==='account'&&auditDate)params.push('date='+encodeURIComponent(auditDate));
  return hash+(params.length?'?'+params.join('&'):'');
 }
-function syncAuditHash(){
+function syncAuditHash(scroll=window.scrollY){
  const next=auditHash();
  if(location.hash===next)return;
- const scroll=window.scrollY;
  history.replaceState({...history.state,scrollY:scroll},'',location.href);
  const parent=history.state?.parent||location.hash.split('?')[0]||'#overview';
  history.pushState({parent,scrollY:scroll},'',next);
@@ -972,16 +1035,18 @@ function clearAuditFilters(){
  if(auditMode==='global'){filter='';auditDate='';}
  else if(auditMode==='account')auditDate='';
  else return;
+ const scroll=window.scrollY;
  renderAuditView();
- syncAuditHash();
+ syncAuditHash(scroll);
  bills();
  revealAuditDetail();
 }
 async function changeAudit(id){
  if(auditMode==='global'&&filter===id&&!session&&!auditDate){revealAuditDetail();return}
+ const scroll=window.scrollY;
  auditMode='global';filter=id;session='';auditDate='';
  renderAuditView();
- syncAuditHash();
+ syncAuditHash(scroll);
  bills();
  revealAuditDetail();
 }
@@ -1049,7 +1114,9 @@ async function bills(before=0){
     detail.append(code);item.append(term,detail);meta.append(item);
    }
    const expand=node('span','');expand.className='requestExpand';expand.setAttribute('aria-hidden','true');summary.title=t('详情');
-   const result=pending?t('预留'):r.code>=200&&r.code<300?t('成功'):'HTTP '+r.code;
+   const success=r.code>=200&&r.code<300;
+   const result=pending?t('预留'):success?t('成功'):'HTTP '+r.code;
+   row.dataset.result=pending?'pending':success?'success':'error';
    const model=cell('requestModel','');
    const inlineClient=node('span',client==='—'?'':client+' · ');inlineClient.className='requestClientInline';
    model.append(inlineClient,publicModel(r.model));
@@ -1131,7 +1198,8 @@ function providers(){
   return t('{enabled} / {total} 家已启用',{enabled:configured.filter(id=>state.providerEnabled[id]).length,total:configured.length});
  }
  const totals=node('div','');totals.className='supplierTotals';
- totals.append(tag(t('已接入供应商'),providerStatus()),node('span',t('{count} 个模型',{count:state.models.length})),button(t('管理账号授权'),()=>location.hash='accounts'));
+ const statusText=node('strong',providerStatus());
+ totals.append(statusText,node('span',t('{count} 个模型',{count:state.models.length})),button(t('管理账号授权'),()=>location.hash='accounts'));
  const rows=Object.entries(state.providers).map(([id,models])=>{
   const p=state.catalog[id],pool=state.keyPools?.[id],displayName=names.get(id);
   const duplicates=configured.filter(other=>other!==id&&names.get(other)===displayName);
@@ -1177,36 +1245,37 @@ function providers(){
    toggle.setAttribute('aria-label',[displayName,identifier,toggle.title].filter(Boolean).join(' · '));
    switchHint.textContent=on==null?toggle.title:on?t('关闭后所有账号暂停调用，授权保留。'):t('所有账号已暂停调用，授权保留。');
    row.classList.toggle('paused',on===false);
-   totals.querySelector('small').textContent=providerStatus();
+   statusText.textContent=providerStatus();
   }
   reflect();
   const chevron=node('span','');chevron.className='chevron';chevron.setAttribute('aria-hidden','true');expand.append(chevron);
   const header=node('div','');header.className='supplierHead';header.append(expand,toggle);
-  const active=pool?.rows.filter(k=>!k.off).length;
   const meta=node('div','');meta.className='line';
   const settings='providers/edit/'+encodeURIComponent(id);
-  meta.append(tag(protocols[p.protocol],p.url),button(t('设置'),()=>location.hash=settings));
+  meta.append(tag(protocols[p.protocol],p.url),iconButton(t('设置')+' · '+displayName,settingsGlyph,()=>location.hash=settings));
   details.append(meta,switchHint,node('strong',t('已选模型')),models.length?modelChips(models):node('p',t('未选择模型')));
   if(pool){
    const masks=node('div','');masks.className='supplierKeys';
    const heading=node('strong',t('API 密钥'));
-   heading.append(node('small',t('已启用 {active} / {total}',{active,total:pool.rows.length})));
+   let active=0;
    for(const [index,key] of pool.rows.entries()){
+    if(!key.off)active++;
     const line=node('div','');line.className='supplierKey';
     const status=node('span',key.off?t('已停用'):index?t('备用'):t('首选'));
     status.className=key.off?'off':index?'standby':'preferred';
-    const copy=copyButton(t('复制完整密钥 {mask}',{mask:key.mask}),async()=>{
+    const mask=key.mask.replace(/•+/,'••••');
+    const copy=keyCopyButton(mask,async()=>{
      const version=pageVersion;
      const result=await api({action:'reveal-provider',provider:{id,ref:key.ref}});
      if(version===pageVersion&&!fold.inert)return result.key;
-    },t('复制完整密钥'));
+    });
     copy.disabled=!direct&&!demoMode;
-    const replace=button(t('更换'),()=>{
+    const replace=iconButton(t('更换密钥 {mask}',{mask}),editGlyph,()=>{
      replacementTarget={id,ref:key.ref};location.hash=settings;
     });
-    replace.setAttribute('aria-label',t('更换密钥 {mask}',{mask:key.mask}));
-    line.append(status,node('code',key.mask),copy,replace);masks.append(line);
+    line.append(status,node('code',mask),replace,copy);masks.append(line);
    }
+   heading.append(node('small',t('已启用 {active} / {total}',{active,total:pool.rows.length})));
    details.append(heading,masks);
   }
   if(id===focusId){
@@ -1217,7 +1286,7 @@ function providers(){
  });
  $('#upstreams').replaceChildren(...(rows.length?[totals,...rows]:[]));
  $('#providerEmpty').hidden=rows.length>0;
- $(rows.length?'#providers .title':'#firstProvider').append($('#addProvider'));
+ $('#providerBar').hidden=!rows.length;$(rows.length?'#providerBar':'#firstProvider').append($('#addProvider'));
 }
 async function saveProvider(provider,display,onConfirm){
  const version=pageVersion;
@@ -1247,10 +1316,11 @@ async function saveProvider(provider,display,onConfirm){
   }
  }
  const result=await api({action:'providers',provider});
- if(version===pageVersion){savedSupplier=provider.remove?'':provider.id||result.id;modal.close();location.hash='providers'}
+ if(version===pageVersion){savedSupplier=provider.remove?'':provider.id||result.id;if(modal.open)modal.close();location.hash='providers'}
 
 }
 function chooseProvider(selectedId){
+ if(selectedId==='custom')return providerForm();
  const families=new Map();
  for(const [id,p] of Object.entries(state.catalog)){
   if(!state.presets.includes(id))continue;
@@ -1273,7 +1343,7 @@ function chooseProvider(selectedId){
  const search=node('input','');search.type='search';search.placeholder=t('搜索厂商或域名');search.setAttribute('aria-label',t('搜索供应商'));
  const empty=node('p',t('未找到厂商，可选择自定义供应商。'));empty.hidden=true;
  search.oninput=()=>{for(const {card,words} of cards)card.hidden=!words.includes(search.value.trim().toLowerCase());empty.hidden=cards.some(({card})=>!card.hidden)};
- const tools=node('div','');tools.className='vendorTools';tools.append(search,button(t('＋ 自定义供应商'),()=>providerForm()));
+ const tools=node('div','');tools.className='vendorTools';tools.append(search,button(t('自定义供应商'),()=>{location.hash='providers/add/custom'}));
  openPage(t('添加供应商'),'#providers',tools,grid,empty);
 }
 function optionsRow(label,items,current,change,allow){
@@ -1285,11 +1355,6 @@ function optionsRow(label,items,current,change,allow){
  row.style.setProperty('--count',items.length);
  for(const [id,name] of items){const b=button(name,async()=>{if(allow&&!await allow(id))return;select(id);return change(id)});b.value=id;row.append(b)}
  select(current);return row;
-}
-function iconButton(label,path,fn){
- const b=button('',fn,'keyIcon');b.title=label;b.setAttribute('aria-label',label);
- const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
- svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');shape.setAttribute('d',path);svg.append(shape);b.append(svg);return b;
 }
 const mediaGroups=[
  ['视频',/(?:^|-)(?:video|cogvideox?|joyai-echo|veo|sora|kling|seedance|hailuo|t2v|i2v|v2v)(?=\d|-|$)/],
@@ -1336,9 +1401,10 @@ function providerForm(id='',variants=[]){
  input.type=$('#login input').type;input.autocomplete='off';input.maxLength=1024;input.setAttribute('aria-label',t('供应商 API Key'));
  const finish=button(t('添加'),()=>commit()),cancel=button(t('取消'),()=>{editKey(null);renderKeys()});
  const hint=node('p','');hint.className='keyHint';hint.setAttribute('role','status');
- if(previous)hint.textContent=t('至少保留一把启用的密钥。更换、停用或移除后，点击「保存供应商全部更改」生效。');
+ if(previous)hint.textContent=t('至少保留一把启用的密钥。更改在保存后生效。');
  const more=button('',()=>{expanded=!expanded;renderKeys()},'keyMore');
- const add=button(t('＋ 添加密钥'),()=>{editKey(null);entry.hidden=false;add.hidden=true;input.focus()},'addKey');
+ const add=iconButton(t('添加密钥'),addGlyph,()=>{editKey(null);entry.hidden=false;add.hidden=true;input.focus()});
+ add.classList.add('addKey');
  entry.append(input,finish,cancel);panel.append(summary,keyList,more,add,entry,hint);
  if(demoMode){
   panel.append(button(t('使用示例 Key'),()=>{
@@ -1352,13 +1418,13 @@ function providerForm(id='',variants=[]){
  let hideTimer,viewRequest,showing;
  function hide(){
   clearTimeout(hideTimer);viewRequest?.abort();viewRequest=null;
-  if(showing){showing.field.textContent=showing.mask;showing.control.textContent=t('显示 30 秒');showing=null}
+  if(showing){showing.field.textContent=showing.mask;showing.control.textContent=t('显示 30 秒');showing.control.setAttribute('aria-pressed','false');showing=null}
  }
  async function readKey(row){
   hide();const ctrl=new AbortController();viewRequest=ctrl;
   try{
    const value=row.key||(await api({action:'reveal-provider',provider:{id,ref:row.ref}},ctrl.signal)).key;
-   if(!ctrl.signal.aborted&&panel.isConnected&&(p||modal.open)&&!document.hidden)return value;
+   if(!ctrl.signal.aborted&&panel.isConnected&&!detail.inert&&!document.hidden)return value;
   }catch{if(!ctrl.signal.aborted)row.receipt.textContent=t('无法读取密钥，请重试。')}
  }
  function editKey(row){
@@ -1397,7 +1463,7 @@ function providerForm(id='',variants=[]){
  function renderKeys(){
   hide();keyList.replaceChildren();keyList.hidden=!rows.length;
   const active=rows.filter(r=>!r.off).length;
-  if(!rows.length)hint.textContent=t('添加后会在这里显示脱敏密钥。拉取并选择模型后，点击「保存供应商全部更改」完成配置。');
+  if(!rows.length)hint.textContent=t('添加密钥后，拉取并选择模型，再保存更改。');
   summary.textContent=rows.length?t('API Key · {count} 把，{active} 把启用',{count:rows.length,active}):t('供应商 API Key');
   more.hidden=rows.length<=5;more.textContent=expanded?t('收起'):t('展开全部 {count} 把密钥',{count:rows.length});more.setAttribute('aria-expanded',String(expanded));
   for(const [index,row] of rows.entries()){
@@ -1408,14 +1474,12 @@ function providerForm(id='',variants=[]){
    const reveal=button(t('显示 30 秒'),async()=>{
     if(showing?.field===mask){hide();return}
     receipt.textContent='';const value=await readKey(row);if(!value||!mask.isConnected)return;
-    mask.textContent=value;reveal.textContent=t('立即隐藏');showing={field:mask,mask:row.mask,control:reveal};hideTimer=setTimeout(hide,30000);
-   });
-   const copy=button(t('复制完整密钥'),async()=>{
-    receipt.textContent='';const value=await readKey(row);if(!value||!mask.isConnected)return;
-    try{await copyText(value);receipt.textContent=t('已复制完整密钥')}catch{receipt.textContent=t('复制失败，请重试。')}
-   });
+    mask.textContent=value;reveal.textContent=t('立即隐藏');reveal.setAttribute('aria-pressed','true');showing={field:mask,mask:row.mask,control:reveal};hideTimer=setTimeout(hide,30000);
+   },'keyReveal');
+   reveal.setAttribute('aria-pressed','false');
+   const copy=keyCopyButton(row.mask,()=>readKey(row),receipt);
    reveal.disabled=copy.disabled=!direct&&!demoMode&&!row.key;
-   const edit=button(t('更换密钥'),()=>editKey(row));
+   const edit=iconButton(t('更换密钥 {mask}',{mask:row.mask}),editGlyph,()=>editKey(row));
    const info=button('',()=>showScope(row),'keyCount');
    row.error=node('span','');row.error.className='providerError';row.error.id='key-error-'+index;
    info.setAttribute('aria-describedby',row.error.id);
@@ -1437,7 +1501,7 @@ function providerForm(id='',variants=[]){
    const label=node('div','');label.className='keyLabel';label.append(mask);
    if(!row.ref)label.append(node('small',t('未保存')));
    line.setAttribute('role','group');line.setAttribute('aria-label',keyName(row));
-   line.append(label,reveal,copy,edit,info,toggle,remove,prefer,receipt,row.error);keyList.append(line);
+   line.append(label,prefer,info,toggle,remove,reveal,edit,copy,receipt,row.error);keyList.append(line);
   }
  }
  let base='',draftProtocol=protocol;
@@ -1476,7 +1540,7 @@ function providerForm(id='',variants=[]){
   const setProtocol=v=>{
    draftProtocol=v;url.placeholder=v==='chat'?'https://api.example.com/v1':'https://api.example.com';stageTarget();
   };
-  const picker=()=>optionsRow(t('上游协议'),Object.entries(protocols),protocol,setProtocol);
+  const picker=()=>optionsRow(t('上游协议'),[['chat','OpenAI Chat'],['anthropic','Anthropic']],protocol,setProtocol);
   let protocolPicker=picker();targetPrompt.classList.add('targetPrompt');
   targetPrompt.append(targetText,button(t('保留原地址'),()=>{
    url.value=base;const restored=picker();protocolPicker.replaceWith(restored);protocolPicker=restored;
@@ -1631,7 +1695,7 @@ function providerForm(id='',variants=[]){
   list.hidden=tools.hidden=!all.length;
  }
  function reset(clearKey){
-  pending?.abort();pending=null;scope=null;status.textContent='';$('#warning').textContent='';
+  pending?.abort();pending=null;scope=null;status.textContent='';$('#warning').textContent='';$('#alert').hidden=true;
   if(clearKey){preview='';rows=[];editKey(null);renderKeys();chosen.clear()}
   resetFilters();renderModels();
  }
@@ -1643,7 +1707,7 @@ function providerForm(id='',variants=[]){
   const request=new AbortController();pending=request;renderModels();
   try{
    const result=await api({action:'fetch-models',provider:change},request.signal);
-   if(pending!==request||!pull.isConnected||(!p&&!modal.open))return;
+   if(pending!==request||!pull.isConnected||detail.inert)return;
    rows.forEach((r,i)=>r.failed=result.counts[i]===-1);
    const failed=rows.filter(r=>r.failed).length;
    if(failed||!result.preview){status.textContent=t('{failed} 把密钥拉取失败，已保留原选择。请重试或停用失败的密钥。',{failed});return}
@@ -1653,9 +1717,9 @@ function providerForm(id='',variants=[]){
     r.preview=preview;r.offered=result.offers[i];r.excluded=new Set(r.offered.filter(m=>r.excluded.has(m)));
    });
    for(const m of chosen)if(!result.models.includes(m))chosen.delete(m);
-   hint.textContent=t('已拉取 {count} 个模型。选择模型后点击「保存供应商全部更改」，即可在「供应商与模型」中管理。',{count:result.models.length});
+   hint.textContent=t('已拉取 {count} 个模型。选择后保存更改。',{count:result.models.length});
    resetFilters();
-  }catch(e){if(pending===request&&pull.isConnected&&(p||modal.open))status.textContent=e.message}
+  }catch(e){if(pending===request&&pull.isConnected&&!detail.inert)status.textContent=e.message}
   finally{if(pending===request){pending=null;renderModels()}}
  });
  editKey(null);renderKeys();header.append(pull);fields.push(panel,header,status,tools,list);
@@ -1667,16 +1731,16 @@ function providerForm(id='',variants=[]){
   catch(e){failure.textContent=e.message;failure.scrollIntoView({block:'nearest'})}
  },'danger'));
  fields.push(changes);actions.prepend(failure);actions.append(save);renderModels();
+ openPage(p?display:t('自定义供应商'),p?(variants.length?'#providers/add':'#providers'):'#providers/add',...fields,actions);
  if(p){
-  openPage(display,variants.length?'#providers/add':'#providers',...fields,actions);
   $('#detail .backLink').after(brandIcon(id,display));
   if(replacementTarget?.id===id){
    const target=rows.find(row=>row.ref===replacementTarget.ref);
    replacementTarget=null;
    if(target)requestAnimationFrame(()=>{if(panel.isConnected&&!detail.inert)editKey(target)});
   }
- }else openDialog(t('自定义供应商'),...fields,actions);
- hideProviderKey=()=>{hide();pending?.abort()};modal.scrollTop=0;
+ }
+ hideProviderKey=()=>{hide();pending?.abort()};
 }
 $('#addProvider').onclick=()=>location.hash='providers/add';
 $('#create').onclick=()=>location.hash='accounts/new';
@@ -1684,47 +1748,31 @@ $('#filter').onchange=event=>{
  if(auditMode!=='global')return;
  const value=event.target.value;
  if(value===filter)return;
+ const scroll=window.scrollY;
  filter=value;
  renderAuditView();
- syncAuditHash();
+ syncAuditHash(scroll);
  bills();
 };
 $('#auditDate').onchange=event=>{
  const value=event.target.value;
  if(value===auditDate||auditMode==='session')return;
+ const scroll=window.scrollY;
  auditDate=value;
  renderAuditView();
- syncAuditHash();
+ syncAuditHash(scroll);
  bills();
 };
 const uplinkPage=createUplinkPage();
 const links=[...document.querySelectorAll('nav a')];
-const navigation=$('main nav');
-const pill=node('span','');pill.className='selectionMotion';pill.setAttribute('aria-hidden','true');
-let selectionMotion;
-function selectSection(active){
- const previous=navigation.querySelector('[aria-current=true]');
- if(previous===active)return;
- const from=(pill.isConnected?pill:previous)?.getBoundingClientRect();
- selectionMotion?.cancel();selectionMotion=null;
- pill.remove();navigation.classList.remove('switching');
- for(const link of links)link.setAttribute('aria-current',String(link===active));
- if(!from?.width||matchMedia('(prefers-reduced-motion: reduce)').matches||!active.animate)return;
- const target=active.getBoundingClientRect();
- if(!target.width||!target.height)return;
- Object.assign(pill.style,{left:active.offsetLeft+'px',top:active.offsetTop+'px',width:target.width+'px',height:target.height+'px'});
- navigation.classList.add('switching');navigation.append(pill);
- const motion=pill.animate([
-  {transform:`translate(${from.left-target.left}px,${from.top-target.top}px) scale(${from.width/target.width},${from.height/target.height})`},
-  {transform:'none'}
- ],{duration:360,easing:'cubic-bezier(.22,1.04,.3,1)'});
- selectionMotion=motion;
- motion.onfinish=motion.oncancel=()=>{
-  if(selectionMotion!==motion)return;
-  selectionMotion=null;navigation.classList.remove('switching');pill.remove();
- };
+function managementOrigin(){
+ const parent=history.state?.parent||'';
+ const link=links.find(a=>parent===a.hash||parent.startsWith(a.hash+'/'));
+ return link?{link,hash:parent}:{link:links[0],hash:'#overview'};
 }
-window.addEventListener('resize',()=>selectionMotion?.cancel());
+function selectSection(active){
+ for(const link of links)link.setAttribute('aria-current',String(link===active));
+}
 async function loadPage(){
  const tab=location.hash,version=pageVersion;
  const [path]=tab.split('?');
@@ -1747,9 +1795,10 @@ async function loadPage(){
   const target=auditTargetFromHash(tab);
   applyAuditTarget(target);
   const account=target.filter?state.accounts.find(item=>item.policy.id===target.filter)?.policy:null;
-  const heading=$('#audit h1');
-  heading.textContent=target.mode==='session'?t('{name} · 本次连接',{name:account.name}):target.mode==='account'?t('{name} · 用量',{name:account.name}):t('模型用量');
-  if(target.mode!=='global'&&account)heading.prepend(backLink(target.session?'#accounts/sessions/'+encodeURIComponent(account.id):'#accounts'));
+  const heading=$('#audit h1'),drillDown=target.mode!=='global'&&!!account;
+  heading.textContent=drillDown?(target.mode==='session'?t('{name} · 本次连接',{name:account.name}):t('{name} · 用量',{name:account.name})):t('模型用量');
+  $('#auditTitleBar').hidden=!drillDown;
+  if(drillDown)heading.prepend(backLink(target.session?'#accounts/sessions/'+encodeURIComponent(account.id):'#accounts'));
   if(target.mode==='session')await Promise.all([bills(),loadSessionSummary(account.id,target.session)]);
   else await bills();
  }
@@ -1760,10 +1809,11 @@ async function navigate(restoreY){
  for(const input of editor.querySelectorAll('input[type=password]'))input.value='';
  const tab=location.hash,version=++pageVersion;
  if(replacementTarget&&tab!=='#providers/edit/'+encodeURIComponent(replacementTarget.id))replacementTarget=null;
- const active=links.find(a=>a.hash===rootTab())||links[0];
- if(active.hash==='#devices')selected=bandIndex(tab);
+ const mgmt=rootTab()==='#management'&&(direct||demoMode);
+ const active=mgmt?managementOrigin().link:(links.find(a=>a.hash===rootTab())||links[0]);
+ if(!mgmt&&active.hash==='#devices')selected=bandIndex(tab);
  if(active.hash!=='#audit'){session='';filter='';auditDate='';auditMode='global'}
- const live=active.hash==='#devices'||(active.hash==='#overview'&&!((direct||demoMode)&&tab==='#management'));
+ const live=!mgmt&&(active.hash==='#devices'||active.hash==='#overview');
  if(!live){
   const current=$('main > div:not([hidden])');
   if(current)current.inert=true;
@@ -1782,8 +1832,7 @@ async function navigate(restoreY){
  if(detail.inert){editor.replaceChildren();detail.hidden=true;detail.inert=false}
  $(active.hash).inert=false;
  if(active.hash==='#devices'&&snapshot)render();
- enterPage(detail.hidden?$(active.hash):detail);
- if(detail.hidden)document.title=t(active.dataset.i18n||active.textContent)+' · Raytone Edge Router';window.scrollTo(0,typeof restoreY==='number'?restoreY:0);
+ if(detail.hidden)document.title=active.title+' · Raytone Edge Router';window.scrollTo(0,typeof restoreY==='number'?restoreY:0);
  if(live)refresh();
  if(live&&active.hash==='#overview')loadManagementStatus(version);
  if(active.hash==='#accounts')accountTimer=setInterval(()=>{if(!document.hidden&&!modal.open&&detail.hidden)act(loadPage)},5000);
@@ -1809,8 +1858,8 @@ async function managementPanel(change){
  toggle.setAttribute('aria-checked',String(enabled));
  panel.append(group(tag(ssid,enabled?(active?t('2.4 GHz · 已开启'):t('已启用，等待热点就绪')):t('已关闭')),toggle));
  panel.append(tag(t('管理员热点'),'http://192.168.9.1:18882/'),tag('LAN 5','http://192.168.8.1:18882/'));
- const parent=history.state?.parent;
- openPage(t('管理员热点'),links.some(link=>link.hash===parent?.split('/')[0])?parent:'#overview',panel);
+ const origin=managementOrigin();
+ openPage(t('管理员热点'),origin.hash,panel);
 }
 function start(){
  $('#preview').hidden=direct;

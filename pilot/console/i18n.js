@@ -17,7 +17,7 @@
   '在线终端':'Online clients',
   '设备列表':'Device list',
   '查看账号 {name}':'View account {name}',
-  '本地预览 · 示例数据':'Local preview · Sample data',
+  '示例数据':'Demo',
   '退出':'Log out',
   '管理员登录':'Admin login',
   'OpenWrt 管理员密码':'OpenWrt admin password',
@@ -64,7 +64,7 @@
   '添加第一个上游 Wi-Fi':'Add your first upstream Wi-Fi',
   '使用网线或仅用内网时可跳过。':'Skip if using Ethernet or a local network only.',
   '新建账号':'New account',
-  '账号与额度':'Accounts & quotas',
+  '{count} 个账号':'{count} accounts',
   '每日 00:00 重置 · 上海时间':'Resets daily at 00:00 · Shanghai time',
   'Agent 接入':'Agent setup',
   'API Key 使用个人 Wi-Fi 密码。':'Use your personal Wi-Fi password as the API key.',
@@ -241,7 +241,7 @@
   '{start} · 在线':'{start} · Online',
   '断开':'Disconnect',
   '断开本次连接？持有密码仍可重连。':'Disconnect this session? The password can reconnect.',
-  '最近 100 次连接 · 点击用量查看明细':'Last 100 connections · Select usage for details',
+  '最近 100 次连接':'Last 100 connections',
   '暂无个人密码接入记录':'No personal password sessions yet',
   '{name} · 连接记录':'{name} · Connection history',
   '{day} · 上海时间':'{day} · Shanghai time',
@@ -293,7 +293,7 @@
   '当前筛选范围内没有模型请求。':'No model requests in this filter.',
   '请先新建 Wi-Fi 账号并授权模型。':'Create a Wi-Fi account and authorize models first.',
   '用个人密码连接 Wi-Fi 后，在 Agent 发送一条消息，再刷新查看用量。':'Connect to Wi-Fi with the personal password, send a message from the Agent, then refresh.',
-  '已接入供应商':'Connected providers',
+  '接入步骤':'Setup steps',
   '{enabled} / {total} 家已启用':'{enabled} / {total} enabled',
   '管理账号授权':'Manage account access',
   '{count} 把密钥':'{count} keys',
@@ -317,7 +317,6 @@
   '已启用 {active} / {total}':'{active} / {total} enabled',
   '备用':'Backup',
   '首选':'Primary',
-  '更换':'Replace',
   '更换密钥 {mask}':'Replace key {mask}',
   '已添加 · 设置':'Added · Settings',
   '国际':'International',
@@ -336,8 +335,8 @@
   '＋ 自定义供应商':'+ Custom provider',
   '供应商 API Key':'Provider API key',
   '添加':'Add',
-  '至少保留一把启用的密钥。更换、停用或移除后，点击「保存供应商全部更改」生效。':'Keep at least one enabled key. Changes take effect after Save.',
-  '＋ 添加密钥':'+ Add key',
+  '至少保留一把启用的密钥。更改在保存后生效。':'Keep at least one enabled key. Changes take effect after saving.',
+  '添加密钥':'Add key',
   '使用示例 Key':'Use sample key',
   '示例供应商':'Sample provider',
   '仅供演示，请勿输入真实密钥。':'Demo only. Do not enter a real key.',
@@ -351,19 +350,18 @@
   '每家最多添加 64 把密钥。':'Up to 64 keys per provider.',
   '密钥变更尚未保存。点击「保存供应商全部更改」后生效。':'Key changes are not saved. Select Save to apply.',
   '密钥变更尚未保存。请拉取模型，选择后保存。':'Key changes are not saved. Fetch models, select, then save.',
-  '添加后会在这里显示脱敏密钥。拉取并选择模型后，点击「保存供应商全部更改」完成配置。':'Masked keys appear here after adding. Fetch and select models, then Save.',
+  '添加密钥后，拉取并选择模型，再保存更改。':'Add a key, fetch and select models, then save.',
   'API Key · {count} 把，{active} 把启用':'API keys · {count}, {active} enabled',
   '收起':'Collapse',
   '展开全部 {count} 把密钥':'Show all {count} keys',
   '点击查看完整密钥':'Click to reveal the full key',
   '复制完整密钥 {mask}':'Copy full key {mask}',
-  '更换密钥':'Replace key',
   '密钥尾号 {suffix}':'Key ending in {suffix}',
   '此密钥至少保留 1 个模型，或将它停用':'Keep at least one model for this key or disable it.',
   '显示 30 秒':'Show for 30 seconds',
   '立即隐藏':'Hide now',
   '复制完整密钥':'Copy full key',
-  '已复制完整密钥':'Full key copied',
+  '将完整密钥 {mask} 复制到剪贴板？其他应用可能读取明文。':'Copy the full key {mask} to the clipboard? Other apps may read the unmasked value.',
   '复制失败，请重试。':'Copy failed. Try again.',
   '无法读取密钥，请重试。':'Could not read the key. Try again.',
   '将清除 {count} 把草稿密钥、未添加的输入和拉取结果。':'This will clear draft keys ({count}), unadded key input and fetched models.',
@@ -423,7 +421,7 @@
   '拉取中…':'Fetching…',
   '刷新模型':'Refresh models',
   '{failed} 把密钥拉取失败，已保留原选择。请重试或停用失败的密钥。':'Model retrieval failed for {failed} of your API keys. Your previous selection was kept. Retry or disable the affected keys.',
-  '已拉取 {count} 个模型。选择模型后点击「保存供应商全部更改」，即可在「供应商与模型」中管理。':'Fetched {count} models. Select models and choose Save to manage them in Providers & models.',
+  '已拉取 {count} 个模型。选择后保存更改。':'Fetched {count} models. Select models and save.',
   '移除供应商':'Remove provider',
   '确认移除 {name} 和该供应商的密钥？':'Remove {name} and its keys?',
   '自定义供应商':'Custom provider',
@@ -493,12 +491,12 @@
   '已保存':'Saved',
   '已保存备用':'Saved backup',
   '当前选用，尚未连通':'Selected, not connected',
-  '先暂停中继，再点「设置」修改密码。':'Pause the relay, then open Settings to change the password.',
+  '先暂停中继，再点齿轮修改密码。':'Pause the relay, then select the gear to change the password.',
   '暂停中继':'Pause relay',
   '连接':'Connect',
   '断开此上游后，无线中继会暂停。':'Disconnecting this upstream pauses the wireless relay.',
   '断开后无线中继会暂停，现有上网连接将中断。':'Disconnecting pauses the wireless relay and interrupts the current internet connection.',
-  '当前尚未连通，暂停不会中断现有上游连接，但本机热点可能短暂重连。稍后可点「设置」修改密码。':'It is not connected yet, so pausing will not interrupt an upstream connection, but the local hotspot may briefly reconnect. Open Settings afterward to change the password.',
+  '当前尚未连通，暂停不会中断现有上游连接，但本机热点可能短暂重连。稍后可点齿轮修改密码。':'It is not connected yet, so pausing will not interrupt an upstream connection, but the local hotspot may briefly reconnect. Select the gear afterward to change the password.',
   '连接「{ssid}」会从「{current}」切换，现有上网连接将中断，本机热点可能短暂重连。':'Connecting to "{ssid}" switches from "{current}", interrupts the current internet connection, and may briefly reconnect the local hotspot.',
   '连接「{ssid}」会替换当前选用的「{current}」，本机热点可能短暂重连。':'Connecting to "{ssid}" replaces the selected "{current}" and may briefly reconnect the local hotspot.',
   '连接「{ssid}」后，本机热点可能短暂重连。':'Connecting to "{ssid}" may briefly reconnect the local hotspot.',
@@ -540,13 +538,14 @@
   '添加上游 Wi-Fi':'Add upstream Wi-Fi'
  };
  const singular={
+  '{count} 个账号':'{count} account',
   '移除并撤销 {count} 个账号的相关授权':'Remove and revoke listed grants for {count} account',
   '保存并撤销 {count} 个账号的相关授权':'Save and revoke listed grants for {count} account',
   '{count} Token':'{count} token',
   '剩余 {left} Token':'{left} token left',
   '{count} 个模型':'{count} model',
   '{count} 把密钥':'{count} key',
-  '已拉取 {count} 个模型。选择模型后点击「保存供应商全部更改」，即可在「供应商与模型」中管理。':'Fetched {count} model. Select it and choose Save to manage it in Providers & models.'
+  '已拉取 {count} 个模型。选择后保存更改。':'Fetched {count} model. Select it and save.'
  };
  function chooseLanguage(cookie,languages=[],language){
   const prefix=COOKIE+'=';
@@ -583,6 +582,7 @@
  }
  for(const element of document.querySelectorAll('[data-i18n-aria-label]')){
   element.setAttribute('aria-label',t(element.dataset.i18nAriaLabel));
+  if(element.matches('nav a'))element.title=element.getAttribute('aria-label');
  }
  document.title=t(document.querySelector('title').dataset.pageTitle)+' · Raytone Edge Router';
  const toggle=document.getElementById('language');

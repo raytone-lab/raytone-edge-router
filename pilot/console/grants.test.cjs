@@ -24,12 +24,43 @@ test('provider changes revoke only confirmed account routes',async t=>{
   await page.locator('.supplierInfo').first().click();
   for(const width of [320,390,1280]){
    await page.setViewportSize({width,height:844});
-   const caption=page.locator('.supplierKey .copyCaption>span:first-child').first();
-   assert.equal(await caption.innerText(),locale==='en'?'Copy full key':'复制完整密钥');
-   assert.ok(await caption.evaluate(el=>el.closest('.supplierKey').scrollWidth<=el.closest('.supplierKey').clientWidth));
+   const rows=page.locator('.supplierFold:not([inert]) .supplierKey');
+   for(const row of await rows.all()){
+    const mask=await row.locator('code').innerText();
+    const copy=row.getByRole('button',{name:(locale==='en'?'Copy full key ':'复制完整密钥 ')+mask});
+    assert.ok(await copy.isVisible());
+    assert.ok(await row.evaluate(el=>{
+     const [code,edit,copy]=['code','button:not(.copyAction)','.copyAction'].map(selector=>el.querySelector(selector).getBoundingClientRect());
+     const lineHeight=parseFloat(getComputedStyle(el.querySelector('code')).lineHeight);
+     return code.height<=lineHeight+1&&el.scrollWidth<=el.clientWidth&&code.right<=edit.left&&edit.right<=copy.left&&Math.abs(copy.top-edit.top)<1&&(innerWidth>1000||[copy,edit].every(box=>box.width>=48&&box.height>=48));
+    }));
+   }
   }
   await page.setViewportSize({width:390,height:844});
   const initial=await api();
+  const pool=initial.keyPools['rb-deepseek'].rows;
+  const enabled=pool.filter(key=>!key.off).length;
+  assert.ok((await page.locator('.supplierFold:not([inert]) .supplierDetails').innerText()).includes(`${enabled} / ${pool.length}`));
+  const copy=page.locator('.supplierKey .copyAction').first();
+  const reads=[];
+  page.on('request',req=>{if(req.method()==='POST'&&req.postDataJSON()?.action==='reveal-provider')reads.push(req.postDataJSON().provider.ref)});
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:value=>{window.copied=value}}}));
+  for(const choice of ['cancel','ok']){
+   await copy.click();
+   await page.locator('#confirmation').waitFor();
+   assert.ok((await page.locator('#question').innerText()).includes(await page.locator('.supplierKey code').first().innerText()));
+   assert.deepEqual(reads,[]);
+   await page.locator('#confirmation [value='+choice+']').click();
+  }
+  await page.locator('.supplierKey .copied').first().waitFor();
+  assert.equal(reads.length,1);
+  assert.equal(await page.evaluate(()=>window.copied),'demo-'+reads[0]);
+  const second=page.locator('.supplierKey').nth(1);
+  await second.locator('.copyAction').click();
+  await second.locator('.copied').waitFor();
+  assert.equal(reads.length,2);
+  assert.notEqual(reads[1],reads[0]);
+  assert.equal(await page.evaluate(()=>window.copied),'demo-'+reads[1]);
   for(const enabled of [false,true]){
    await toggle.click();
    await page.locator(`.supplier .switch[aria-checked="${enabled}"]`).first().waitFor();

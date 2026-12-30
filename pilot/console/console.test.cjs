@@ -72,7 +72,7 @@ async function readBody(request) {
 }
 
 function serveFile(response, pathname) {
-  const names = { '/': 'index.html', '/app.css': 'app.css', '/i18n.js': 'i18n.js', '/app.js': 'app.js', '/uplinks.js': 'uplinks.js' };
+  const names = { '/': 'index.html', '/tokens.css': 'tokens.css', '/app.css': 'app.css', '/i18n.js': 'i18n.js', '/app.js': 'app.js', '/uplinks.js': 'uplinks.js' };
   let file = names[pathname];
   if (!file && pathname.startsWith('/logos/')) file = pathname.slice(1);
   if (!file || file.includes('..')) { response.writeHead(404).end(); return; }
@@ -263,10 +263,10 @@ test('uplink status separates preference, selection, connection and server runni
       const row = view.page.locator('.relayRow').first();
       assert.equal((await row.locator('.badge').textContent()).trim(), scenario.badge, scenario.name);
       assert.equal((await row.locator('.actions button').first().textContent()).trim(), scenario.button, scenario.name);
-      assert.equal(await view.page.locator('.relayRow .actions button', { hasText: '设置' }).count(), scenario.settings, scenario.name);
+      assert.equal(await view.page.locator('.relayRow .actions').getByRole('button', { name: /^设置 · / }).count(), scenario.settings, scenario.name);
       if (scenario.name === 'selected not connected') {
         assert.ok((await row.textContent()).includes('先暂停中继'));
-        const settings = await view.page.locator('.relayRow .actions button', { hasText: '设置' }).count();
+        const settings = await view.page.locator('.relayRow .actions').getByRole('button', { name: /^设置 · / }).count();
         assert.equal(settings, 0);
       }
       assertClean(view.errors);
@@ -292,7 +292,7 @@ test('manual pause and auto preference use server state and explicit confirmatio
     await view.page.locator('#confirmation button[value=ok]').click();
     await waitText(view.page, '#relaySummary', '无线中继已暂停');
     assert.equal(app.requests.filter(item => item.path === '/api/uplinks' && item.body.action === 'disconnect').length, 1);
-    assert.equal(await view.page.locator('.relayRow .actions button', { hasText: '设置' }).count(), 1);
+    assert.equal(await view.page.locator('.relayRow .actions').getByRole('button', { name: /^设置 · / }).count(), 1);
     await view.page.locator('#relayAuto').click();
     await waitText(view.page, '#relaySummary', '自动切换已关闭');
     assert.equal(await view.page.locator('#relayAuto').getAttribute('aria-checked'), 'false');
@@ -314,7 +314,7 @@ test('admin hotspot has a fixed header entry, real status and existing close war
     const link = view.page.locator('#adminHotspotLink');
     assert.equal(await link.isVisible(), true);
     assert.equal(await link.getAttribute('href'), '#management');
-    assert.equal((await link.textContent()).trim(), '管理员热点');
+    assert.equal(await link.getAttribute('aria-label'), '管理员热点');
     const overview = view.page.locator('.networkList');
     assert.ok((await overview.textContent()).includes('无线中继'));
     assert.equal(await overview.locator('#relayEntry').getAttribute('href'), '#uplinks');
@@ -595,7 +595,7 @@ test('scan picker distinguishes empty bands and searches and form labels match s
     scan: {
       radio1: [
         { ssid: 'Studio-5G', radio: 'radio1', channel: '36', encryption: 'sae-mixed', signal: -39, supported: true },
-        { ssid: 'OpenNet', radio: 'radio1', channel: '44', encryption: '', signal: -50, supported: false },
+        { ssid: 'OpenNet', radio: 'radio1', channel: '44', encryption: '', supported: false },
         { ssid: 'Guest-5G', radio: 'radio1', channel: '149', encryption: 'psk2', signal: -60, supported: true }
       ],
       radio0: []
@@ -610,6 +610,11 @@ test('scan picker distinguishes empty bands and searches and form labels match s
     assert.equal(await view.page.locator('.relayChoice', { hasText: 'Studio-5G' }).isDisabled(), true);
     assert.equal(await view.page.locator('.relayChoice', { hasText: 'OpenNet' }).isDisabled(), true);
     assert.equal(await view.page.locator('.relayChoice', { hasText: 'Guest-5G' }).isDisabled(), false);
+    for (const {ssid, signal} of scanWorld.scan.radio1) {
+      const reading = view.page.locator('.relayChoice', {hasText: ssid}).locator('.signalReading');
+      assert.equal(await reading.innerText(), signal == null ? '—' : signal+' dBm');
+      assert.equal(await reading.locator('.signal .on').count(), signal == null ? 0 : signal === -39 ? 4 : 3);
+    }
     const search = view.page.locator('#editor input[type=search]');
     await search.fill('zzzz');
     await waitText(view.page, '.relayEmptyResult', '5 GHz 下没有匹配项');
@@ -695,6 +700,8 @@ test('device rows link each owner name and keep the correct connection scope', a
       await rows.nth(2).waitFor();
       for (const width of [320, 390, 770, 1248]) {
         await view.page.setViewportSize({ width, height: 840 });
+        const tops = await view.page.locator('.cards button b').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
+        assert.ok(Math.max(...tops)-Math.min(...tops)<1, lang+' hotspot counts at '+width);
         assert.equal(await rows.nth(2).locator('a,button').count(), 0);
         for (const [i, item] of devices.slice(0, 2).entries()) {
           const cell = rows.nth(i).locator('td').nth(1);
@@ -702,7 +709,17 @@ test('device rows link each owner name and keep the correct connection scope', a
           assert.equal(await name.count(), 1);
           assert.equal(await name.innerText(), item.ownerName);
           assert.equal(await name.getAttribute('href'), '#accounts/models/' + item.owner);
-          assert.equal(await cell.locator('button').innerText(), lang === 'en' ? (i ? 'Connection history' : 'View connection') : (i ? '查看连接记录' : '查看本次连接'));
+          const action = lang === 'en' ? (i ? 'Connection history' : 'View connection') : (i ? '查看连接记录' : '查看本次连接');
+          const link = rows.nth(i).getByRole('link', { name: item.name + ' · ' + action });
+          assert.equal(await link.getAttribute('href'), '#accounts/sessions/' + item.owner + (item.session ? '/' + item.session + '/' + item.id : ''));
+          const hits = await rows.nth(i).evaluate(row => {
+            const hit = el => {
+              const r = el.getBoundingClientRect();
+              return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('a')?.hash;
+            };
+            return [hit(row.cells[2]),hit(row.cells[1].querySelector('a'))];
+          });
+          assert.deepEqual(hits,[await link.getAttribute('href'),await name.getAttribute('href')]);
           assert.ok(await cell.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
         }
       }
@@ -779,7 +796,8 @@ test('navigation fits every language, entry, width, focus and language switch', 
         const hash = hashes[index];
         const view = await openApp(app, { lang, hash, auth: 'ok' });
         try {
-          assert.deepEqual((await view.page.locator('nav a').allTextContents()).map(text => text.trim()), labels[lang], lang + ' ' + hash);
+          await view.page.waitForSelector('nav a[aria-current="true"]');
+          assert.deepEqual(await view.page.locator('nav a').evaluateAll(nodes => nodes.map(el => el.getAttribute('aria-label'))), labels[lang], lang + ' ' + hash);
           for (const width of widths) {
             await view.page.setViewportSize({ width, height: 900 });
             const measured = await view.page.evaluate(expectedTitle => {
@@ -788,17 +806,26 @@ test('navigation fits every language, entry, width, focus and language switch', 
               const box = active.getBoundingClientRect();
               const navBox = nav.getBoundingClientRect();
               const pane = document.querySelector('main > div:not([hidden])');
-              const heading = (pane?.id === 'overview' ? document.querySelector('#overview .hero h1') : pane?.querySelector('h1'));
+              const heading = pane?.querySelector('h1');
               const headingBox = heading?.getBoundingClientRect();
               active.focus();
               return {
                 navOverflow: nav.scrollWidth > nav.clientWidth + 1,
                 docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-                activeText: active.textContent.trim(),
+                activeText: active.getAttribute('aria-label'),
+                headerFits: document.querySelector('header').offsetHeight<=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--header-height'))+1,
+                usableIcons: [...nav.querySelectorAll('a')].every(link => {
+                  const r=link.getBoundingClientRect();
+                  return r.width>=48 && r.height>=48 && (innerWidth>1000 ? r.left===box.left : r.top===box.top) && link.title===link.getAttribute('aria-label') && !link.innerText.trim() && link.querySelector('svg').getBoundingClientRect().width>0;
+                }),
                 activeInside: box.left >= navBox.left - 1 && box.right <= navBox.right + 1 && box.top >= navBox.top - 1 && box.bottom <= navBox.bottom + 1,
                 activeClipped: active.scrollWidth > active.clientWidth + 1,
                 title: document.title,
-                headingVisible: !!headingBox && headingBox.width > 0 && headingBox.left >= -1 && headingBox.right <= innerWidth + 1,
+                headingHidden: !!headingBox && headingBox.width <= 2 && headingBox.height <= 2,
+                headingText: heading?.textContent.trim(),
+                headingAlign: heading ? getComputedStyle(heading).textAlign : '',
+                visibleH1: pane ? [...pane.querySelectorAll('h1')].filter(node => { const r = node.getBoundingClientRect(); return r.width > 2 && r.height > 2; }).length : 0,
+                heroModel: document.querySelector('#overview .heroModel')?.textContent.trim(),
                 focused: document.activeElement === active && active.tabIndex >= 0,
                 expectedTitle
               };
@@ -806,10 +833,16 @@ test('navigation fits every language, entry, width, focus and language switch', 
             assert.equal(measured.navOverflow, false, `${lang} ${hash} nav overflow at ${width}`);
             assert.equal(measured.docOverflow, false, `${lang} ${hash} document overflow at ${width}`);
             assert.equal(measured.activeText, labels[lang][index], `${lang} ${hash} at ${width}`);
+            assert.equal(measured.headerFits, true, `${lang} ${hash} wrapped header at ${width}`);
+            assert.equal(measured.usableIcons, true, `${lang} ${hash} icon geometry at ${width}`);
             assert.equal(measured.activeInside, true, `${lang} ${hash} active outside nav at ${width}`);
             assert.equal(measured.activeClipped, false, `${lang} ${hash} active clipped at ${width}`);
             assert.ok(measured.title.includes(labels[lang][index]), `${lang} ${hash} title at ${width}`);
-            assert.equal(measured.headingVisible, true, `${lang} ${hash} heading hidden at ${width}`);
+            assert.equal(measured.headingHidden, true, `${lang} ${hash} root h1 must not render visibly at ${width}`);
+            assert.equal(measured.headingText, labels[lang][index], `${lang} ${hash} h1 text at ${width}`);
+            assert.notEqual(measured.headingAlign, 'center', `${lang} ${hash} h1 centered at ${width}`);
+            assert.equal(measured.visibleH1, 0, `${lang} ${hash} visible h1 count at ${width}`);
+            if (hash === '#overview') assert.equal(measured.heroModel, 'AX6000', `${lang} device model subtitle at ${width}`);
             assert.equal(measured.focused, true, `${lang} ${hash} focus at ${width}`);
           }
           assertClean(view.errors);
@@ -823,7 +856,7 @@ test('navigation fits every language, entry, width, focus and language switch', 
       const view = await openApp(app, { lang: 'zh-CN', hash, auth: 'ok', viewport: { width: 768, height: 900 } });
       try {
         await Promise.all([view.page.waitForEvent('load'), view.page.locator('#language').click()]);
-        await view.page.waitForFunction(expected => document.querySelector('nav a[aria-current="true"]')?.textContent.trim() === expected, labels.en[index]);
+        await view.page.waitForFunction(expected => document.querySelector('nav a[aria-current="true"]')?.getAttribute('aria-label') === expected, labels.en[index]);
         const measured = await view.page.evaluate(() => {
           const nav = document.querySelector('main nav');
           const active = nav.querySelector('[aria-current="true"]');
@@ -850,6 +883,111 @@ test('navigation fits every language, entry, width, focus and language switch', 
   } finally {
     await app.close();
   }
+});
+
+test('admin hotspot detail keeps nav highlight aligned with back target and origin', async () => {
+  const app = await startApp(makeWorld());
+  try {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const view = await openApp(app, { hash: '#overview', auth: 'ok', viewport });
+      try {
+        await view.page.waitForSelector('nav a[aria-current="true"]');
+        for (const origin of ['#devices', '#accounts', '#providers', '#uplinks', '#overview']) {
+          await view.page.locator(`nav a[href="${origin}"]`).click();
+          await view.page.waitForFunction(hash => location.hash === hash && !document.querySelector(hash).hidden, origin);
+          await view.page.locator('#adminHotspotLink').click();
+          await view.page.waitForFunction(() => location.hash === '#management' && !document.querySelector('#detail').hidden && !!document.querySelector('.adminPanel'));
+          const opened = await view.page.evaluate(() => ({
+            current: document.querySelector('nav a[aria-current="true"]').getAttribute('href'),
+            back: document.querySelector('#detail .backLink').getAttribute('href')
+          }));
+          assert.deepEqual(opened, { current: origin, back: origin }, `management from ${origin} at ${viewport.width}`);
+          await view.page.locator('#detail .backLink').click();
+          await view.page.waitForFunction(hash => location.hash === hash && document.querySelector('#detail').hidden && !document.querySelector(hash).hidden, origin);
+          const backState = await view.page.evaluate(() => ({
+            current: document.querySelector('nav a[aria-current="true"]').getAttribute('href'),
+            hash: location.hash
+          }));
+          assert.deepEqual(backState, { current: origin, hash: origin });
+        }
+        assertClean(view.errors);
+      } finally {
+        await view.context.close();
+      }
+    }
+    const direct = await openApp(app, { hash: '#management', auth: 'ok', viewport: { width: 1440, height: 900 } });
+    try {
+      await direct.page.waitForFunction(() => !document.querySelector('#detail').hidden && !!document.querySelector('.adminPanel'));
+      const initial = await direct.page.evaluate(() => ({
+        current: document.querySelector('nav a[aria-current="true"]').getAttribute('href'),
+        back: document.querySelector('#detail .backLink').getAttribute('href')
+      }));
+      assert.deepEqual(initial, { current: '#overview', back: '#overview' });
+      await direct.page.locator('#detail .backLink').click();
+      await direct.page.waitForFunction(() => location.hash === '#overview' && document.querySelector('#detail').hidden && !document.querySelector('#overview').hidden);
+      assert.equal(await direct.page.locator('nav a[aria-current="true"]').getAttribute('href'), '#overview');
+      assertClean(direct.errors);
+    } finally {
+      await direct.context.close();
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('phone and management card templates keep spacing tokens, label grouping and status hierarchy', () => {
+  const tokensRaw = fs.readFileSync(path.join(__dirname, 'tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokens = {};
+  for (const m of tokensRaw.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;}]+)/g)) tokens[m[1]] = m[2].trim();
+  const px = value => {
+    const v = value.trim();
+    const m = v.match(/^var\((--[a-z0-9-]+)\)$/) || v.match(/^([0-9.]+)px$/);
+    assert.ok(m, 'px token value: ' + value);
+    return v.startsWith('var(') ? parseFloat(tokens[m[1]]) : parseFloat(m[1]);
+  };
+  const ruleBody = (css, selector) => {
+    const m = css.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\{([^}]*)\\}'));
+    assert.ok(m, 'rule exists: ' + selector);
+    return m[1];
+  };
+  const assertSpacingTokens = css => {
+    for (const m of css.matchAll(/(?<![a-z-])(?:padding|margin)(?:-(?:top|bottom|left|right))?\s*:\s*([^;}]+)/g)) {
+      for (const part of m[1].trim().split(/\s+/)) assert.ok(part === '0' || part === 'auto' || part.startsWith('var(--spacing-'), `non-token spacing ${part} in ${m[1]}`);
+    }
+  };
+
+  const mgmtSource = fs.readFileSync(path.join(__dirname, '..', 'management_card.py'), 'utf8');
+  const lines = mgmtSource.split('\n');
+  const styleIdx = lines.findIndex(l => l.includes('<style>{tokens}'));
+  assert.ok(styleIdx >= 0, 'management card style marker');
+  const rawCss = lines[styleIdx + 1].split('</style>')[0];
+  const css = rawCss.replace(/\{\{/g, '{').replace(/\}\}/g, '}');
+  assert.equal(css.split('{').length, css.split('}').length);
+  assertSpacingTokens(css);
+  const small = ruleBody(css, 'small');
+  assert.ok(small.includes('font-size:var(--font-size-label-sm)') && small.includes('line-height:var(--line-height-label-sm)'));
+  assert.ok(px('var(--font-size-label-sm)') >= 12);
+  const smallMargin = small.match(/margin\s*:\s*([^;}]+)/)[1].trim().split(/\s+/);
+  const topGap = px(smallMargin[0]), bottomGap = px(smallMargin[2]);
+  assert.ok(topGap > bottomGap && bottomGap * 2 <= topGap, `label grouping gaps ${topGap}/${bottomGap}`);
+  const mobileCss = css.slice(css.indexOf('@media(max-width:672px)'));
+  const imgMargin = ruleBody(mobileCss, 'img').match(/margin\s*:\s*([^;}]+)/)[1].trim().split(/\s+/)[0];
+  const secPad = ruleBody(css, 'section').match(/padding\s*:\s*([^;}]+)/)[1].trim().split(/\s+/)[0];
+  assert.equal(px(imgMargin), px(secPad), 'mobile QR top gap equals section bottom padding');
+  assert.ok(css.includes('.brandDot') && mgmtSource.includes('<span class="brandDot" aria-hidden="true"></span>'));
+  assert.ok(ruleBody(css, '.brandDot').includes('background:var(--color-brand-gold)'));
+  for (const legacy of ['5vw', 'padding:5%', 'padding:18px', 'gap:20px', 'margin:6px 0', 'line-height:1.7', 'border-top:6px']) assert.ok(!css.includes(legacy), legacy);
+
+  const cardHtml = fs.readFileSync(path.join(__dirname, '..', 'card.html'), 'utf8');
+  const design = fs.readFileSync(path.join(__dirname, '..', '..', 'DESIGN.md'), 'utf8');
+  const ownStyle = cardHtml.slice(cardHtml.indexOf('<style>') + 7, cardHtml.indexOf('</style>')).replace('@TOKENS@', '');
+  assert.ok(design.includes('最大宽度 720px'));
+  assert.ok(ruleBody(ownStyle, 'main').includes('max-width:720px'));
+  assertSpacingTokens(ownStyle);
+  const script = cardHtml.slice(cardHtml.indexOf('<script>'));
+  assert.ok(script.includes("document.querySelector('h1').textContent = '入网卡已过期'"));
+  assert.ok(!script.includes("querySelector('main').textContent ="));
+  assert.ok(script.includes('cards.remove()'));
 });
 
 test('fast navigation shares the same hotspot read, serializes different relay reads and recovers from failed reads', async t => {
@@ -890,4 +1028,107 @@ test('fast navigation shares the same hotspot read, serializes different relay r
   });
   assert.deepEqual(observed, { same: ['/api/management'], mixed: ['/api/uplinks', '/api/management'], peak: 1, recovered: true });
   assertClean(view.errors);
+});
+
+test('relay and admin hotspot icons carry bidirectional arrow and wifi lock geometry', async t => {
+  const app = await startApp(makeWorld());
+  t.after(() => app.close());
+  const view = await openApp(app, { hash: '#overview', auth: 'ok', viewport: { width: 1440, height: 900 } });
+  t.after(() => view.context.close());
+  await view.page.waitForSelector('nav a[aria-current="true"]');
+  await view.page.waitForFunction(() => !!document.querySelector('#adminHotspotLink svg path'));
+  const geometry = await view.page.evaluate(() => {
+    const sym = (path, map) => {
+      let match = 0, total = 0;
+      const hit = (x, y) => path.isPointInStroke(new DOMPoint(x, y));
+      for (let x = 1; x <= 23; x += 0.4) for (let y = 1; y <= 23; y += 0.4) {
+        const [nx, ny] = map(x, y);
+        const a = hit(x, y), b = hit(nx, ny);
+        if (a || b) { total++; if (a === b) match++; }
+      }
+      return total ? match / total : 0;
+    };
+    const relay = document.querySelector('nav a[href="#uplinks"] svg path');
+    const admin = document.querySelector('#adminHotspotLink svg path');
+    const hit = (x, y) => admin.isPointInStroke(new DOMPoint(x, y));
+    return {
+      relayRotSym: sym(relay, (x, y) => [24 - x, 24 - y]),
+      adminMirrorSym: sym(admin, (x, y) => [24 - x, y]),
+      lockBody: hit(7, 18.25) && hit(17, 18.25) && hit(12, 21) && !hit(12, 18.25),
+      wifiArcsAbove: hit(12, 3.59) && hit(12, 8.52) && !hit(12, 10.3),
+      distinctIcons: new Set([...document.querySelectorAll('main nav a svg path')].map(p => p.getAttribute('d'))).size,
+      navCount: document.querySelectorAll('main nav a').length
+    };
+  });
+  assert.ok(geometry.relayRotSym > 0.98, 'relay icon must have bidirectional arrow symmetry: ' + geometry.relayRotSym);
+  assert.ok(geometry.adminMirrorSym > 0.98, 'admin hotspot icon must be symmetric (no asymmetric checkmark): ' + geometry.adminMirrorSym);
+  assert.equal(geometry.lockBody, true, 'admin hotspot icon must draw hollow padlock body');
+  assert.equal(geometry.wifiArcsAbove, true, 'admin hotspot icon must draw separated wifi arcs above lock');
+  assert.equal(geometry.distinctIcons, geometry.navCount);
+  assertClean(view.errors);
+});
+
+test('onboarding card countdown pill follows wait, ready, urgent and expired semantics', async t => {
+  const cardSource = fs.readFileSync(path.join(__dirname, '..', 'card.html'), 'utf8');
+  const tokens = fs.readFileSync(path.join(__dirname, 'tokens.css'), 'utf8');
+  const html = cardSource
+    .replace('@TOKENS@', tokens)
+    .replace(/@QR_[AB]@/g, '')
+    .replace(/@KEY_[AB]@/g, 'demo-key')
+    .replace("const expires = Number('@EXPIRES@')", 'let expires = Date.now() + 400000');
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  await page.addInitScript(() => { window.setTimeout = () => 0; });
+
+  const expected = t => t > 295
+    ? { state: 'wait', prefix: '请等', color: 'rgb(41, 83, 151)', bg: 'rgb(232, 239, 251)', cards: false }
+    : t <= 60
+      ? { state: 'urgent', prefix: '剩余', color: 'rgb(134, 87, 9)', bg: 'rgb(255, 248, 234)', cards: true }
+      : { state: 'ready', prefix: '剩余', color: 'rgb(8, 114, 78)', bg: 'rgb(223, 246, 237)', cards: true };
+
+  const samples = [...new Set([300, 299, 296, 295, 294, 120, 61, 60, 59, 25, 1, ...Array.from({ length: 24 }, (_, i) => (i * 7919) % 330 + 1)])].sort((a, b) => b - a);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('about:blank');
+    await page.setContent(html);
+    for (const seconds of samples) {
+      const actual = await page.evaluate(rem => {
+        expires = Date.now() + rem * 1000;
+        update();
+        const clock = document.querySelector('time'), cs = getComputedStyle(clock);
+        const cardsEl = document.querySelector('section');
+        return {
+          state: clock.dataset.state,
+          text: clock.textContent,
+          color: cs.color,
+          bg: cs.backgroundColor,
+          cardsVisible: !cardsEl.hidden && cardsEl.style.visibility === 'visible',
+          overflow: document.documentElement.scrollWidth > innerWidth
+        };
+      }, seconds);
+      const want = expected(seconds);
+      assert.equal(actual.state, want.state, `state at ${seconds}s`);
+      assert.equal(actual.text.startsWith(want.prefix), true, `text at ${seconds}s: ${actual.text}`);
+      assert.equal(actual.color, want.color, `color at ${seconds}s`);
+      assert.equal(actual.bg, want.bg, `bg at ${seconds}s`);
+      assert.equal(actual.cardsVisible, want.cards, `cards visibility at ${seconds}s`);
+      assert.equal(actual.overflow, false, `no horizontal overflow at ${seconds}s / ${width}px`);
+    }
+  }
+  for (const seconds of [0, -1, -60]) {
+    await page.goto('about:blank');
+    await page.setContent(html);
+    const expired = await page.evaluate(rem => {
+      expires = Date.now() + rem * 1000;
+      update();
+      return {
+        header: !!document.querySelector('header'),
+        cards: !!document.querySelector('main section'),
+        footer: !!document.querySelector('footer'),
+        h1: document.querySelector('h1')?.textContent,
+        fontSize: getComputedStyle(document.querySelector('h1')).fontSize
+      };
+    }, seconds);
+    assert.deepEqual(expired, { header: false, cards: false, footer: false, h1: '入网卡已过期', fontSize: '28px' }, `expired at ${seconds}s`);
+  }
 });

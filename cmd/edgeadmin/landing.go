@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/raytone-lab/raytone-edge-router/internal/agentapi"
 	"github.com/raytone-lab/raytone-edge-router/pilot/console"
@@ -26,12 +27,21 @@ var userTemplate string
 
 var landing = newLandingTemplate()
 
+var designTokens = func() template.CSS {
+	data, err := console.Assets.ReadFile("tokens.css")
+	if err != nil {
+		panic(err)
+	}
+	return template.CSS(data)
+}()
+
 func newLandingTemplate() *template.Template {
 	page := template.Must(template.New("landing").Funcs(template.FuncMap{
 		"number":           number,
 		"routerLimit":      func() int { return agentapi.MaxConcurrent },
 		"deviceLimit":      func() int { return agentapi.MaxConcurrentPerDevice },
 		"windowsPublisher": func() string { return windowsSetupPublisher },
+		"tokens":           func() template.CSS { return designTokens },
 	}).Parse(userTemplate))
 	for _, name := range []string{"raytone-international", "deepseek-color", "zhipu-color", "kimi-color", "qwen-color", "openai", "anthropic"} {
 		data, err := console.Assets.ReadFile("logos/" + name + ".svg")
@@ -83,6 +93,18 @@ func (m modelRow) Mark() string {
 		return "qwen"
 	}
 	return ""
+}
+
+func (m modelRow) Initial() string {
+	id := m.ID
+	if i := strings.LastIndexByte(id, '/'); i >= 0 {
+		id = id[i+1:]
+	}
+	r, size := utf8.DecodeRuneInString(id)
+	if size == 0 {
+		return "?"
+	}
+	return strings.ToUpper(string(r))
 }
 
 type userPage struct {

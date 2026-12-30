@@ -5,285 +5,305 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{$.T "我的模型 · Raytone Edge Router" "My models · Raytone Edge Router"}}</title>
 <style nonce="{{.Nonce}}">
-:root{font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;color:#1d2028;--edge:#263d6314;--muted:#606a7d;--navy:#182649;--gold:#dfae39;--control:42px;background:#f1f4fa;font-variant-numeric:tabular-nums}
+{{tokens}}
+:root{font:var(--font-size-body-01)/var(--line-height-body-01) var(--font-sans);color:var(--color-text-primary);--edge:var(--color-border-subtle);--muted:var(--color-text-secondary);--navy:var(--color-brand-navy);--gold:var(--color-brand-gold);background:var(--color-bg-layer);font-variant-numeric:tabular-nums;scroll-padding-top:var(--spacing-11)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body,h1,h2,p{margin:0}
-body{min-height:100vh;background:linear-gradient(145deg,#faf5ef 0%,#f0f5fd 40%,#edf2fa 62%,#f7f8fb) fixed}
-.wrap{width:min(1080px,94%);margin:auto}
-.line,.brand,.context,h2,.search,.action,.primary,.os-option,.command,.modal-actions,.copy-icon{display:flex;align-items:center;gap:10px}
+strong{font-weight:var(--font-weight-semibold)}
+small{font-size:var(--font-size-label-sm);line-height:var(--line-height-label-sm)}
+.wrap{width:min(1080px,100% - 2 * var(--spacing-06));margin:auto}
+.line,.brand,.context,.catalog-head h2,.search,.primary,.os-option,.command,.modal-actions{display:flex;align-items:center;gap:var(--spacing-03)}
 .line,.command{justify-content:space-between}
-header{position:sticky;top:0;z-index:10;background:#f8fafff5;border-bottom:1px solid var(--edge)}
+header{position:sticky;top:0;z-index:10;background:var(--color-bg-layer);border-bottom:1px solid var(--edge)}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- header{background:#ffffff99;-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
+ header{background:var(--color-bg-header-blur);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
 }
 header .wrap{min-height:56px}
 .brand{color:#162547;font-weight:600;white-space:nowrap}
 .brand svg{display:block;width:102px;padding-right:10px;border-right:1px solid #18264930;box-sizing:content-box}
-.context,.note,.sub,.key,.protocol,.stats div>span,.usage,.security{color:var(--muted);font-size:12px}
-.context{gap:6px;font-weight:500}
+.context,.note,.sub,.key,.protocol,.stats div>span,.usage,.security{color:var(--muted);font-size:var(--font-size-label-sm)}
+.context{gap:var(--spacing-02);font-weight:var(--font-weight-regular)}
 .header-tools{display:flex;align-items:center;gap:10px;min-width:0}
-.icon{width:18px;height:18px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;flex:none}
-.context .icon,.search .icon,.primary .icon,.copy-icon .icon{width:16px;height:16px}
-main.wrap{padding:42px 0 68px}
-h1{font-size:23px;font-weight:650;letter-spacing:-.6px}
-h2{color:var(--navy);font-size:15px;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.tile{width:28px;height:28px;stroke-width:1.65;color:white;padding:5px;border-radius:7px;background:linear-gradient(#ffffff38,#0000000d),var(--tile,#788698);box-shadow:inset 0 1px 1px #ffffff80,0 1px 2px #263d6326}
-.purple{--tile:#9674d8}.blue{--tile:#4595ee}.indigo{--tile:#6675d8}
+.icon{width:var(--size-icon-md);height:var(--size-icon-md);stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex:none;pointer-events:none}
+.context .icon,.search .icon,.security .icon,.file-info .icon,.primary:not(.mobile-try) .icon{width:var(--size-icon-sm);height:var(--size-icon-sm)}
+main.wrap{padding:var(--spacing-08) 0 var(--spacing-10)}
+h1{font-size:var(--font-size-heading-04);line-height:var(--line-height-heading-04);font-weight:var(--font-weight-semibold);letter-spacing:var(--letter-spacing-heading-04)}
+h2{color:var(--navy);font-size:var(--font-size-heading-02);line-height:var(--line-height-heading-02);font-weight:var(--font-weight-semibold);letter-spacing:var(--letter-spacing-heading-02);min-width:0;overflow-wrap:anywhere}
 button,input{font:inherit;color:inherit}
 button,a{cursor:pointer;-webkit-tap-highlight-color:transparent}
-button{border:1px solid #dae1ed;background:white;color:var(--navy);font-size:13px;font-weight:550;border-radius:9px;padding:7px 15px}
-.language{font-size:12px;font-weight:550;line-height:1.3;padding:5px 10px;border-radius:8px;white-space:nowrap;flex:none}
+button{border:1px solid var(--color-border-strong);background:var(--color-bg-layer);color:var(--navy);font-size:var(--font-size-label-02);line-height:var(--line-height-label-02);font-weight:var(--font-weight-semibold);border-radius:var(--radius-08);padding:var(--spacing-02) var(--spacing-04)}
+.language{font-size:var(--font-size-label-sm);font-weight:var(--font-weight-semibold);line-height:var(--line-height-label-sm);padding:var(--spacing-03);background:transparent;border:0;white-space:nowrap;flex:none}
 a{color:var(--navy)}
-button:focus-visible,a:focus-visible,.search:focus-within{outline:2px solid #6598ed;outline-offset:2px}
-.primary{justify-content:center;gap:7px;text-decoration:none;font-size:13px;font-weight:550;border:1px solid transparent;background:var(--navy);color:white;border-radius:9px;padding:7px 15px;box-shadow:0 2px 4px #18264916}
-.top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-.title{grid-column:1/-1;min-height:40px;margin-bottom:2px}
+button:focus-visible,a:focus-visible,summary:focus-visible,.search:focus-within{outline:2px solid var(--color-focus);outline-offset:2px}
+.primary{justify-content:center;text-decoration:none;font-size:var(--font-size-label-02);font-weight:var(--font-weight-semibold);border:0;background:var(--navy);color:var(--color-text-inverse);border-radius:var(--radius-08);padding:var(--spacing-03) var(--spacing-05);min-height:var(--size-height-md)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--spacing-07) var(--spacing-08)}
+.title{grid-column:1/-1;min-height:var(--size-height-md)}
 .mobile-actions{display:none}
-section{min-width:0;padding:20px 24px;background:#ffffffbf;border:1px solid var(--edge);border-radius:14px;box-shadow:inset 0 1px #fff,0 2px 5px #1e376003}
-.sub{flex:none}
-.usage{--fill:var(--gold);margin-top:18px;font-size:13px}
-.tokenSwitch{font-size:12px;font-weight:500;color:#455777;border:0;background:none;padding:3px 6px;margin-right:-6px}
-.usage.low{--fill:#d25a32}
-.usage .line{align-items:baseline;flex-wrap:wrap;gap:2px 10px}
-.usage strong{font-size:32px;line-height:1.35;color:var(--navy);letter-spacing:-.7px;font-weight:620;overflow-wrap:anywhere}
-.percent{margin-left:auto;color:var(--navy);font-size:16px;font-weight:600}
-.usage.low .percent,.usage.low strong{color:#b6441f}
-progress{display:block;appearance:none;-webkit-appearance:none;border:0;width:100%;height:6px;margin-top:8px;border-radius:6px;overflow:hidden;background:#e7ebf3;color:var(--fill)}
+section{min-width:0}
+.summary>.line,.catalog-head h2{flex-wrap:wrap;row-gap:var(--spacing-01)}
+.sub{max-width:100%}
+.usage{--fill:var(--gold);margin-top:var(--spacing-06);font-size:var(--font-size-body-01)}
+.tokenSwitch{font-size:var(--font-size-label-sm);line-height:var(--line-height-label-sm);font-weight:var(--font-weight-regular);color:var(--color-text-muted);border:0;border-radius:var(--radius-08);background:none;padding:0;min-height:var(--list-action-size);margin:0}
+.usage.low{--fill:var(--color-support-error)}
+.usage .line{align-items:baseline;flex-wrap:wrap;gap:var(--spacing-01) var(--spacing-03)}
+.usage strong{font-size:var(--font-size-heading-05);line-height:var(--line-height-heading-05);color:var(--navy);letter-spacing:var(--letter-spacing-heading-05);font-weight:var(--font-weight-semibold);overflow-wrap:anywhere}
+.percent{margin-left:auto;color:var(--navy);font-size:var(--font-size-heading-02);font-weight:var(--font-weight-semibold)}
+.usage.low .percent,.usage.low strong{color:var(--color-support-error)}
+progress{display:block;appearance:none;-webkit-appearance:none;border:0;width:100%;height:var(--spacing-03);margin-top:var(--spacing-03);border-radius:var(--radius-max);overflow:hidden;background:var(--color-bg-field);color:var(--fill)}
 progress::-webkit-progress-bar{background:transparent}
-progress::-webkit-progress-value{background:var(--fill);border-radius:6px}
-progress::-moz-progress-bar{background:var(--fill);border-radius:6px}
-.stats{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;margin-top:16px}
-.stats strong{display:block;font-size:16px;color:var(--navy);font-weight:600;overflow-wrap:anywhere;margin-top:3px}
-.held{margin-top:12px;color:#865709;font-size:12px}
-.quota-hint{margin-top:6px}
-.quota-hint a,.held a{color:var(--navy);font-weight:550}
-.access{display:flex;flex-direction:column;gap:16px}
-.access .note{margin-top:9px}
-.manual{display:flex;flex-direction:column;gap:10px}
-.manual-line{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 10px 8px 13px;border:1px solid var(--edge);background:#eff3fa;border-radius:10px;color:var(--navy);font-size:12px}
-.manual-line .note{margin:0;color:#455777}
-.manual-line a{color:#33448a;font-weight:550}
-.action,.command{width:100%;min-height:48px;border:1px solid var(--edge);background:#eff3fa;border-radius:10px;padding:8px 10px 8px 13px;text-align:left;color:var(--navy);gap:12px}
-.key{flex:none;padding-right:12px;border-right:1px solid #d4dce9;font-weight:400}
-code{font:500 13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
-.copy-action{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex:none}
-.copy-label{color:var(--muted);font-size:12px;white-space:nowrap}
-.copy-label+.copy-icon{margin-left:0}
-.copy-icon{flex:none;justify-content:center;width:30px;height:30px;margin-left:auto;background:white;border:1px solid var(--edge);border-radius:8px}
-.setup-url{margin-top:auto;border-top:1px solid var(--edge);padding-top:13px}
-.setup-url .action{background:none;border:none;padding:0;min-height:32px}
-.setup-url code{font-size:12px}
-.setup-unavailable{margin-top:12px}
-.catalog{margin-top:18px;padding-block:18px 12px}
-.count{border-radius:7px;background:#e9edf6;color:var(--navy);padding:2px 8px;font-size:12px;font-weight:550}
-.search{border:1px solid #d7dfec;border-radius:10px;background:#ffffffdf;color:var(--muted);padding:0 11px;width:min(250px,48%);gap:7px}
-.catalog-head{display:flex;align-items:center;gap:10px}
-.catalog-tools{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;margin-left:auto}
+progress::-webkit-progress-value{background:var(--fill);border-radius:var(--radius-max)}
+progress::-moz-progress-bar{background:var(--fill);border-radius:var(--radius-max)}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:var(--spacing-04);margin-top:var(--spacing-06)}
+.stats strong{display:block;font-size:var(--font-size-heading-02);line-height:var(--line-height-heading-02);color:var(--navy);font-weight:var(--font-weight-semibold);overflow-wrap:anywhere;margin-top:var(--spacing-02)}
+.held{margin-top:var(--spacing-04);color:var(--color-support-warning);font-size:var(--font-size-label-sm);line-height:var(--line-height-label-sm)}
+.quota-hint{margin-top:var(--spacing-03)}
+.quota-hint a,.held a{display:inline-flex;align-items:center;min-height:var(--size-height-md);margin-left:var(--spacing-03);vertical-align:middle;color:var(--color-text-link);font-weight:var(--font-weight-semibold)}
+.access{border-left:1px solid var(--color-border-strong);padding-left:var(--spacing-08)}
+.access>.line{flex-wrap:wrap;margin-bottom:var(--spacing-03)}
+.manual-line,.action{display:grid;grid-template-columns:clamp(var(--spacing-12),32%,var(--spacing-13)) minmax(0,1fr) var(--list-action-size);align-items:center;column-gap:var(--list-gap);min-height:var(--list-row-min);width:100%;padding:var(--spacing-01) 0;border:0;border-radius:0;text-align:left;background:transparent;color:var(--navy);line-height:var(--line-height-body-compact-01);font-weight:var(--font-weight-regular)}
+.manual-line,.setup-url{border-top:var(--list-rule)}
+.key{font-size:var(--font-size-body-01);line-height:var(--line-height-body-compact-01);color:var(--list-detail);min-width:0;overflow-wrap:anywhere;text-align:left}
+.manual-line .note,.action code{min-width:0;text-align:right;line-height:var(--line-height-body-compact-01);color:var(--color-text-primary);overflow-wrap:anywhere}
+.manual-line .note{font-size:var(--font-size-body-01)}
+.manual-line a.note{display:grid;grid-template-columns:minmax(0,1fr) var(--list-action-size);align-items:center;gap:var(--list-gap);grid-column:2/-1;min-width:0;min-height:var(--list-action-size);color:var(--color-text-link);text-decoration:none;text-align:right}
+.action .icon{justify-self:center}
+.manual-line a:after,.limits summary:after{content:'';width:var(--spacing-03);height:var(--spacing-03);border:solid currentColor;border-width:var(--spacing-01) var(--spacing-01) 0 0;transform:rotate(45deg);margin-inline:var(--spacing-02);flex:none}
+.manual-line a:after{margin:0;justify-self:center}
+.command{width:100%;min-height:var(--size-height-md);border:1px solid var(--edge);background:var(--color-bg-field);border-radius:var(--radius-08);padding:0 var(--list-inset);text-align:left;color:var(--navy)}
+code{font:var(--font-size-code-01)/var(--line-height-code-01) var(--font-mono);overflow-wrap:anywhere}
+.copy-check,[data-copied] .copy-sheets{display:none}
+[data-copied] .copy-check{display:block;stroke:var(--color-support-success);stroke-width:2.5}
+.action .icon{color:var(--color-text-muted)}
+.setup-unavailable{margin-top:var(--spacing-04)}
+.catalog{margin-top:var(--spacing-07);padding-top:var(--spacing-06);border-top:1px solid var(--color-border-strong)}
+.count{font-size:var(--font-size-label-sm);font-weight:var(--font-weight-regular);color:var(--muted)}
+.search{border:1px solid transparent;border-radius:var(--radius-08);background:var(--color-bg-hover);color:var(--muted);padding:0 var(--list-inset);min-height:var(--size-height-md);gap:var(--spacing-03)}
+.catalog-head{flex-wrap:wrap}
+.catalog-tools{display:flex;align-items:center;justify-content:flex-end;gap:var(--spacing-03);min-width:0;margin-left:auto;flex-wrap:wrap;max-width:100%}
 .catalog-tools .search{width:250px;max-width:42vw;flex:none}
-.play-entry{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:none;border:1px solid #c9d2f2;border-radius:10px;background:#eef2ff;color:#33448a;font-size:13px;font-weight:550;padding:7px 12px;min-height:36px}
-.play-entry .icon{width:15px;height:15px}
-.play-note{color:var(--muted);font-size:12px;flex:none}
-button.play-note{border:0;background:none;padding:4px 0;font-weight:550;color:#33448a;text-decoration:underline}
-input{width:100%;min-width:0;border:0;padding:8px 0;background:transparent;outline:none;font-size:13px;color:var(--navy)}
+.play-entry,.row-action,.playground-copy,.command [data-copy],.mobile-try{display:inline-grid;place-items:center;flex:none;padding:0;border:0;border-radius:var(--radius-08);background:transparent;color:var(--navy)}
+.play-entry,.mobile-try{width:var(--size-height-md);height:var(--size-height-md)}
+.row-action,.playground-copy,.command [data-copy]{width:var(--list-action-size);height:var(--list-action-size)}
+.play-entry .icon,.mobile-try .icon{width:var(--size-icon-lg);height:var(--size-icon-lg)}
+.play-entry path,.row-try path,.mobile-try path{fill:currentColor;stroke:none}
+.play-note{color:var(--muted);font-size:var(--font-size-label-sm);flex:none}
+button.play-note{border:0;background:none;padding:var(--spacing-02) 0;font-weight:var(--font-weight-regular);color:var(--color-text-link);text-decoration:underline}
+input{width:100%;min-width:0;border:0;padding:var(--spacing-02) 0;background:transparent;outline:none;font-size:var(--font-size-body-compact-01);color:var(--navy)}
 input::placeholder{color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:22px;margin-top:16px;border-top:1px solid var(--edge)}
-.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;min-height:62px;padding:10px 6px;background:none;border:0;border-bottom:1px solid var(--edge);border-radius:0;color:#1d2028}
-.row code{font-family:inherit;line-height:1.45;font-weight:550;font-size:14px}
-.row small{display:block;font-size:12px;color:var(--muted);margin-top:2px;font-weight:400}
-.row .icon{color:#78869e;width:16px;height:16px}
-.row-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
-.row-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;background:white;border:1px solid #dae1ed;border-radius:8px;padding:5px 8px;min-height:32px;font-size:12px}
-.row-action .icon{width:14px;height:14px}
-.row-try{border-color:#c9d2f2;background:#eef2ff;color:#33448a}
-.badge{display:grid;place-items:center;border:1px solid var(--edge);border-radius:9px;width:34px;height:34px;font-size:15px;font-weight:600;text-transform:uppercase;color:var(--navy);background:white}
-.badge svg{width:1em;height:1em;font-size:21px;display:block}
+.grid{margin-top:var(--spacing-03);--usage-width:clamp(var(--spacing-12),16%,var(--spacing-13));--actions-width:calc(2 * var(--list-action-size) + var(--list-gap))}
+.model-head,.row{display:grid;grid-template-columns:var(--size-height-sm) minmax(0,1fr) repeat(2,var(--usage-width)) var(--actions-width);align-items:center;column-gap:var(--list-gap);border-bottom:var(--list-rule);padding-block:0;line-height:var(--line-height-body-compact-01)}
+.row{min-height:var(--list-row-min)}
+.model-head{min-height:var(--size-height-sm);font-size:var(--font-size-label-sm);line-height:var(--line-height-label-sm);color:var(--list-detail);border-color:var(--color-border-strong)}
+.model-head span{min-width:0}
+.model-head span:first-child{grid-column:2;grid-row:1;text-align:left}
+.model-head span:nth-child(2){grid-column:3;grid-row:1}
+.model-head span:nth-child(3){grid-column:4;grid-row:1}
+.model-head span:not(:first-child),.model-requests,.model-tokens{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}
+.row code{font:var(--font-weight-semibold) var(--font-size-body-compact-01)/var(--line-height-body-compact-01) var(--font-sans);min-width:0;overflow-wrap:anywhere}
+.model-usage{display:contents}
+.model-unit,.grid:not(:has(.row:not([hidden]))) .model-head{display:none}
+.row-actions{grid-column:5;display:flex;align-items:center;justify-content:flex-end;gap:var(--list-gap);min-width:0}
+.row-action:focus-visible{outline-offset:-2px}
+.row-action[data-copy],.playground-copy,.command [data-copy]{color:var(--color-text-muted)}
+.badge{display:grid;place-items:center;width:var(--size-height-sm);height:var(--size-height-sm);font-size:var(--font-size-heading-02);line-height:1;font-weight:var(--font-weight-semibold);text-transform:uppercase;color:var(--color-text-muted)}
+.badge svg{display:block;width:var(--size-icon-lg);height:var(--size-icon-lg);font-size:var(--size-icon-lg);color:var(--color-text-primary)}
 .marks{position:absolute;width:0;height:0;overflow:hidden}
-.catalog>.note{margin:12px 0 4px}
-#empty{padding:24px 0;text-align:center}
-.unavailable{text-align:center;padding:58px 20px}
-.unavailable .icon{margin-bottom:12px;color:var(--muted);width:38px;height:38px}
-.unavailable p{margin-top:10px;font-size:14px}
-.unavailable-actions{display:flex;justify-content:center;margin-top:18px}
-#feedback:not(:empty){position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--navy);color:white;border-radius:10px;padding:10px 18px;font-size:13px;box-shadow:0 4px 20px #1826491f;white-space:nowrap}
-.modal{padding:24px;width:min(540px,94vw);max-width:94vw;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:18px;color:inherit;background:white;box-shadow:0 18px 70px #18264929,0 2px 8px #1826490d}
-.modal::backdrop{background:#13244240;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
-.modal-head h2{font-size:17px}
-.close{display:grid;place-items:center;flex:none;width:32px;height:32px;background:transparent;border:0;padding:0;color:var(--muted)}
+.catalog>.note{margin:var(--spacing-04) 0}
+.usage-info{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--spacing-03) var(--spacing-05);margin-top:var(--spacing-04)}
+.limits[open]{width:100%}
+.limits summary{display:flex;align-items:center;gap:var(--spacing-03);width:fit-content;min-height:var(--list-row-min);color:var(--color-text-muted);font-size:var(--font-size-label-sm);list-style:none;cursor:pointer}
+.limits summary::-webkit-details-marker{display:none}
+.limits summary:after{transform:rotate(135deg);margin-bottom:var(--spacing-02)}
+.limits[open] summary:after{transform:rotate(-45deg);margin-block:var(--spacing-02) 0}
+#empty{padding:var(--spacing-06) 0;text-align:center;border-block:var(--list-rule)}
+.unavailable{text-align:center;padding:var(--spacing-09) var(--spacing-05);max-width:640px;margin:auto}
+.unavailable .icon{margin-bottom:var(--spacing-04);color:var(--muted);width:var(--size-height-sm);height:var(--size-height-sm)}
+.unavailable p{margin-top:var(--spacing-04);font-size:var(--font-size-body-01);text-wrap:balance}
+.unavailable-actions{display:flex;justify-content:center;margin-top:var(--spacing-05)}
+#feedback:not(:empty){position:fixed;left:50%;bottom:var(--spacing-06);transform:translateX(-50%);max-width:calc(100% - 2 * var(--spacing-05));width:max-content;pointer-events:none;background:var(--navy);color:var(--color-text-inverse);border-radius:var(--radius-08);padding:var(--spacing-03) var(--spacing-05);font-size:var(--font-size-body-01);overflow-wrap:anywhere}
+.modal{padding:var(--spacing-06);width:min(540px,94vw);max-width:94vw;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:var(--radius-16);color:inherit;background:var(--color-bg-layer);box-shadow:var(--shadow-menu)}
+.modal::backdrop{background:var(--color-overlay);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+.modal-head h2{font-size:var(--font-size-heading-02);line-height:var(--line-height-heading-02)}
+.close{display:grid;place-items:center;flex:none;width:var(--size-height-md);height:var(--size-height-md);background:transparent;border:0;padding:0;color:var(--muted)}
 .modal p{line-height:1.7}
 .modal .note{margin-top:12px;font-size:13px}
 .modal .intro{text-wrap:pretty}
-.modal-actions .note{margin:0 auto 0 0;order:-1;line-height:38px}
-.playground .modal-head h2{display:flex;align-items:center;gap:7px;min-width:0}
-.playground-tag{color:var(--muted);font-size:12px;font-weight:500}
-.playground-field{display:flex;flex-direction:column;gap:7px;margin-top:14px}
-.playground-field label{font-size:12px;font-weight:550;color:var(--muted)}
-.model-select{display:flex;align-items:center;gap:10px;border:1px solid #d7dfec;border-radius:10px;background:#ffffffdf;padding:5px 10px;min-height:44px;min-width:0}
-.model-select:focus-within{outline:2px solid #6598ed;outline-offset:2px}
-.model-select .badge{flex:none}
-.model-select select{flex:1;min-width:0;width:100%;border:0;background:transparent;font:inherit;font-size:13px;color:var(--navy);padding:6px 0;outline:none}
-.playground-field,.model-select,.playground-reply,.playground-actions-buttons{min-width:0}
-.playground textarea{display:block;width:100%;min-height:86px;max-width:100%;resize:vertical;border:1px solid #d7dfec;border-radius:10px;background:#ffffffdf;padding:10px 12px;font:inherit;font-size:14px;line-height:1.6;color:var(--navy);outline:none}
-.playground textarea:focus-visible{outline:2px solid #6598ed;outline-offset:2px}
+.modal-actions .note{margin:0 auto 0 0;order:-1;line-height:var(--line-height-body-01)}
+.playground-field{display:grid;gap:var(--spacing-03);margin-top:var(--spacing-05);min-width:0}
+.playground-field label{font-size:var(--font-size-label-sm);color:var(--list-detail)}
+.model-select{position:relative;display:grid;grid-template-columns:var(--size-height-sm) minmax(0,1fr) var(--size-icon-sm);align-items:center;gap:var(--list-gap);min-height:var(--list-row-min);padding:var(--spacing-02) var(--list-inset);background:var(--color-bg-hover);border-radius:var(--radius-08)}
+.model-select:focus-within{outline:2px solid var(--color-focus);outline-offset:2px}
+.model-select:after{content:'';width:var(--spacing-03);height:var(--spacing-03);border:solid var(--color-text-secondary);border-width:0 var(--spacing-01) var(--spacing-01) 0;transform:rotate(45deg);margin-bottom:var(--spacing-02)}
+.model-select:has(:disabled){color:var(--list-detail)}
+.model-select select{position:absolute;inset:0;width:100%;height:100%;min-width:0;opacity:0;cursor:pointer;font:inherit}
+.model-select select:disabled{cursor:wait}
+#playground-model-name{min-width:0;overflow-wrap:anywhere;line-height:var(--line-height-body-compact-01);font-weight:var(--font-weight-semibold)}
+.playground-reply,.playground-actions-buttons{min-width:0}
+.playground textarea{display:block;width:100%;min-height:86px;max-width:100%;resize:vertical;border:1px solid #d7dfec;border-radius:var(--radius-08);background:#ffffffdf;padding:10px 12px;font:inherit;font-size:14px;line-height:1.6;color:var(--navy);outline:none}
+.playground textarea:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 .playground textarea::placeholder{color:var(--muted)}
-.playground-wait{display:flex;align-items:center;gap:8px;margin-top:14px;color:var(--muted);font-size:13px}
+.playground-wait{display:flex;align-items:center;gap:var(--spacing-03);margin-top:var(--spacing-03);color:var(--muted);font-size:var(--font-size-body-compact-01);line-height:var(--line-height-body-compact-01)}
 .playground-spinner{width:14px;height:14px;flex:none;border:2px solid #d7dfec;border-top-color:#6675d8;border-radius:50%}
-.playground-error{margin-top:12px;color:#b6441f;font-size:13px;overflow-wrap:anywhere}
-.playground-notice{margin-top:12px;color:var(--muted);font-size:13px}
+.playground-error{margin-top:var(--spacing-03);color:var(--color-support-error);font-size:var(--font-size-body-compact-01);line-height:var(--line-height-body-compact-01);overflow-wrap:anywhere}
+.playground-notice{margin-top:var(--spacing-03);color:var(--muted);font-size:var(--font-size-body-compact-01);line-height:var(--line-height-body-compact-01)}
 .playground-quota{color:#865709}
-.playground-quota a{color:var(--navy);font-weight:550}
-.playground-reply{margin-top:16px;border:1px solid var(--edge);border-radius:12px;background:#f6f8fc;padding:12px 14px}
-.playground-reply-head{display:flex;align-items:center;gap:10px}
-.playground-reply-head strong{color:var(--navy);font-size:13px;font-weight:600}
-.playground-copy{display:inline-flex;align-items:center;gap:5px;margin-left:auto;padding:4px 8px;font-size:12px;border-radius:8px;background:white;flex:none}
-.playground-copy .icon{width:14px;height:14px}
-.playground-feedback{margin-top:6px;color:#4a5aa8;font-size:12px;overflow-wrap:anywhere}
-.playground-feedback:empty{display:none}
-.playground-meta{margin-top:5px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
-.playground-reply pre{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:inherit;font-size:14px;line-height:1.65;color:#1d2028;max-width:100%;max-height:240px;overflow:auto}
-.playground-actions{gap:10px}
-.playground-actions-buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.playground-stop{display:inline-flex;align-items:center;gap:6px;min-height:38px}
-.playground-send .icon,.playground-stop .icon{width:15px;height:15px}
+.playground-quota a{color:var(--color-text-link);font-weight:var(--font-weight-semibold)}
+.playground-reply{margin-top:var(--spacing-05);border-top:var(--list-rule);padding-top:var(--spacing-03)}
+.playground-reply-head{display:flex;align-items:center;gap:var(--spacing-03)}
+.playground-reply-head strong{color:var(--navy);font-weight:var(--font-weight-semibold)}
+.playground-copy{margin-left:auto}
+.playground-feedback,.playground-meta{margin:0;color:var(--list-detail);font-size:var(--font-size-label-sm);overflow-wrap:anywhere}
+.playground-feedback:empty,.playground-meta:empty{display:none}
+.playground-reply pre{margin:var(--spacing-03) 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:var(--line-height-heading-02);max-height:min(32dvh,320px);overflow:auto}
+.playground-actions{gap:var(--spacing-03)}
+.playground-actions-buttons{display:flex;align-items:center;gap:var(--spacing-03);flex-wrap:wrap;justify-content:flex-end}
+.playground-stop{min-height:var(--size-height-md)}
 .playground-send:disabled{opacity:.65;cursor:default}
-.guide{display:grid;grid-template-columns:minmax(0,1fr);margin-top:14px}
+.guide{display:grid;grid-template-columns:minmax(0,1fr);margin-top:var(--spacing-03)}
 .guide>div{display:contents}
 .guide .note{grid-area:1/1;margin:0}
 .guide .command{grid-area:2/1}
 .guide>div[aria-hidden=true]{visibility:hidden}
 
-.file-info{justify-content:flex-start;font-size:13px}
-.file-info .icon{color:#865709}
-#linux-cpu{flex:1;min-width:0;border:1px solid #dae1ed;border-radius:7px;padding:6px;background:white;color:var(--navy);font:inherit}
+.file-info{justify-content:flex-start;font-size:var(--font-size-body-compact-01)}
+.file-info .icon{color:var(--color-support-warning)}
+#linux-cpu{flex:1;min-width:0;max-width:100%;min-height:var(--size-height-sm);border:1px solid var(--color-border-control);border-radius:var(--radius-08);padding:0 var(--spacing-03);background:var(--color-bg-layer);color:var(--navy);font:inherit}
 .modal-head h2:focus{outline:none}
-.os-switch{display:grid;position:relative;isolation:isolate;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;border-radius:13px;background:#e9edf5;box-shadow:inset 0 1px 2px #1826490d;margin:18px 0 14px}
-.os-option{justify-content:center;gap:7px;color:var(--muted);border-radius:10px;font-size:13px;font-weight:500;min-height:36px;text-decoration:none}
-.os-option.matched{font-weight:650;color:var(--navy);background:white;box-shadow:0 1px 4px #1826491c,0 1px 2px #1826490a}
-.os-option svg{flex:none;width:16px;height:16px}
+.os-switch{display:grid;position:relative;isolation:isolate;grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--spacing-02);border-radius:var(--radius-16);background:#e9edf5;box-shadow:inset 0 1px 2px #1826490d;margin:var(--spacing-04) 0}
+.os-option{justify-content:center;gap:var(--spacing-03);color:var(--muted);border-radius:var(--radius-08);font-size:var(--font-size-label-02);line-height:var(--line-height-label-02);font-weight:var(--font-weight-regular);min-height:var(--size-height-md);text-decoration:none}
+.os-option.matched{font-weight:var(--font-weight-semibold);color:var(--navy);background:white;box-shadow:0 1px 4px #1826491c,0 1px 2px #1826490a}
+.os-option svg{flex:none;width:var(--size-icon-sm);height:var(--size-icon-sm)}
 @supports selector(:has(*)){
- .os-switch:before{content:"";position:absolute;z-index:-1;inset:4px auto 4px 4px;width:calc((100% - 8px)/3);background:white;border-radius:10px;box-shadow:0 1px 4px #1826491c,0 1px 2px #1826490a;opacity:0}
+ .os-switch:before{content:"";position:absolute;z-index:-1;inset:4px auto 4px 4px;width:calc((100% - 8px)/3);background:white;border-radius:var(--radius-08);box-shadow:0 1px 4px #1826491c,0 1px 2px #1826490a;opacity:0}
  .os-switch:has(.matched):before{opacity:1}
  .os-switch:has(.matched:nth-child(2)):before{transform:translateX(100%)}
  .os-switch:has(.matched:nth-child(3)):before{transform:translateX(200%)}
  .os-option.matched{box-shadow:none;background:none}
 }
-.command{margin-top:10px;min-height:50px}
-.command button{flex:none;display:flex;align-items:center;gap:6px;padding:5px 9px;font-size:12px}
-.command .icon{width:15px;height:15px}
-.security{display:flex;gap:7px;margin-top:16px}
-.security .icon{width:15px;height:15px;margin-top:2px}
-.modal-actions{position:relative;border-top:1px solid var(--edge);justify-content:flex-end;flex-wrap:wrap;margin-top:20px;padding-top:18px}
-.modal-actions .primary,.skip{min-height:38px}
+.command{margin-top:var(--spacing-03)}
+.security{display:flex;gap:var(--spacing-03);margin-top:var(--spacing-04)}
+.security .icon{margin-top:var(--spacing-01)}
+.modal-actions{position:relative;border-top:var(--list-rule);justify-content:flex-end;flex-wrap:wrap;margin-top:var(--spacing-04);padding-top:var(--spacing-03)}
+.modal-actions .primary,.modal-actions .skip{min-height:var(--size-height-md)}
 #setup-feedback{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);padding:7px 12px;border-radius:8px;font-size:12px;color:white;background:var(--navy);white-space:nowrap;pointer-events:none}
 #setup-feedback:empty{display:none}
 @media(hover:hover){
- button:hover{background:#f3f5fa;border-color:#a8b2c7}
- .play-entry:hover,.row-try:hover{background:#e5ebff;border-color:#aebaf0}
+ button:hover{background:var(--color-bg-hover);border-color:var(--color-border-control)}
  .primary:hover{background:#293b65;border-color:transparent}
- .row:hover{background:#f1f5fb;border-color:var(--edge)}
- .row:hover .icon,.os-option:hover,.close:hover{color:var(--navy)}
- .action:hover .copy-icon{border-color:#a8b2c7}
- .action:hover .copy-label{color:var(--navy)}
+ .os-option:hover,.action:hover .icon,.limits summary:hover{color:var(--navy)}
+ .manual-line a:hover{text-decoration:underline}
+ .row:hover,.action:hover,.manual-line:has(a:hover){background:var(--color-bg-hover)}
+ .model-select:not(:has(:disabled)):hover{background:var(--color-bg-selected)}
+ :is(.play-entry,.mobile-try,.row-action,.playground-copy,.command [data-copy],.close):hover{background:var(--color-bg-hover);color:var(--navy)}
+}
+:is(.play-entry,.row-action,.playground-copy,.command [data-copy],.close,.mobile-copy,.action):is(:active,:focus-visible){background:var(--color-bg-selected);color:var(--navy)}
+.mobile-try:active{opacity:.75}
+.row:focus-within{background:var(--color-bg-hover)}
+@media(min-width:1056px) and (hover:hover) and (pointer:fine) and (not (any-pointer:coarse)) and (forced-colors:none){
+ .row:not(:hover,:focus-within) .row-action:not([data-copied]){opacity:0}
 }
 @media(prefers-reduced-motion:no-preference){
- button,.os-option,.primary,.copy-icon{transition:background-color .2s,border-color .2s,color .2s,box-shadow .22s}
- .os-switch:before{transition:transform .38s cubic-bezier(.22,1.34,.38,1),opacity .16s}
- .modal[open]{animation:arrive .18s cubic-bezier(.18,.85,.32,1.3)}
- .modal[open]::backdrop{animation:fade .18s ease-out}
+ button,.os-option,.primary,.row,.action .icon{transition:background-color var(--duration-fast-02),color var(--duration-fast-02),opacity var(--duration-fast-02)}
+ .os-switch:before{transition:transform var(--duration-moderate-02) var(--ease-productive),opacity var(--duration-fast-02) var(--ease-productive)}
+ .modal[open]{animation:arrive var(--duration-moderate-01) var(--ease-productive)}
+ .modal[open]::backdrop{animation:fade var(--duration-fast-02) var(--ease-productive)}
  @keyframes arrive{from{opacity:0;transform:translateY(9px) scale(.96)}}
  @keyframes fade{from{opacity:0}}
  .playground-spinner{animation:spin .8s linear infinite}
  @keyframes spin{to{transform:rotate(360deg)}}
 }
 @media(max-width:1000px){
- main.wrap{padding:18px 0 42px}
- section{padding:18px}
- .top{gap:14px}
- .catalog{margin-top:14px}
- .grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
- .action{gap:8px}.key{padding-right:8px}
- .stats strong{font-size:14px}
+ main.wrap{padding:var(--spacing-06) 0 var(--spacing-08)}
+ .top{gap:var(--spacing-06)}
+ .access{padding-left:var(--spacing-06)}
+ .catalog{margin-top:var(--spacing-06)}
+ .manual-line,.action{column-gap:var(--list-gap)}
 }
 @media(max-width:840px){
  .top{grid-template-columns:minmax(0,1fr)}
- .access{gap:12px}
- .setup-url{padding-top:10px}
- .usage{margin-top:12px}
- .stats strong{font-size:16px}
+ .access{padding:var(--spacing-06) 0 0;border:0;border-top:1px solid var(--color-border-strong)}
+ .usage,.stats{margin-top:var(--spacing-04)}
+ .usage-info{display:block}
+ .limits[open]+p{margin-top:var(--spacing-03)}
  .brand{font-size:13px}.brand svg{width:82px}
- .modal{padding:18px}
+ .modal{padding:var(--spacing-05)}
 }
 @media(max-width:640px){
- main.wrap{padding:16px 0 30px}
- h1{font-size:19px}
- .title,.line,h2{gap:7px}
- .title{min-height:0}
+ .wrap{width:calc(100% - 2 * var(--spacing-05))}
+ main.wrap{padding:var(--spacing-05) 0 var(--spacing-07)}
+ h1{font-size:var(--font-size-heading-03);line-height:var(--line-height-heading-03)}
+ .title{min-height:0;flex-wrap:wrap}
  .desktop-setup{display:none}
- .mobile-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:1/-1}
- .mobile-actions .primary,.mobile-actions .mobile-copy{min-height:40px}
- .mobile-actions .mobile-copy{display:inline-flex;align-items:center;gap:6px}
- .mobile-actions .mobile-copy .icon{width:15px;height:15px}
+ .mobile-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spacing-03);margin-left:auto}
+ .mobile-copy{display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-03);padding:0;background:transparent;border:0}
+ .mobile-copy .icon{width:var(--size-icon-sm);height:var(--size-icon-sm)}
+ .action{grid-template-columns:minmax(0,1fr) var(--list-action-size);grid-template-areas:"key icon" "value icon";column-gap:var(--list-gap);row-gap:var(--spacing-01);padding-block:var(--spacing-03)}
+ .action .key{grid-area:key}
+ .action code{grid-area:value;text-align:left}
+ .action .icon{grid-area:icon}
  .mobile-actions .play-note{flex-basis:100%;text-align:left;white-space:normal}
  .catalog-head .play-note{grid-column:1/-1}
- .manual-line{flex-wrap:wrap;gap:5px;padding:8px}
- section{padding:16px}
- .grid{grid-template-columns:minmax(0,1fr);margin-top:12px}
- .catalog{padding:14px 16px 9px}
- .row{min-height:55px;padding:9px 0}
- .row:last-child{border-bottom:0}
- .catalog-head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title play" "search search";gap:10px}
+ .manual-line .note,.key{font-size:var(--font-size-label-sm);line-height:var(--line-height-label-sm)}
+ .model-head{display:none}
+ .grid{margin-top:var(--spacing-03)}
+ .row{grid-template-columns:var(--size-height-sm) minmax(0,1fr) var(--actions-width);align-content:start;column-gap:var(--list-gap);row-gap:0;min-height:var(--list-row-tall);padding-block:var(--spacing-02) var(--spacing-01)}
+ .row>.badge{grid-column:1;grid-row:1/3}
+ .row code{grid-column:2;grid-row:1;align-self:start}
+ .model-usage{display:flex;flex-wrap:wrap;gap:0 var(--spacing-03);grid-column:2;grid-row:2;align-self:start;margin-top:var(--spacing-01);min-width:0;color:var(--list-detail);font-size:var(--font-size-label-sm);line-height:var(--line-height-label-sm)}
+ .model-unit{display:inline}
+ .model-requests,.model-tokens{text-align:left}
+ .row-actions{grid-column:3;grid-row:1/3}
+ .model-zero{display:none}
+ .catalog,.access{padding-top:var(--spacing-05)}
+ .catalog-head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title play" "search search";gap:var(--spacing-03)}
  .catalog-head h2{grid-area:title}
  .catalog-tools{display:contents}
- .catalog-head .search{grid-area:search;width:100%;max-width:none;padding-inline:8px}
+ .catalog-head .search{grid-area:search;width:100%;max-width:none;padding-inline:var(--list-inset)}
  .catalog-head .play-entry{grid-area:play}
  .model-select select,.playground textarea,.playground-reply pre{font-size:16px}
- .playground-actions{gap:8px}
- .search input{font-size:16px;padding:6px 0}
+ .playground-actions{gap:var(--spacing-03)}
+ .search input{font-size:16px;padding:var(--spacing-02) 0}
  .search input::placeholder{font-size:13px}
- .usage strong{font-size:clamp(24px,7.4vw,31px)}
- .stats{gap:7px}
- .stats strong{font-size:clamp(12px,3.8vw,16px)}
- .action{padding:8px;flex-wrap:wrap;gap:5px}
- .action code{font-size:clamp(11px,3vw,13px)}
- .setup-url .action{gap:8px}
- .setup-url .key{flex-basis:100%;border:0}
- .setup-url code{font-size:12px}
- .modal-actions{gap:8px}
- .modal-actions .primary,.skip{padding-inline:11px}
- .os-option{gap:5px;min-height:40px}
+ .usage strong{font-size:var(--font-size-heading-04);line-height:var(--line-height-heading-04)}
+ .stats{gap:var(--spacing-03)}
+ .modal-actions{gap:var(--spacing-03)}
+ .modal-actions .primary,.modal-actions .skip{padding-inline:var(--spacing-03)}
+ .os-option{gap:var(--spacing-02)}
 }
 @media(max-width:440px){
- .header-tools{gap:7px}
- .context{font-size:11px;gap:4px}
- .language{padding:4px 8px;font-size:11px}
- .brand{gap:6px;font-size:12px}.brand svg{width:70px;padding-right:6px}
- .setup-entry{padding-inline:10px}
- .play-entry{padding:7px 9px;font-size:12px}
- .sub{font-size:11px}
- .row{grid-template-columns:auto minmax(0,1fr);row-gap:6px}
- .row-actions{grid-column:2;justify-content:flex-start}
- .modal{padding:16px}
- .modal-head h2{font-size:15px}
- .os-option{font-size:12px}
- .command code{font-size:12px}
+ .header-tools{gap:var(--spacing-02)}
+ .context{font-size:var(--font-size-label-sm);gap:var(--spacing-01)}
+ .language{padding-inline:var(--spacing-02)}
+ .brand{gap:var(--spacing-02);font-size:var(--font-size-label-sm)}.brand svg{width:70px;padding-right:6px}
+ .setup-entry{padding-inline:var(--spacing-03)}
+ .row{column-gap:var(--list-gap)}
+ .modal{padding:var(--spacing-05)}
 }
 @media(max-width:370px){
- .header-tools{gap:5px}
+ .header-tools{gap:var(--spacing-01)}
  .brand svg{width:58px}
- .action .key,.manual-line .key{flex-basis:100%;border:0}
  .os-option svg{display:none}
  .modal-actions .primary{width:100%}
  .modal-actions{flex-direction:column-reverse}
  .playground-actions-buttons{width:100%;justify-content:flex-end}
  .skip{width:100%}
- .command button{padding:6px}
- .command .icon{display:none}
  .stats{grid-template-columns:1fr 1fr}
  .stats div:last-child{grid-column:1/-1;display:flex;align-items:center;gap:8px}
  .stats div:last-child strong{margin:0}
 }
+@media(max-width:1055px),(any-pointer:coarse),(hover:none),(forced-colors:active){
+ .grid{--actions-width:calc(2 * var(--size-touch-min) + var(--list-gap))}
+ .manual-line,.action,.model-select,.limits summary,.command{min-height:var(--size-touch-min)}
+ .manual-line a.note,.os-option,.play-clear,.search,#linux-cpu{min-height:var(--size-touch-min)}
+ .manual-line:has(a){padding-block:0}
+ .play-entry,.row-action,.playground-copy,.command [data-copy],.mobile-try,.close,.language,.mobile-copy,.primary,.playground-stop,.skip,.tokenSwitch,.quota-hint a,.held a{min-width:var(--size-touch-min);min-height:var(--size-touch-min)}
+ .play-entry,.row-action,.playground-copy,.command [data-copy],.mobile-try{width:var(--size-touch-min);height:var(--size-touch-min)}
+ .modal-actions .primary,.modal-actions .skip{min-height:var(--size-touch-min)}
+}
 @media(scripting:none){
- .desktop-setup,.mobile-actions,.catalog-tools,.row-actions,.copy-action,.copy-icon,.tokenSwitch{display:none!important}
+ .grid{--actions-width:0px}
+ .desktop-setup,.mobile-actions,.catalog-tools,.row-actions,.action .icon,.tokenSwitch{display:none!important}
 }
 </style>
 </head>
@@ -291,19 +311,20 @@ input::placeholder{color:var(--muted)}
 <header><div class="wrap line">
   <div class="brand"><span role="img" aria-label="Raytone">{{template "raytone-international" .}}</span>Edge Router</div>
   <div class="header-tools">
-    <span class="context"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 20h.1"/></svg>AX6000</span>
+    <span class="context"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a15 15 0 0 1 20 0M5.5 11.7a9.8 9.8 0 0 1 13 0M9 15.4a4.7 4.7 0 0 1 6 0"/><circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none"/></svg>AX6000</span>
     <button type="button" class="language" id="language" aria-label="{{$.T "切换到英文" "Switch to Chinese"}}" title="{{$.T "切换到英文" "Switch to Chinese"}}">{{if $.English}}中文{{else}}English{{end}}</button>
   </div>
 </div></header>
-{{define "copy"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5V3H3v13h2"/><rect x="8" y="8" width="12" height="13" rx="1.5"/></svg>{{end}}
-{{define "download"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>{{end}}
+{{define "copy"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><g class="copy-sheets"><path d="M5 16H4.5A2.5 2.5 0 0 1 2 13.5v-9A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/><rect x="9" y="8" width="13" height="14" rx="2.5"/></g><path class="copy-check" d="m4 12 5 5L20 6"/></svg>{{end}}
+{{define "play"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.2 8.1q0-1.2 1.1-.6l6.3 3.8q1.1.7 0 1.4l-6.3 3.8q-1.1.6-1.1-.6z"/></svg>{{end}}
+{{define "download"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 15v3.5A2.5 2.5 0 0 0 5.5 21h13a2.5 2.5 0 0 0 2.5-2.5V15"/></svg>{{end}}
 {{define "tokens"}}<span data-tokens="{{.}}" title="{{number .}} Token">{{number .}}</span>{{end}}
 <main class="wrap"{{if .View}} data-view="{{.View}}"{{end}}>
 {{if .Models}}
 <svg class="marks" aria-hidden="true"><defs>
   <g id="mark-deepseek">{{template "deepseek-color"}}</g>
   <g id="mark-glm">{{template "zhipu-color"}}</g>
-  <g id="mark-kimi">{{template "kimi-color"}}</g>
+  <g id="mark-kimi" transform="translate(-1.4 2)">{{template "kimi-color"}}</g>
   <g id="mark-qwen">{{template "qwen-color"}}</g>
   <g id="mark-gpt">{{template "openai"}}</g>
   <g id="mark-claude">{{template "anthropic"}}</g>
@@ -316,25 +337,19 @@ input::placeholder{color:var(--muted)}
       <button type="button" class="primary setup-entry" data-setup-open aria-haspopup="dialog" aria-controls="setup-dialog">{{template "download"}}{{$.T "下载电脑配置工具" "Download computer setup tool"}}</button>
     </div>
     {{end}}
-  </div>
-  <div class="mobile-actions">
-    {{if .QuotaExhausted}}
-    <p class="held mobile-quota">{{$.T "今日额度已用完 · 上海时间 00:00 重置" "Daily quota used up · Resets at 00:00 Shanghai time"}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>
-    {{else if .QuotaPending}}
-    <p class="held mobile-quota">{{if $.English}}0 available now · {{template "tokens" .Held}} token{{if ne .Held 1}}s{{end}} pending. Refresh after requests settle to check again{{else}}当前可用 0 · {{template "tokens" .Held}} 待结算。请求结算后可刷新查看{{end}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>
+    <div class="mobile-actions">
+    <span class="play-note" data-play-empty{{if .HasPlayableModels}} hidden{{end}}>{{$.T "当前结果不支持网页试用" "No web trial for the current results"}}</span>
+    {{if not .SetupUnavailable}}
+    <button type="button" class="mobile-copy" data-copy="setup-link" aria-label="{{$.T "复制电脑配置链接" "Copy computer setup link"}}" title="{{$.T "复制电脑配置链接" "Copy computer setup link"}}">{{$.T "电脑配置链接" "Computer setup link"}}{{template "copy"}}</button>
     {{end}}
     {{if and (not .QuotaBlocked) .HasPlayableModels}}
-    <button type="button" class="primary play-top mobile-try" data-playground-open aria-haspopup="dialog" aria-controls="playground-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>{{$.T "在线试用" "Try online"}}</button>
+    <button type="button" class="primary play-top mobile-try" data-playground-open aria-label="{{$.T "在线试用" "Try online"}}" title="{{$.T "在线试用" "Try online"}}" aria-haspopup="dialog" aria-controls="playground-dialog">{{template "play"}}</button>
     {{end}}
-    <span class="play-note" data-play-empty{{if .HasPlayableModels}} hidden{{end}}>{{$.T "当前结果不支持网页试用" "No web trial for the current results"}}</span>
-    <button type="button" class="play-note play-clear" data-search-clear hidden>{{$.T "没有匹配项 · 清除搜索" "No matches · Clear search"}}</button>
-    {{if not .SetupUnavailable}}
-    <button type="button" class="mobile-copy" data-copy="setup-link" aria-label="{{$.T "复制电脑配置链接" "Copy computer setup link"}}">{{template "copy"}}{{$.T "复制电脑配置链接" "Copy computer setup link"}}</button>
-    {{end}}
+    </div>
   </div>
   <section class="summary">
     <div class="line">
-      <h2><svg class="icon tile purple" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="owner">{{.Name}}</span></h2>
+      <h2 id="owner">{{.Name}}</h2>
       <span class="sub">{{$.T "每日 00:00 重置 · 上海时间" "Resets daily at 00:00 · Shanghai time"}}</span>
     </div>
     <div class="usage{{if .LowBalance}} low{{end}}">
@@ -349,7 +364,7 @@ input::placeholder{color:var(--muted)}
       <div><span>{{$.T "今日请求" "Requests today"}}</span><strong>{{number .Requests}}</strong></div>
     </div>
     {{if .QuotaExhausted}}
-    <p class="held quota-state" id="quota-status">{{$.T "今日额度已用完 · 上海时间 00:00 重置" "Daily quota used up · Resets at 00:00 Shanghai time"}}</p>
+    <p class="held quota-state" id="quota-status">{{$.T "今日额度已用完 · 上海时间 00:00 重置" "Daily quota used up · Resets at 00:00 Shanghai time"}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>
     {{else if .QuotaPending}}
     <p class="held quota-state" id="quota-status" role="status">{{if $.English}}0 available now · {{template "tokens" .Held}} token{{if ne .Held 1}}s{{end}} pending{{else}}当前可用 0 · {{template "tokens" .Held}} 待结算{{end}}</p>
     <p class="note quota-hint">{{$.T "请求结算后可刷新查看" "Refresh after requests settle to check again"}} <a href="/" data-refresh>{{$.T "刷新" "Refresh"}}</a></p>
@@ -359,18 +374,17 @@ input::placeholder{color:var(--muted)}
   </section>
   <section class="access">
     <div class="line">
-      <h2><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></svg>{{$.T "手动接入客户端" "Manual client setup"}}</h2>
+      <h2>{{$.T "手动接入客户端" "Manual client setup"}}</h2>
       <span class="protocol">Chat Completions</span>
     </div>
     <div class="manual">
-      <button class="action" data-copy="endpoint" aria-label="{{$.T "复制接口地址" "Copy endpoint"}}" title="{{$.T "复制接口地址" "Copy endpoint"}}"><span class="key">Base URL</span><code id="endpoint">{{.URL}}</code><span class="copy-action"><span class="copy-label">{{$.T "复制接口地址" "Copy endpoint"}}</span><span class="copy-icon">{{template "copy"}}</span></span></button>
+      <button class="action" data-copy="endpoint" aria-label="{{$.T "复制接口地址" "Copy endpoint"}}" title="{{$.T "复制接口地址" "Copy endpoint"}}"><span class="key">Base URL</span><code id="endpoint">{{.URL}}</code>{{template "copy"}}</button>
       <div class="manual-line"><span class="key">API Key</span><span class="note">{{$.T "使用个人 Wi-Fi 密码" "Use your personal Wi-Fi password"}}</span></div>
       <div class="manual-line"><span class="key">{{$.T "模型 ID" "Model ID"}}</span><a class="note" href="#models">{{$.T "选择并复制模型 ID" "Choose and copy a model ID"}}</a></div>
     </div>
     {{if not .SetupUnavailable}}
     <div class="setup-url">
-      <div class="line"><h2><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>{{$.T "电脑自动配置" "Automatic computer setup"}}</h2></div>
-      <button class="action" data-copy="setup-link" aria-label="{{$.T "复制电脑配置链接" "Copy computer setup link"}}" title="{{$.T "复制电脑配置链接，在电脑浏览器中打开" "Copy the computer setup link to open in a desktop browser"}}"><span class="key">{{$.T "电脑配置页" "Computer setup page"}}</span><code id="setup-link">http://192.168.8.1:18885/#setup</code><span class="copy-action"><span class="copy-label">{{$.T "复制电脑配置链接" "Copy computer setup link"}}</span><span class="copy-icon">{{template "copy"}}</span></span></button>
+      <button class="action" data-copy="setup-link" aria-label="{{$.T "复制电脑配置链接" "Copy computer setup link"}}" title="{{$.T "复制电脑配置链接，在电脑浏览器中打开" "Copy the computer setup link to open in a desktop browser"}}"><span class="key">{{$.T "电脑配置页" "Computer setup page"}}</span><code id="setup-link">http://192.168.8.1:18885/#setup</code>{{template "copy"}}</button>
       <noscript><p class="note setup-url">{{$.T "直接下载：" "Direct download: "}}<a href="/setup-windows.exe" download="raytone-setup-windows.exe">Windows</a> · <a href="/setup-macos.zip" download="raytone-setup-macos.zip">macOS</a> · <a href="/setup-linux-amd64.tar.gz" download="raytone-setup-linux-amd64.tar.gz">Linux x64</a> · <a href="/setup-linux-arm64.tar.gz" download="raytone-setup-linux-arm64.tar.gz">Linux ARM64</a></p></noscript>
     </div>
     {{else}}
@@ -380,32 +394,42 @@ input::placeholder{color:var(--muted)}
 </div>
 <section class="catalog" id="models">
   <div class="line catalog-head">
-    <h2><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>{{$.T "可用模型" "Available models"}}<span class="count">{{if $.English}}Showing {{len .Models}} of {{len .Models}}{{else}}找到 {{len .Models}} 个，共 {{len .Models}} 个{{end}}</span></h2>
+    <h2>{{$.T "可用模型" "Available models"}}<span class="count" role="status">{{len .Models}}</span></h2>
     <div class="catalog-tools">
       <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="{{$.T "搜索模型" "Search models"}}" placeholder="{{$.T "搜索模型" "Search models"}}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-      <button type="button" class="play-entry play-top" data-playground-open aria-haspopup="dialog" aria-controls="playground-dialog"{{if not .HasPlayableModels}} hidden disabled{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>{{$.T "试用模型" "Try a model"}}</button>
+      <button type="button" class="play-entry play-top" data-playground-open aria-label="{{$.T "试用模型" "Try a model"}}" title="{{$.T "试用模型" "Try a model"}}" aria-haspopup="dialog" aria-controls="playground-dialog"{{if not .HasPlayableModels}} hidden disabled{{end}}>{{template "play"}}</button>
       <span class="play-note" data-play-empty{{if .HasPlayableModels}} hidden{{end}}>{{$.T "当前结果不支持网页试用" "No web trial for the current results"}}</span>
-      <button type="button" class="play-note play-clear" data-search-clear hidden>{{$.T "没有匹配项 · 清除搜索" "No matches · Clear search"}}</button>
     </div>
   </div>
   <div class="grid">
+    <div class="model-head"><span>{{$.T "模型 ID" "Model ID"}}</span><span>{{$.T "今日请求" "Requests today"}}</span><span>{{$.T "今日已用 Token" "Tokens used today"}}</span></div>
     {{range $i,$m := .Models}}<div class="row">
-      <span class="badge" aria-hidden="true">{{with .Mark}}<svg><use href="#mark-{{.}}"/></svg>{{else}}{{printf "%.1s" .ID}}{{end}}</span>
-      <span><code id="model-{{$i}}">{{.ID}}</code>{{if .Requests}}<small id="usage-{{$i}}">{{if $.English}}{{number .Requests}} request{{if ne .Requests 1}}s{{end}} today · {{template "tokens" .Used}} token{{if ne .Used 1}}s{{end}}{{else}}今日 {{number .Requests}} 次 · {{template "tokens" .Used}} Token{{end}}</small>{{end}}</span>
+      <span class="badge" aria-hidden="true">{{with .Mark}}<svg><use href="#mark-{{.}}"/></svg>{{else}}{{.Initial}}{{end}}</span>
+      <code id="model-{{$i}}">{{.ID}}</code>
+      {{if .Requests}}<span class="model-usage" id="usage-{{$i}}">
+        <span class="model-requests">{{number .Requests}}<span class="model-unit">{{if $.English}} request{{if ne .Requests 1}}s{{end}} today{{else}} 次请求{{end}}</span></span>
+        <span class="model-tokens">{{template "tokens" .Used}}<span class="model-unit"> {{if $.English}}token{{if ne .Used 1}}s{{end}}{{else}}Token{{end}}</span></span>
+      </span>{{else}}<span class="model-requests model-zero">0</span><span class="model-tokens model-zero">0</span>{{end}}
       <span class="row-actions">
-        <button type="button" class="row-action" data-copy="model-{{$i}}" aria-label="{{$.T (printf "复制 %s 模型 ID" .ID) (printf "Copy %s model ID" .ID)}}" title="{{$.T "复制模型 ID" "Copy model ID"}}">{{template "copy"}}<span>{{$.T "复制 ID" "Copy ID"}}</span></button>
-        {{if .PlaygroundEligible}}<button type="button" class="row-action row-try" data-playground-open data-playground-model="{{.ID}}" aria-label="{{$.T (printf "试用 %s" .ID) (printf "Try %s" .ID)}}" aria-haspopup="dialog" aria-controls="playground-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span>{{$.T "试用" "Try"}}</span></button>{{end}}
+        {{if .PlaygroundEligible}}<button type="button" class="row-action row-try" data-playground-open data-playground-model="{{.ID}}" aria-label="{{$.T (printf "试用 %s" .ID) (printf "Try %s" .ID)}}" title="{{$.T "试用模型" "Try a model"}}" aria-haspopup="dialog" aria-controls="playground-dialog">{{template "play"}}</button>{{end}}
+        <button type="button" class="row-action" data-copy="model-{{$i}}" aria-label="{{$.T (printf "复制 %s 模型 ID" .ID) (printf "Copy %s model ID" .ID)}}" title="{{$.T "复制模型 ID" "Copy model ID"}}">{{template "copy"}}</button>
       </span>
     </div>{{end}}
   </div>
-  <p id="empty" class="note" hidden>{{$.T "没有匹配的模型" "No matching models"}}</p>
-  <p class="note">{{if $.English}}The router handles up to {{routerLimit}} model requests at once, with a limit of {{deviceLimit}} per device. Concurrent requests are limited by the router and this device, and the playground and API share these slots. Daily tokens are shared by devices under the account. Excess requests are rejected without queuing; please try again later.<br>Use the local HTTP API only on a trusted network. When you use a cloud model, your request is sent to the model provider.{{else}}整机最多同时处理 {{routerLimit}} 个模型请求，每台终端最多 {{deviceLimit}} 个。同时请求受整机和本设备限制，网页试用与 API 共用名额。每日 Token 由账号下的设备共享。超出限制的请求不排队，请稍后重试。<br>本地接口使用 HTTP，仅适用于可信局域网。调用云端模型时，请求内容会发送给相应的模型供应商。{{end}}</p>
+  <p id="empty" class="note" role="status" hidden>{{$.T "没有匹配的模型" "No matching models"}} <button type="button" class="play-note play-clear" data-search-clear>{{$.T "清除搜索" "Clear search"}}</button></p>
+  <div class="usage-info">
+    <details class="limits">
+      <summary>{{$.T "用量与并发规则" "Usage and concurrency limits"}}</summary>
+      <p class="note">{{if $.English}}The router handles up to {{routerLimit}} model requests at once, with a limit of {{deviceLimit}} per device. Concurrent requests are limited by the router and this device, and the playground and API share these slots. Daily tokens are shared by devices under the account. Excess requests are rejected without queuing; please try again later.{{else}}整机最多同时处理 {{routerLimit}} 个模型请求，每台终端最多 {{deviceLimit}} 个。同时请求受整机和本设备限制，网页试用与 API 共用名额。每日 Token 由账号下的设备共享。超出限制的请求不排队，请稍后重试。{{end}}</p>
+    </details>
+    <p class="note">{{$.T "本地 HTTP 接口仅限可信局域网。云端请求会发送给相应的模型供应商。" "Use the local HTTP API only on a trusted network. Cloud requests go to the model provider."}}</p>
+  </div>
   {{if .Other.Requests}}<p id="other-usage" class="note">{{if $.English}}Today’s totals include {{number .Other.Requests}} request{{if ne .Other.Requests 1}}s{{end}} and {{template "tokens" .Other.Used}} token{{if ne .Other.Used 1}}s{{end}} for models that are currently unavailable.{{else}}今日合计还包含当前不可用的模型，共 {{number .Other.Requests}} 次请求，已用 {{template "tokens" .Other.Used}} Token。{{end}}</p>{{end}}
 </section>
 {{if not .SetupUnavailable}}
 <dialog id="setup-dialog" class="modal" aria-labelledby="setup-dialog-title" aria-describedby="setup-description" data-auto-open="{{if and .Welcome (ne .Platform "mobile")}}true{{else}}false{{end}}" data-platform="{{.Platform}}">
 <div class="modal-head line">
-<h2 id="setup-dialog-title" tabindex="-1" autofocus><svg class="icon tile blue" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3M7 10l3 3 6-6"/></svg>{{$.T "一键配置模型客户端" "Set up model client"}}</h2><button type="button" class="close" data-setup-close aria-label="{{$.T "关闭配置面板" "Close setup panel"}}" title="{{$.T "关闭" "Close"}}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+<h2 id="setup-dialog-title" tabindex="-1" autofocus>{{$.T "一键配置模型客户端" "Set up model client"}}</h2><button type="button" class="close" data-setup-close aria-label="{{$.T "关闭配置面板" "Close setup panel"}}" title="{{$.T "关闭" "Close"}}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
 <p class="note intro" id="setup-description">{{$.T "检测 Claude Code、Codex、OpenCode、OpenClaw 等，预览后确认一次即可。已连接 Wi-Fi，只上网可跳过。" "Automatically detects Claude Code, Codex, OpenCode, OpenClaw, and more. Preview the changes, then confirm once to configure them all. Already on Wi-Fi? Skip this if you only need internet."}}</p>
 <div class="os-switch" role="group" aria-label="{{$.T "切换系统" "Choose operating system"}}">
 <a class="os-option{{if eq .Platform "windows"}} matched{{end}}" data-setup-os="windows" href="/setup-windows.exe" download="raytone-setup-windows.exe"{{if eq .Platform "windows"}} aria-current="true"{{end}}><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M1 1h8.3v8.3H1zm9.7 0H19v8.3h-8.3zM1 10.7h8.3V19H1zm9.7 0H19V19h-8.3z"/></svg>Windows</a>
@@ -418,7 +442,7 @@ input::placeholder{color:var(--muted)}
 <div class="command file-info">{{$.T "支持 Apple 芯片和 Intel。" "Universal build for Apple silicon and Intel processors."}}</div></div>
 <div data-guide="linux" aria-hidden="{{ne .Platform "linux"}}"><p class="note">{{$.T "解压后运行 Raytone-Setup，在浏览器中预览并确认配置。" "Unzip, run Raytone-Setup, preview and confirm the configuration in your browser."}}</p>
 <div class="command file-info"><label for="linux-cpu">{{$.T "处理器" "Processor"}}</label><select id="linux-cpu"><option value="amd64">{{$.T "x64" "x64 (Intel / AMD)"}}</option><option value="arm64">ARM64</option></select></div></div>
-<div data-guide="manual" aria-hidden="{{or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}}"><p class="note" data-setup-hint>{{if eq .Platform "mobile"}}{{$.T "检测到移动端，请用电脑打开。" "Mobile device detected. Open this page on a computer."}}{{else}}{{$.T "未能识别当前系统，请选择。" "Could not detect your operating system. Select one manually."}}{{end}}</p><div class="command"><code id="setup-address">http://192.168.8.1:18885/#setup</code><button type="button" data-copy="setup-address" aria-label="{{$.T "复制电脑配置页地址" "Copy computer setup page address"}}">{{template "copy"}}{{$.T "复制" "Copy"}}</button></div></div></div>
+<div data-guide="manual" aria-hidden="{{or (eq .Platform "windows") (eq .Platform "macos") (eq .Platform "linux")}}"><p class="note" data-setup-hint>{{if eq .Platform "mobile"}}{{$.T "检测到移动端，请用电脑打开。" "Mobile device detected. Open this page on a computer."}}{{else}}{{$.T "未能识别当前系统，请选择。" "Could not detect your operating system. Select one manually."}}{{end}}</p><div class="command"><code id="setup-address">http://192.168.8.1:18885/#setup</code><button type="button" data-copy="setup-address" aria-label="{{$.T "复制电脑配置页地址" "Copy computer setup page address"}}" title="{{$.T "复制电脑配置页地址" "Copy computer setup page address"}}">{{template "copy"}}</button></div></div></div>
 <p class="security"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6"/></svg><span>{{$.T "仅在可信 Wi-Fi 下运行。经 /v1/models 校验个人 Wi-Fi 密码，确认后明文保存到本机配置。" "Run only on trusted Wi-Fi. The tool checks your personal Wi-Fi password through the router /v1/models endpoint, then stores it in plain text in the local configuration after confirmation."}}</span></p>
 <div class="modal-actions">
 <span role="status" id="setup-feedback"></span>
@@ -431,13 +455,14 @@ input::placeholder{color:var(--muted)}
 {{end}}
 <dialog id="playground-dialog" class="modal playground" aria-labelledby="playground-title" data-proof="{{.Proof}}">
 <div class="modal-head line">
- <h2 id="playground-title" tabindex="-1"><svg class="icon tile indigo" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 11h5"/></svg>{{$.T "模型试用" "Try a model"}}<span class="playground-tag">Playground</span></h2>
+ <h2 id="playground-title" tabindex="-1">{{$.T "模型试用" "Try a model"}}</h2>
  <button type="button" class="close" data-playground-close aria-label="{{$.T "关闭模型试用" "Close model playground"}}" title="{{$.T "关闭" "Close"}}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
 </div>
 <div class="playground-field">
  <label for="playground-model">{{$.T "模型" "Model"}}</label>
  <div class="model-select">
-  <span class="badge" id="playground-model-badge" aria-hidden="true">{{$found := false}}{{range .Models}}{{if and (not $found) .PlaygroundEligible}}{{$found = true}}{{with .Mark}}<svg><use href="#mark-{{.}}"/></svg>{{else}}{{printf "%.1s" .ID}}{{end}}{{end}}{{end}}</span>
+  <span class="badge" id="playground-model-badge" aria-hidden="true">{{$found := false}}{{range .Models}}{{if and (not $found) .PlaygroundEligible}}{{$found = true}}{{with .Mark}}<svg><use href="#mark-{{.}}"/></svg>{{else}}{{.Initial}}{{end}}{{end}}{{end}}</span>
+  <span id="playground-model-name" aria-hidden="true"></span>
   <select id="playground-model" aria-label="{{$.T "选择试用模型" "Select a model to try"}}">{{$selected := false}}{{range .Models}}{{if .PlaygroundEligible}}<option value="{{.ID}}"{{if not $selected}} selected{{end}} data-mark="{{.Mark}}">{{.ID}}</option>{{$selected = true}}{{end}}{{end}}</select>
  </div>
 </div>
@@ -452,7 +477,7 @@ input::placeholder{color:var(--muted)}
 <section class="playground-reply" id="playground-reply" aria-labelledby="playground-reply-title" hidden>
  <div class="playground-reply-head">
   <strong id="playground-reply-title">{{$.T "模型回复" "Model reply"}}</strong>
-  <button type="button" class="playground-copy" id="playground-copy">{{template "copy"}}{{$.T "复制" "Copy"}}</button>
+  <button type="button" class="playground-copy" id="playground-copy" aria-label="{{$.T "复制回复" "Copy reply"}}" title="{{$.T "复制回复" "Copy reply"}}">{{template "copy"}}</button>
  </div>
  <p class="playground-feedback" id="playground-feedback" role="status"></p>
  <p class="playground-meta" id="playground-meta"></p>
@@ -461,8 +486,8 @@ input::placeholder{color:var(--muted)}
 <div class="modal-actions playground-actions">
  <span class="note">{{$.T "试用会计入今日用量" "Playground usage counts toward your daily usage."}}</span>
  <div class="playground-actions-buttons">
-  <button type="button" class="primary playground-send" id="playground-send"{{if .QuotaBlocked}} disabled{{end}}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg><span id="playground-send-label">{{$.T "发送测试" "Send test"}}</span></button>
-  <button type="button" class="playground-stop" id="playground-stop" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>{{$.T "停止" "Stop"}}</button>
+  <button type="button" class="primary playground-send" id="playground-send"{{if .QuotaBlocked}} disabled{{end}}><span id="playground-send-label">{{$.T "发送测试" "Send test"}}</span></button>
+  <button type="button" class="playground-stop" id="playground-stop" hidden>{{$.T "停止" "Stop"}}</button>
  </div>
 </div>
 </dialog>
@@ -487,6 +512,12 @@ const UNAVAILABLE_VERIFY={{$.T "页面会自动重试，也可以立即重试。
 const UNAVAILABLE_RETRY={{$.T "立即重试" "Retry now"}};
 const UNAVAILABLE_CLOSE={{$.T "仅上网可关闭此页" "If you only need internet access, you can close this page."}};
 const timers=new WeakMap();
+function markCopy(button,ok){
+ clearTimeout(timers.get(button));
+ if(!ok){delete button.dataset.copied;return}
+ button.dataset.copied='';
+ timers.set(button,setTimeout(()=>{delete button.dataset.copied},1600));
+}
 const compactTokens=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2});
 let fullTokens=false;
 let pageRefresh=()=>{};
@@ -511,7 +542,7 @@ function renderTokens(){
  }
 }
 function countText(found,total){
- {{if $.English}}return 'Showing '+found+' of '+total;{{else}}return '找到 '+found+' 个，共 '+total+' 个';{{end}}
+ return found===total?String(total):found+' / '+total;
 }
 function topPlayButtons(){
  const buttons=main.querySelectorAll?Array.from(main.querySelectorAll('.play-top')):[];
@@ -537,7 +568,6 @@ function updatePlayEntry(){
   button.disabled=!show;
  }
  for(const node of main.querySelectorAll('[data-play-empty]')) node.hidden=show || visible===0;
- for(const node of main.querySelectorAll('[data-search-clear]')) node.hidden=visible!==0;
 }
 function filter(){
  const input=main.querySelector('input');
@@ -597,6 +627,7 @@ main.addEventListener('click',async e=>{
   if(ok) selection.removeAllRanges();
  }
  const label=field.id==='endpoint'?{{$.T "已复制接口地址" "Endpoint copied"}}:(field.id==='setup-link'||field.id==='setup-address')?{{$.T "已复制电脑配置链接" "Computer setup link copied"}}:{{$.T "已复制模型 ID" "Model ID copied"}};
+ markCopy(button,ok);
  const status=button.closest('dialog')?document.getElementById('setup-feedback'):feedback;
  status.textContent=ok?label:{{$.T "已选中，请按 Ctrl/⌘+C 手动复制" "Selected. Press Ctrl/⌘+C to copy manually."}};
  clearTimeout(timers.get(status));
@@ -725,7 +756,9 @@ function setPlaygroundBadge(id,mark){
 }
 function refreshPlaygroundBadge(select){
  const option=select && select.options ? select.options[select.selectedIndex] : null;
- setPlaygroundBadge(option?option.value:'',option&&option.dataset?option.dataset.mark:'');
+ const value=option?option.value:'';
+ document.getElementById('playground-model-name').textContent=value;
+ setPlaygroundBadge(value,option&&option.dataset?option.dataset.mark:'');
 }
 function clearPlaygroundMessages(){
  for(const id of ['playground-error','playground-notice']){
@@ -753,7 +786,7 @@ function clearPlaygroundReply(){
  const meta=document.getElementById('playground-meta');
  if(meta) meta.textContent='';
  const copy=document.getElementById('playground-copy');
- if(copy) copy.disabled=true;
+ if(copy){copy.disabled=true;markCopy(copy,false)}
  const status=document.getElementById('playground-feedback');
  if(status){
   status.textContent='';
@@ -999,6 +1032,7 @@ async function copyPlaygroundReply(){
    if(ok) selection.removeAllRanges();
   }
  }
+ markCopy(document.getElementById('playground-copy'),ok);
  const status=document.getElementById('playground-feedback');
  if(status){
   status.textContent=ok?{{$.T "已复制回复" "Reply copied"}}:{{$.T "已选中，请按 Ctrl/⌘+C 手动复制" "Selected. Press Ctrl/⌘+C to copy manually."}};

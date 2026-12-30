@@ -549,7 +549,7 @@ func TestLandingPlaygroundMarkupAndMobileLayout(t *testing.T) {
 			if !strings.Contains(button, `data-playground-model="deepseek-v4"`) && !strings.Contains(button, `data-playground-model="custom-model"`) && !strings.Contains(button, `data-playground-model="qwen-vl"`) {
 				t.Fatalf("unexpected row trial button: %v", button)
 			}
-			if !strings.Contains(button, `>试用</span>`) {
+			if !strings.Contains(button, `aria-label="试用 `) {
 				t.Fatalf("row trial label missing: %v", button)
 			}
 			continue
@@ -561,7 +561,7 @@ func TestLandingPlaygroundMarkupAndMobileLayout(t *testing.T) {
 			}
 			continue
 		}
-		if !strings.Contains(button, `class="play-entry play-top"`) || !strings.Contains(button, `>试用模型</button>`) {
+		if !strings.Contains(button, `aria-label="试用模型"`) {
 			t.Fatalf("top play entry mismatch: %v", button)
 		}
 	}
@@ -573,7 +573,7 @@ func TestLandingPlaygroundMarkupAndMobileLayout(t *testing.T) {
 			t.Fatalf("ineligible model exposed row trial: %s", id)
 		}
 	}
-	wantContains(t, "play entry", html, `试用模型`, `M8 5l11 7-11 7z`, `class="play-entry play-top"`, `class="row-action" data-copy="model-0"`, `>复制 ID</span>`)
+	wantContains(t, "play entry", html, `aria-label="复制 gpt-image-1 模型 ID"`)
 	for i, model := range models {
 		wantContains(t, "mixed catalog", html, fmt.Sprintf(`data-copy="model-%d"`, i), fmt.Sprintf(`<code id="model-%d">%s</code>`, i, model.ID))
 	}
@@ -591,8 +591,6 @@ func TestLandingPlaygroundMarkupAndMobileLayout(t *testing.T) {
 		`id="playground-title" tabindex="-1"`,
 		`data-proof="proof-token"`,
 		`模型试用`,
-		`class="icon tile indigo"`,
-		`<span class="playground-tag">Playground</span>`,
 		`data-playground-close`,
 		`aria-label="关闭模型试用"`,
 		`id="playground-model-badge" aria-hidden="true"><svg><use href="#mark-deepseek"/></svg>`,
@@ -614,7 +612,6 @@ func TestLandingPlaygroundMarkupAndMobileLayout(t *testing.T) {
 		`id="playground-reply-text"`,
 		`试用会计入今日用量`,
 		`id="playground-send"`,
-		`M22 2 11 13M22 2l-7 20-4-9-9-4z`,
 		`发送测试`,
 		`id="playground-stop"`,
 		`停止`,
@@ -641,7 +638,6 @@ func TestLandingPlaygroundMarkupAndMobileLayout(t *testing.T) {
 		`.catalog-head .search{grid-area:search;width:100%`,
 		`.model-select select,.playground textarea,.playground-reply pre{font-size:16px}`,
 		`.playground textarea{display:block;width:100%;min-height:86px;max-width:100%`,
-		`.model-select select{flex:1;min-width:0;width:100%`,
 		`*{box-sizing:border-box}`,
 	)
 }
@@ -732,6 +728,7 @@ const replyText=makeElement('pre','playground-reply-text');
 const meta=makeElement('p','playground-meta');
 const copy=makeElement('button','playground-copy');
 const badge=makeElement('span','playground-model-badge');
+const modelName=makeElement('span','playground-model-name');
 const title=makeElement('h2','playground-title');title.focus=function(){this.focused=true};
 const entry=makeElement('button');entry.hidden=false;entry.disabled=false;
 function makeRow(id,index){
@@ -742,7 +739,7 @@ function makeRow(id,index){
   return row;
 }
 const rows=[makeRow('deepseek-v4',0),makeRow('custom-model',1)];
-const byId={'playground-dialog':dialog,'playground-model':select,'playground-prompt':prompt,'playground-title':title,'playground-send':send,'playground-send-label':label,'playground-stop':stop,'playground-waiting':waiting,'playground-error':error,'playground-notice':notice,'playground-reply':reply,'playground-reply-text':replyText,'playground-meta':meta,'playground-copy':copy,'playground-model-badge':badge,'feedback':feedback,'empty':empty,'setup-dialog':null};
+const byId={'playground-dialog':dialog,'playground-model':select,'playground-prompt':prompt,'playground-title':title,'playground-send':send,'playground-send-label':label,'playground-stop':stop,'playground-waiting':waiting,'playground-error':error,'playground-notice':notice,'playground-reply':reply,'playground-reply-text':replyText,'playground-meta':meta,'playground-copy':copy,'playground-model-badge':badge,'playground-model-name':modelName,'feedback':feedback,'empty':empty,'setup-dialog':null};
 main.querySelectorAll=function(sel){
   if(sel==='.grid .row'||sel==='.row')return rows;
   return [];
@@ -835,6 +832,7 @@ function page(view,html,dialog){
   assert.equal(prompt.value,'保留问题');
   assert.equal(reply.hidden,true);
   assert.equal(badge.textContent,'c');
+  assert.equal(modelName.textContent,select.value);
   change(select);
   assert.equal(prompt.value,'保留问题');
   select.value='deepseek-v4';change(select);

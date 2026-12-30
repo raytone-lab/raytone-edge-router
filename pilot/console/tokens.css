@@ -1,0 +1,167 @@
+/*
+ * Raytone Edge Router design tokens — single source of truth.
+ *
+ * Numeric scales come from IBM Carbon Design System v11:
+ *   @carbon/layout 11.65  spacing, border-radius, control heights
+ *   @carbon/type   11.73  productive type set
+ *   @carbon/motion 11.59  durations and easing curves
+ *   @carbon/grid   11.68  page breakpoints
+ *
+ * Brand colours and product-specific semantic aliases are Raytone values.
+ * See DESIGN.md for rules, component recipes and accessibility checks.
+ */
+:root{
+  /* Brand palette */
+  --color-brand-navy:#182649;
+  --color-brand-ink:#162547;
+  --color-brand-gold:#dfae39;
+
+  /* Text */
+  --color-text-primary:#1d2028;
+  --color-text-secondary:#606a7d;
+  --color-text-muted:#455777;
+  --color-text-inverse:#ffffff;
+  --color-text-link:#182649;
+
+  /* Surfaces */
+  --color-bg-page:#f1f4fa;
+  --color-bg-layer:#ffffff;
+  --color-bg-layer-translucent:#ffffffbf;
+  --color-bg-header:#f8fafff5;
+  --color-bg-header-blur:#ffffff99;
+  --color-bg-hover:#f3f5fa;
+  --color-bg-selected:#e8effb;
+  --color-bg-field:#eff3fa;
+  --color-bg-subtle:#f5f8f8;
+
+  /* Borders */
+  --color-border-subtle:#263d6314;
+  --color-border-strong:#dae1ed;
+  --color-border-control:#d7dfec;
+
+  /* Status */
+  --color-support-success:#08724e;
+  --color-support-success-bg:#dff6ed;
+  --color-support-info:#295397;
+  --color-support-info-bg:#e8effb;
+  --color-support-warning:#865709;
+  --color-support-warning-bg:#fff8ea;
+  --color-support-error:#b6441f;
+  --color-support-error-bg:#fff2ed;
+
+  /* Focus and overlays */
+  --color-focus:#182649;
+  --color-overlay:#13244240;
+
+  /* Brand gradients and elevation */
+  --gradient-page:linear-gradient(145deg,#faf5ef 0%,#f0f5fd 40%,#edf2fa 62%,#f7f8fb);
+  --shadow-card:0 2px 5px #1e376003;
+  --shadow-menu:0 10px 28px #18264926;
+  --shadow-button:0 2px 4px #18264916;
+
+  /* Spacing — Carbon spacing-01..13 */
+  --spacing-01:2px;
+  --spacing-02:4px;
+  --spacing-03:8px;
+  --spacing-04:12px;
+  --spacing-05:16px;
+  --spacing-06:24px;
+  --spacing-07:32px;
+  --spacing-08:40px;
+  --spacing-09:48px;
+  --spacing-10:64px;
+  --spacing-11:80px;
+  --spacing-12:96px;
+  --spacing-13:160px;
+
+  /* Radius — Carbon border-radius buckets (00, 02, 04, 08, 16, 24, max) */
+  --radius-00:0px;
+  --radius-02:2px;
+  --radius-04:4px;
+  --radius-08:8px;
+  --radius-16:16px;
+  --radius-24:24px;
+  --radius-max:999999px;
+
+  /* Control heights — Carbon size height scale (xs..2xl) */
+  --size-height-xs:24px;
+  --size-height-sm:32px;
+  --size-height-md:40px;
+  --size-height-lg:48px;
+  --size-height-xl:64px;
+  --size-height-2xl:80px;
+  --size-touch-min:48px;
+  --size-icon-sm:16px;
+  --size-icon-md:20px;
+  --size-icon-lg:24px;
+  --list-inset:var(--spacing-03);
+  --list-gap:var(--spacing-03);
+  --list-row-min:var(--size-touch-min);
+  --list-row-tall:var(--size-touch-min);
+  --list-action-size:var(--size-touch-min);
+  --list-rule:1px solid var(--color-border-subtle);
+  --list-detail:var(--color-text-secondary);
+
+  /* Type families — router UI stays offline, so IBM Plex is preferred when installed locally and system CJK fonts are the fallback */
+  --font-sans:"IBM Plex Sans","IBM Plex Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --font-weight-regular:400;
+  --font-weight-semibold:600;
+
+  /* Type styles — Carbon productive type set */
+  --font-size-label-sm:12px;
+  --line-height-label-sm:16px;
+  --letter-spacing-label-sm:0.32px;
+  --font-size-label-02:14px;
+  --line-height-label-02:18px;
+  --letter-spacing-label-02:0.16px;
+  --font-size-body-compact-01:14px;
+  --line-height-body-compact-01:18px;
+  --letter-spacing-body-compact-01:0.16px;
+  --font-size-body-01:14px;
+  --line-height-body-01:20px;
+  --letter-spacing-body-01:0.16px;
+  --font-size-heading-compact-01:14px;
+  --line-height-heading-compact-01:18px;
+  --letter-spacing-heading-compact-01:0.16px;
+  --font-size-heading-02:16px;
+  --line-height-heading-02:22px;
+  --letter-spacing-heading-02:0px;
+  --font-size-heading-03:20px;
+  --line-height-heading-03:28px;
+  --letter-spacing-heading-03:0px;
+  --font-size-heading-04:28px;
+  --line-height-heading-04:36px;
+  --letter-spacing-heading-04:0px;
+  --font-size-heading-05:32px;
+  --line-height-heading-05:40px;
+  --letter-spacing-heading-05:0px;
+  --font-size-code-01:12px;
+  --line-height-code-01:16px;
+  --letter-spacing-code-01:0.32px;
+
+  /* Motion — Carbon motion durations and standard curves */
+  --duration-fast-01:70ms;
+  --duration-fast-02:110ms;
+  --duration-moderate-01:150ms;
+  --duration-moderate-02:240ms;
+  --duration-slow-01:400ms;
+  --duration-slow-02:700ms;
+  --ease-productive:cubic-bezier(0.2,0,0.38,0.9);
+  --ease-expressive:cubic-bezier(0.4,0.14,0.3,1);
+
+  /* Breakpoint reference — Carbon grid tiers (CSS variables are not usable inside @media) */
+  --breakpoint-sm:320px;
+  --breakpoint-md:672px;
+  --breakpoint-lg:1056px;
+  --breakpoint-xlg:1312px;
+  --breakpoint-max:1584px;
+}
+
+@media(min-width:1056px) and (hover:hover) and (pointer:fine) and (not (any-pointer:coarse)) and (forced-colors:none){
+  :root{
+    --list-row-min:var(--size-height-md);
+    --list-row-tall:var(--size-height-lg);
+    --list-action-size:var(--size-height-sm);
+  }
+}
