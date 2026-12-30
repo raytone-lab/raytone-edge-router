@@ -473,7 +473,7 @@ button.addAction svg{width:var(--size-icon-sm);height:var(--size-icon-sm);flex:n
 .hero:has(#connection.online) .routerLight{fill:#d6f5ff}
 .hero:has(#connection.online) .lampGlow{opacity:.8}
 @media(prefers-reduced-motion:no-preference){
- .hero>svg{--rise-time:480ms;animation:routerRise var(--rise-time) cubic-bezier(.22,.68,.28,1) backwards}
+ .hero>svg{--rise-time:480ms;animation:routerRise var(--rise-time) var(--ease-expressive) backwards}
  @keyframes routerRise{
   from{opacity:0;transform:translateY(var(--spacing-06))}
   to{opacity:1;transform:translateY(0)}
@@ -482,8 +482,8 @@ button.addAction svg{width:var(--size-icon-sm);height:var(--size-icon-sm);flex:n
  .antennaShadow{animation:shortenShadow 720ms var(--ease-expressive) var(--rise-time) both}
  @keyframes shortenShadow{from{opacity:.58;transform:scaleY(1)}to{opacity:.16;transform:scaleY(.22)}}
  @keyframes unfoldBlade{
-  0%{transform:rotate(var(--fold-angle)) scaleY(.53);animation-timing-function:cubic-bezier(.45,0,.75,.5)}
-  44%{transform:rotate(90deg) scaleY(var(--reach));animation-timing-function:cubic-bezier(.23,.5,.32,1)}
+  0%{transform:rotate(var(--fold-angle)) scaleY(.53);animation-timing-function:var(--ease-productive)}
+  44%{transform:rotate(90deg) scaleY(var(--reach));animation-timing-function:var(--ease-expressive)}
   100%{transform:rotate(var(--open-angle)) scaleY(1)}
  }
  .pivot use{transition:filter var(--duration-moderate-01) var(--ease-productive)}
@@ -788,14 +788,14 @@ dialog{box-shadow:var(--shadow-menu)}
 }
 @media(prefers-reduced-motion:no-preference){
  button,.metrics a,.iconAction,.relayMoves,select,input,.modelList label,.chevron,.supplierHead,#devices tbody tr,#people .item,.supplierKey,.keyRow,.agentUrl,.supplierDetails>.line,.switch:before{transition:background-color var(--duration-fast-02),border-color var(--duration-fast-02),color var(--duration-fast-02),opacity var(--duration-fast-02),transform var(--duration-moderate-01)}
- main>div:not(#overview,[hidden]),#detail:not([hidden]){animation:moduleIn 360ms cubic-bezier(.2,.75,.25,1) backwards}
+ main>div:not(#overview,[hidden]),#detail:not([hidden]){animation:moduleIn 360ms var(--ease-productive) backwards}
  #auditTitleBar:not([hidden]){animation:resolveContent var(--duration-moderate-02) var(--ease-productive)}
  @keyframes moduleIn{from{opacity:.12;transform:translateY(10px)}to{opacity:1;transform:none}}
  #detail .title .backLink{animation:backIn var(--duration-moderate-02) var(--ease-productive)}
  @keyframes backIn{from{opacity:.5;translate:var(--spacing-02) 0}to{opacity:1;translate:0 0}}
- main nav.navReady{transition:--nav-position 360ms cubic-bezier(.24,.74,.3,1.08)}
+ main nav.navReady{transition:--nav-position 360ms var(--ease-productive)}
  main nav a:before{transition:opacity var(--duration-moderate-01) var(--ease-productive)}
- main nav a[href="#overview"][aria-current=true]:not(:active) svg{transform-origin:50% 75%;animation:homeLift 460ms cubic-bezier(.22,.68,.3,1)}
+ main nav a[href="#overview"][aria-current=true]:not(:active) svg{transform-origin:50% 75%;animation:homeLift 460ms var(--ease-expressive)}
  main nav a[href="#overview"][aria-current=true]:not(:active) .navDetail{transform-origin:center;animation:homeLight 320ms ease-out 100ms backwards}
  @keyframes homeLift{
   0%,100%{transform:none}
@@ -804,7 +804,7 @@ dialog{box-shadow:var(--shadow-menu)}
  }
  @keyframes homeLight{from{transform:scaleX(.1);opacity:.25}65%{transform:scaleX(1.35)}to{transform:none;opacity:1}}
  main nav a[href="#devices"][aria-current=true]:not(:active) path{animation:monitorShift 420ms ease-out}
- main nav a[href="#devices"][aria-current=true]:not(:active) :is(rect,line){transform-origin:74% 65%;animation:phoneJoin 440ms cubic-bezier(.22,.74,.28,1)}
+ main nav a[href="#devices"][aria-current=true]:not(:active) :is(rect,line){transform-origin:74% 65%;animation:phoneJoin 440ms var(--ease-expressive)}
  @keyframes monitorShift{0%,100%{transform:none}40%{transform:translate(-1px,-1.5px)}}
  @keyframes phoneJoin{
   from{transform:translate(2px,2px) scale(.55);opacity:.3}
@@ -837,7 +837,7 @@ dialog{box-shadow:var(--shadow-menu)}
  .choices+.endpoint,.request[open] .requestMeta,.accessModel details[open] p,.agentSetup details[open]>:not(summary),#providerEmpty details[open] ol{animation:resolveContent var(--duration-moderate-02) var(--ease-productive)}
  input[type=checkbox]:checked:before{animation:markCheck var(--duration-moderate-01) var(--ease-productive)}
  @keyframes markCheck{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
- .cards:before{transition:transform var(--duration-slow-01) cubic-bezier(.2,.75,.25,1)}
+ .cards:before{transition:transform var(--duration-slow-01) var(--ease-productive)}
  .cards button{transition:color var(--duration-moderate-02),background-color var(--duration-moderate-02)}
  .more[open] .morePanel{transform-origin:top right;animation:menuIn var(--duration-moderate-02) var(--ease-productive)}
  @keyframes menuIn{from{opacity:0;transform:translateY(calc(-1 * var(--spacing-02))) scale(.99)}to{opacity:1;transform:none}}
