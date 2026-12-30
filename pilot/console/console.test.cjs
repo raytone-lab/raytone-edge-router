@@ -702,6 +702,12 @@ test('device rows link each owner name and keep the correct connection scope', a
         await view.page.setViewportSize({ width, height: 840 });
         const tops = await view.page.locator('.cards button b').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
         assert.ok(Math.max(...tops)-Math.min(...tops)<1, lang+' hotspot counts at '+width);
+        const centered = await view.page.locator('.cards button b').evaluateAll(nodes => nodes.every(node => {
+          const count = node.getBoundingClientRect();
+          const card = node.closest('button').getBoundingClientRect();
+          return Math.abs(count.left + count.width / 2 - card.left - card.width / 2) < 1;
+        }));
+        assert.ok(centered, lang+' centered hotspot counts at '+width);
         assert.equal(await rows.nth(2).locator('a,button').count(), 0);
         for (const [i, item] of devices.slice(0, 2).entries()) {
           const cell = rows.nth(i).locator('td').nth(1);

@@ -164,7 +164,7 @@ test('nav selection has exactly one navy state on every frame with fixed icon po
    await page.evaluate(()=>{
     window.__navTrace=[];window.__navDone=false;const t0=performance.now();
     const step=()=>{
-     const links=[...document.querySelectorAll('main nav a')].map(a=>{const cs=getComputedStyle(a),r=a.getBoundingClientRect();return {href:a.getAttribute('href'),cur:a.getAttribute('aria-current'),bg:cs.backgroundColor,color:cs.color,top:r.top,left:r.left,tf:cs.transform}});
+     const links=[...document.querySelectorAll('main nav a')].map(a=>{const cs=getComputedStyle(a),plate=getComputedStyle(a,'::before'),r=a.getBoundingClientRect();return {href:a.getAttribute('href'),cur:a.getAttribute('aria-current'),bg:plate.backgroundColor,motion:plate.animationName,color:cs.color,top:r.top,left:r.left,tf:cs.transform}});
      window.__navTrace.push({links,pill:!!document.querySelector('.selectionMotion'),sw:document.querySelector('main nav').classList.contains('switching')});
      if(performance.now()-t0<400)requestAnimationFrame(step);else window.__navDone=true;
     };
@@ -180,6 +180,7 @@ test('nav selection has exactly one navy state on every frame with fixed icon po
     assert.equal(navyLinks.length,1,'exactly one navy nav item: '+JSON.stringify(navyLinks));
     const current=frame.links.find(l=>l.cur==='true');
     assert.ok(current&&current.href===navyLinks[0].href&&current.color==='rgb(255, 255, 255)','aria-current matches navy item');
+    assert.equal(current.motion,reducedMotion==='reduce'?'none':'navSettle');
     for(const l of frame.links){
      const base=slots.find(s=>s.href===l.href);
      assert.ok(Math.abs(l.top-base.top)<0.5&&Math.abs(l.left-base.left)<0.5&&l.tf==='none','icon position fixed: '+JSON.stringify(l));
@@ -272,13 +273,21 @@ test('list page primary actions are labelled buttons aligned with list toolbars'
  };
  for(const locale of ['zh-CN','en']){
   const page=await pageFor(t,locale);
+  const toolbarWidths=[320,390,768,1024,1440];
+  const toolbarHeight=width=>width<=800?48:34;
+  await open(page,'audit','#daily .usageRow');
+  for(const width of toolbarWidths){
+   await page.setViewportSize({width,height:900});
+   const heights=await page.locator('.auditChoice').evaluateAll(fields=>fields.map(field=>field.offsetHeight));
+   assert.deepEqual(heights,[toolbarHeight(width),toolbarHeight(width)],`${locale} filters ${width}`);
+  }
   for(const [route,button,list,bar,label] of [
    ['accounts','#create','#people','.accountBar',labels[locale].create],
    ['providers','#addProvider','#upstreams','#providerBar',labels[locale].provider],
    ['uplinks','#addUplink','#relays','#relayBar',labels[locale].uplink]
   ]){
    await open(page,route,button);
-   for(const width of [320,390,768,1440]){
+   for(const width of toolbarWidths){
     await page.setViewportSize({width,height:900});
     const info=await page.evaluate(({button,list,bar})=>{
      const b=document.querySelector(button),l=document.querySelector(list),barNode=document.querySelector(bar);
@@ -298,8 +307,8 @@ test('list page primary actions are labelled buttons aligned with list toolbars'
     assert.equal(info.iconAction,false,tag+' not iconAction');
     assert.ok(info.iconW>=16,tag+' plus icon');
     assert.equal(info.bg,'rgb(24, 38, 73)',tag+' navy fill');
-    assert.ok(parseFloat(info.paddingLeft)>=16,tag+' horizontal padding');
-    assert.ok(info.h>=(width>=1056?40:48)-0.5,tag+' height '+info.h);
+    assert.equal(info.paddingLeft,'12px',tag+' horizontal padding');
+    assert.equal(info.h,toolbarHeight(width),tag+' height');
     assert.ok(info.rightDelta<=1,tag+' right aligned '+info.rightDelta);
     assert.ok(info.barVisible,tag+' toolbar visible');
     assert.ok(info.barAboveList,tag+' toolbar above list');
@@ -752,7 +761,7 @@ test('all checkboxes chevrons and audit quota cells follow token rules',async t=
   ['providers/edit/rb-deepseek','.providerModels label'],
   ['audit','#daily .usageRow']
  ];
- const specs=[['.supplierInfo .chevron',null],['.accessModel summary',':before'],['.agentSetup summary',':after'],['#providerEmpty summary',':after'],['#bills .requestExpand',':after'],['.auditChoice',':after'],['.networkList>*',':after'],['.vendors button',':after'],['#devices .deviceLink',':after']];
+ const specs=[['.supplierInfo .chevron',null],['.accessModel summary',':before'],['.agentSetup summary',':after'],['#providerEmpty summary',':after'],['#bills .requestExpand',':after'],['.auditChoice',':after'],['.networkList>a',':after'],['#devices .deviceLink',':after']];
  for(const [hash,ready] of routes){
   await open(page,hash,ready);
   if(hash==='providers')await page.locator('.supplierInfo').first().click();
@@ -764,7 +773,7 @@ test('all checkboxes chevrons and audit quota cells follow token rules',async t=
      d.open=false;const closed=new DOMMatrix(getComputedStyle(d.querySelector('summary'),':before').transform);
      d.open=true;const openM=new DOMMatrix(getComputedStyle(d.querySelector('summary'),':before').transform);
      d.open=wasOpen;
-     if(!(closed.b<-.5&&openM.b>.5&&Math.abs(closed.a-openM.a)<.01))out.push('chevron direction '+closed.b+' -> '+openM.b);
+     if(!(closed.b<-.99&&openM.a>.99))out.push('chevron direction '+closed.b+' -> '+openM.b);
     }
     return out;
    });
@@ -777,10 +786,10 @@ test('all checkboxes chevrons and audit quota cells follow token rules',async t=
     for(const s of document.querySelectorAll('summary'))if(s.checkVisibility()&&getComputedStyle(s).listStyleType!=='none')issues.push('native summary marker');
     for(const [sel,pseudo] of specs)for(const node of document.querySelectorAll(sel)){
      const cs=getComputedStyle(node,pseudo||null);
-     for(const side of ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth']){
-      const w=parseFloat(cs[side]);
-      if(w!==0&&w!==2)issues.push(sel+pseudo+' '+side+'='+w);
-     }
+     if(!cs.backgroundImage.includes('/logos/disclosure.svg'))issues.push(sel+' missing disclosure icon');
+    }
+    for(const node of document.querySelectorAll('.connections,.historyLink,.vendors button,.relayChoice')){
+     if(getComputedStyle(node,':after').content!=='none')issues.push(node.className+' redundant arrow');
     }
     return issues;
    },specs);

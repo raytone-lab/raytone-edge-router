@@ -21,56 +21,125 @@
 <button class="primary" data-i18n="登录">登录</button><p role="alert"></p></form></section>
 <main class="wrap" hidden>
   <nav aria-label="设备管理" data-i18n-aria-label="设备管理">
-    <a href="#overview" data-i18n-aria-label="路由器概览"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H3zM9 20v-7h6v7"/></svg></a>
-    <a href="#devices" data-i18n-aria-label="在线终端"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1M8 16v4m-3 0h6"/><rect x="14" y="10" width="8" height="11" rx="1.5"/></svg></a>
-    <a href="#accounts" data-i18n-aria-label="账号与授权"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
-    <a href="#audit" data-i18n-aria-label="模型用量"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 20v-7m7 7V4m7 16V9" stroke-width="3"/></svg></a>
-    <a href="#providers" data-i18n-aria-label="供应商与模型"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></a>
-    <a href="#uplinks" data-i18n-aria-label="无线中继"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h16m0 0-4-4m4 4-4 4M21 15H5m0 0 4-4m-4 4 4 4"/></svg></a>
+    <a href="#overview" data-i18n-aria-label="路由器概览"><svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M3 11q0-1.4 1.1-2.3l6.4-5.2q1.5-1.2 3 0l6.4 5.2Q21 9.6 21 11v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z"/>
+      <line class="navDetail" x1="9" y1="16.5" x2="15" y2="16.5"/>
+    </svg><span aria-hidden="true" data-i18n="概览">概览</span></a>
+    <a href="#devices" data-i18n-aria-label="在线终端"><svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M10.5 16H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 4h12a2.5 2.5 0 0 1 2.5 2.5V7M8.5 16v4m-3 0h6"/>
+      <rect x="14" y="10" width="7.5" height="11" rx="2"/><line class="navDetail" x1="17" y1="18.25" x2="18.5" y2="18.25"/>
+    </svg><span aria-hidden="true" data-i18n="终端">终端</span></a>
+    <a href="#accounts" data-i18n-aria-label="账号与授权"><svg aria-hidden="true" viewBox="0 0 24 24">
+      <circle cx="10" cy="7.5" r="4"/><path d="M3 20v-1a5 5 0 0 1 5-5h4"/>
+      <polyline class="navDetail" points="14,17.5 16.5,20 21.5,14.5"/>
+    </svg><span aria-hidden="true" data-i18n="账号">账号</span></a>
+    <a href="#audit" data-i18n-aria-label="模型用量"><svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M3 20.5h18"/><g stroke-width="2.5"><line x1="5.5" y1="16" x2="5.5" y2="11"/><line x1="12" y1="16" x2="12" y2="4"/><line x1="18.5" y1="16" x2="18.5" y2="8"/></g>
+    </svg><span aria-hidden="true" data-i18n="用量">用量</span></a>
+    <a href="#providers" data-i18n-aria-label="供应商与模型"><svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M3.5 7 11 3.5q1-.5 2 0L20.5 7q1 .5 0 1L13 11.5q-1 .5-2 0L3.5 8q-1-.5 0-1Z"/>
+      <polyline points="3,12 12,16.25 21,12"/><polyline class="navDetail" points="3,16.5 12,20.75 21,16.5"/>
+    </svg><span aria-hidden="true" data-i18n="模型">模型</span></a>
+    <a href="#uplinks" data-i18n-aria-label="无线中继"><svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M3.5 7.5h17m-4-4 4 4-4 4M20.5 16.5h-17m4 4-4-4 4-4"/>
+    </svg><span aria-hidden="true" data-i18n="中继">中继</span></a>
   </nav>
   <p id="alert" role="alert" hidden></p>
   <div id="overview" hidden>
     <h1 class="srOnly" data-i18n="路由器概览">路由器概览</h1>
     <div class="hero">
-      <svg viewBox="0 46 360 158" aria-hidden="true">
+      <svg viewBox="0 0 520 278" role="group" data-i18n-aria-label="路由器天线演示">
         <defs>
-          <linearGradient id="shell" x1=".1" x2=".72" y2="1">
-            <stop stop-color="#eef1f6"/><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#e9edf3"/>
+          <linearGradient id="shell" x1=".1" x2=".75" y2="1">
+            <stop stop-color="#22262c"/><stop offset=".34" stop-color="#43494f"/><stop offset=".65" stop-color="#30353c"/><stop offset="1" stop-color="#24292f"/>
           </linearGradient>
-          <path id="routerLid" d="M27 119L56 69Q62 60 83 60H277Q298 60 304 69L333 119Q345 138 311 138H49Q15 138 27 119Z"/>
-          <linearGradient id="smokedGlass" x2=".08" y2="1">
-            <stop stop-color="#263343"/><stop offset=".4" stop-color="#344357"/><stop offset=".44" stop-color="#202d3c"/><stop offset="1" stop-color="#15202e"/>
+          <path id="routerLid" d="M35 218 55 79 144 52H376L465 79 485 218Q485 221 482 221H38Q35 221 35 218Z"/>
+          <clipPath id="lidArea"><use href="#routerLid"/></clipPath>
+          <linearGradient id="lidGlint" x2="1" y2=".25">
+            <stop stop-color="#e5f1ff" stop-opacity="0"/><stop offset=".5" stop-color="#e5f1ff" stop-opacity=".22"/><stop offset="1" stop-color="#e5f1ff" stop-opacity="0"/>
           </linearGradient>
-          <linearGradient id="lightSweep">
-            <stop stop-color="#8effdc" stop-opacity="0"/><stop offset=".5" stop-color="#effff9"/><stop offset="1" stop-color="#8effdc" stop-opacity="0"/>
+          <linearGradient id="wingFinish" x2=".3" y2="1">
+            <stop stop-color="#1b2026"/><stop offset=".56" stop-color="#464c52"/><stop offset="1" stop-color="#373c43"/>
+          </linearGradient>
+          <linearGradient id="antennaFinish" x1="0" x2=".35" y2="1">
+            <stop stop-color="#585e63"/><stop offset=".45" stop-color="#42474e"/><stop offset="1" stop-color="#30353b"/>
           </linearGradient>
           <linearGradient id="fascia">
-            <stop stop-color="#a3afbf"/><stop offset=".025" stop-color="#f9fafc"/><stop offset=".12" stop-color="#eff2f6"/><stop offset=".84" stop-color="#e2e7ef"/><stop offset=".96" stop-color="#d2d9e4"/><stop offset="1" stop-color="#98a4b5"/>
+            <stop stop-color="#101318"/><stop offset=".48" stop-color="#282c31"/><stop offset="1" stop-color="#101318"/>
           </linearGradient>
-          <linearGradient id="edge" x2="0" y2="1">
-            <stop stop-color="#768499" stop-opacity="0"/><stop offset=".78" stop-color="#768499" stop-opacity=".08"/><stop offset="1" stop-color="#566781" stop-opacity=".42"/>
-          </linearGradient>
-          <clipPath id="lightSlot"><rect x="158" y="155.5" width="44" height="5" rx="2.5"/></clipPath>
-          <filter id="contact" x="-30%" y="-300%" width="160%" height="700%"><feGaussianBlur stdDeviation="10 5"/></filter>
-          <path id="frontFace" d="M24 126Q24 138 49 138H311Q336 138 336 126V166Q336 179 311 179H49Q24 179 24 166Z"/>
+          <pattern id="frontVents" width="5" height="6" patternUnits="userSpaceOnUse" patternTransform="skewX(13)">
+            <rect width="2.7" height="6" fill="#090c10"/><path d="M3 0V6" stroke="#42484f"/>
+          </pattern>
+          <radialGradient id="lampAura">
+            <stop stop-color="#d6faff"/><stop offset=".22" stop-color="#70ceff" stop-opacity=".8"/><stop offset="1" stop-color="#3c82ff" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="contact" x="-30%" y="-150%" width="160%" height="400%"><feGaussianBlur stdDeviation="10 5"/></filter>
+          <filter id="castShadow" x="-50%" y="-40%" width="200%" height="180%"><feGaussianBlur stdDeviation="6"/></filter>
+          <g id="frontHalf">
+            <path d="M35 218 52 251 57 218Z" fill="#191e24"/>
+            <path d="M48 230H186L178 247H56Z" fill="url(#frontVents)" stroke="#0e1217"/>
+            <path d="M56 251H176L188 243H260" fill="none" stroke="#41454a"/>
+          </g>
+          <g id="routerHalf">
+            <path d="M55 79 120 113 141 220H37Q35 220 35 218Z" fill="url(#wingFinish)"/>
+            <path d="M55 79 120 110 141 219 118 115Z" fill="#0c1015"/>
+            <path d="M54 81 117 116 139 218" fill="none" stroke="#737980" stroke-opacity=".52"/>
+          </g>
+          <g id="coolingSlot">
+            <path d="M-2 0H2L2.6 104H-2.6Z" fill="#12161c"/>
+            <path d="M2.6 1V104" stroke="#666c72"/><path d="M-1 3V104" stroke="#070b11"/>
+          </g>
+          <g id="ventBank">
+            <use href="#coolingSlot" transform="translate(255 65) skewX(-.3)"/>
+            <use href="#coolingSlot" transform="translate(245 65) skewX(-.8)"/>
+            <use href="#coolingSlot" transform="translate(235 65) skewX(-1.3)"/>
+            <use href="#coolingSlot" transform="translate(225 65) skewX(-1.8) scale(1 1.44)"/>
+            <use href="#coolingSlot" transform="translate(215 65) skewX(-2.3) scale(1 1.44)"/>
+            <use href="#coolingSlot" transform="translate(205 65) skewX(-2.8) scale(1 1.44)"/>
+          </g>
+          <g id="hinges" fill="#14181e">
+            <path d="M87 26H119L125 71H94Z"/><path d="M174 12H206L209 58H177Z"/>
+            <path d="M116 28 125 70M204 15 209 56" stroke="#54595f" stroke-width="3"/>
+          </g>
+          <g id="blade">
+            <path d="M-16 0Q-16-8-9-9H9Q16-8 16 0L14 122Q14 127 10 127H-10Q-14 127-14 122Z" fill="#161a20"/>
+            <path d="M-15 5H11L10 121Q10 124 7 124H-10Q-13 124-13 121Z" fill="url(#antennaFinish)" stroke="#62676e"/>
+            <path d="M11 6 10 121 14 124 16 4Z" fill="#22272d"/>
+            <path d="M-12 123H9" stroke="#81868a"/>
+            <rect x="-16" y="-3" width="32" height="7" rx="2" fill="#262b31"/>
+            <path d="M-14 3H14" stroke="#50555b"/>
+          </g>
         </defs>
-        <ellipse cx="180" cy="183" rx="145" ry="6" filter="url(#contact)" fill="#203452" opacity=".3"/>
-        <rect x="42" y="162" width="276" height="22" rx="10" fill="#59667a"/>
-        <use href="#frontFace" y="3" fill="#96a2b2"/>
-        <use href="#frontFace" fill="url(#fascia)"/>
-        <use href="#frontFace" fill="url(#edge)"/>
-        <use href="#routerLid" fill="url(#shell)" stroke="#c4cdda"/>
-        <path d="M26 124Q24 136 49 136H311Q336 136 334 124" fill="none" stroke="white" stroke-width="2"/>
-        <image href="/logos/raytone-international.svg" x="137" y="91" width="86" height="15" preserveAspectRatio="none" opacity=".84"/>
-        <rect x="111" y="147.5" width="138" height="24" rx="12" fill="#fff" opacity=".8"/>
-        <rect x="111" y="145" width="138" height="24" rx="12" fill="#99a5b4"/>
-        <rect x="112" y="147" width="136" height="22" rx="11" fill="url(#smokedGlass)"/>
-        <g class="routerLight">
-          <circle class="ledOuter" cx="127" cy="158" r="3"/><circle class="ledInner" cx="142" cy="158" r="3"/>
-          <rect class="ledStrip" x="158" y="155.5" width="44" height="5" rx="2.5"/>
-          <g clip-path="url(#lightSlot)"><rect class="ledSweep" x="165" y="155.5" width="30" height="5" fill="url(#lightSweep)"/></g>
-          <circle class="ledInner" cx="218" cy="158" r="3"/><circle class="ledOuter" cx="233" cy="158" r="3"/>
+        <rect x="55" y="251" width="410" height="15" rx="7" fill="#151d29" opacity=".36" filter="url(#contact)"/>
+        <g transform="translate(0 221) scale(1 1.3) translate(0 -221)">
+          <path d="M35 218H485L467 252H344L332 245H188L176 252H53Z" fill="url(#fascia)"/>
+          <use href="#frontHalf"/><use href="#frontHalf" transform="translate(520 0) scale(-1 1)"/>
         </g>
+        <g class="routerDeck">
+        <use href="#hinges"/><use href="#hinges" transform="translate(520 0) scale(-1 1)"/>
+        <use href="#routerLid" fill="url(#shell)"/>
+        <use href="#routerHalf"/><use href="#routerHalf" transform="translate(520 0) scale(-1 1)"/>
+        <use href="#ventBank"/><use href="#ventBank" transform="translate(520 0) scale(-1 1)"/>
+        <path d="M37 221H483" stroke="#777f87" stroke-opacity=".6"/>
+        <g clip-path="url(#lidArea)">
+          <g fill="#050810" filter="url(#castShadow)">
+            <path class="antennaShadow" d="M90 61 49 158H81L122 69Z"/>
+            <path class="antennaShadow" d="M178 54 149 158H191L207 54Z"/>
+            <path class="antennaShadow" d="M313 54 329 158H371L342 54Z"/>
+            <path class="antennaShadow" d="M398 69 439 158H471L430 61Z"/>
+          </g>
+          <rect class="lidReflection" x="100" y="48" width="320" height="180" fill="url(#lidGlint)" opacity="0"/>
+        </g>
+        <rect x="256" y="182" width="8" height="24" rx="2" fill="#101721"/>
+        <g class="routerLight">
+          <ellipse class="lampGlow" cx="260" cy="194" rx="22" ry="32" fill="url(#lampAura)"/>
+          <rect class="ledStrip" x="257" y="183" width="6" height="22" rx="1.5"/>
+        </g>
+        </g>
+        <g transform="translate(103 143)"><g class="pivot outer"><use href="#blade"/></g></g>
+        <g transform="translate(190 137.4)"><g class="pivot inner"><use href="#blade"/></g></g>
+        <g transform="translate(330 137.4) scale(-1 1)"><g class="pivot inner"><use href="#blade"/></g></g>
+        <g transform="translate(417 143) scale(-1 1)"><g class="pivot outer"><use href="#blade"/></g></g>
       </svg>
       <p class="heroModel">AX6000</p>
       <span id="connection" data-i18n="正在读取设备">正在读取设备</span>
@@ -89,9 +158,9 @@
       </div>
     </section>
     <div class="metrics">
-      <a id="metricTotal" href="#devices" data-i18n="台"><b>—</b> 台<small class="metricLabel" data-i18n="在线无线终端">在线无线终端</small><small id="totalScope" role="status" class="metricScope" hidden></small></a>
-      <a href="#devices/2g" data-i18n="台"><b>—</b> 台<small>2.4 GHz</small></a>
-      <a href="#devices/5g" data-i18n="台"><b>—</b> 台<small>5 GHz</small></a>
+      <a id="metricTotal" href="#devices"><span class="metricCount" data-i18n="台"><b>—</b> 台</span><small class="metricLabel" data-i18n="在线无线终端">在线无线终端</small><small id="totalScope" role="status" class="metricScope" hidden></small></a>
+      <a href="#devices/2g"><span class="metricCount" data-i18n="台"><b>—</b> 台</span><small>2.4 GHz</small></a>
+      <a href="#devices/5g"><span class="metricCount" data-i18n="台"><b>—</b> 台</span><small>5 GHz</small></a>
     </div>
     <div id="coverageBar" class="coverageBar" hidden><button id="refreshDevices" type="button" data-i18n="重新读取">重新读取</button><a href="#devices" data-i18n="查看热点状态">查看热点状态</a></div>
     <h2 data-i18n="网络状态">网络状态</h2>
@@ -153,8 +222,8 @@
   <template id="copyIcon">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <g class="copySheets">
-        <path d="M5 16H4.5A2.5 2.5 0 0 1 2 13.5v-9A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/>
-        <rect x="9" y="8" width="13" height="14" rx="2.5"/>
+        <path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/>
+        <rect x="8.5" y="8.5" width="12.5" height="12.5" rx="2.5"/>
       </g>
       <path class="copyCheck" pathLength="1" d="m4.5 12.5 5 5 10-11"/>
     </svg>
@@ -165,9 +234,9 @@
   <h1 class="srOnly" data-i18n="在线终端">在线终端</h1>
   <p id="error" role="alert" data-i18n="暂时无法读取设备，请检查与路由器的连接。" hidden>暂时无法读取设备，请检查与路由器的连接。</p>
   <div class="cards" aria-label="选择要查看的热点" data-i18n-aria-label="选择要查看的热点">
-    <button aria-pressed="true"><span data-i18n="全部热点">全部热点</span><span data-i18n="台"><b>—</b> 台</span><small hidden></small></button>
-    <button aria-pressed="false"><span>2.4 GHz</span><span data-i18n="台"><b>—</b> 台</span><small data-i18n="等待热点信息">等待热点信息</small></button>
-    <button aria-pressed="false"><span>5 GHz</span><span data-i18n="台"><b>—</b> 台</span><small data-i18n="等待热点信息">等待热点信息</small></button>
+    <button aria-pressed="true"><span data-i18n="全部热点">全部热点</span><span class="metricCount" data-i18n="台"><b>—</b> 台</span><small hidden></small></button>
+    <button aria-pressed="false"><span>2.4 GHz</span><span class="metricCount" data-i18n="台"><b>—</b> 台</span><small data-i18n="等待热点信息">等待热点信息</small></button>
+    <button aria-pressed="false"><span>5 GHz</span><span class="metricCount" data-i18n="台"><b>—</b> 台</span><small data-i18n="等待热点信息">等待热点信息</small></button>
   </div>
   <section>
     <div class="line"><h2 id="listTitle" data-i18n="设备列表">设备列表</h2><div id="bandFilter" class="bandFilter" hidden><button id="clearBand" type="button"></button><button id="allBands" type="button" data-i18n="查看全部">查看全部</button></div></div>

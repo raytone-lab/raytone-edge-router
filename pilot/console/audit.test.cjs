@@ -333,7 +333,7 @@ test('usage figures and the no-quota mark share their heading edges in both numb
   }
  }
 });
-test('audit usage and request lists stay flush with the primary pane edges across widths and languages',async t=>{
+test('audit lists keep full-width rows with matching content insets across widths and languages',async t=>{
  for(const locale of ['zh-CN','en-US']){
   const {page}=await openApp(t,{locale,state:state(),hash:'#audit'});
   await waitCount(page,'#bills .item',2);
@@ -343,11 +343,13 @@ test('audit usage and request lists stay flush with the primary pane edges acros
     const rect=node=>node.getBoundingClientRect();
     const pane=rect(document.querySelector('#audit'));
     const issues=[];
-    const check=(label,row,first,last,edges=['row','content'])=>{
-     const box=rect(row),left=rect(first),right=rect(last);
+    const inset=innerWidth<=620?8:innerWidth<1056?12:16;
+    const check=(label,row,first,last)=>{
+     const box=rect(row),left=rect(first);
      if(!box.width)return;
-     for(const [kind,edge,paneEdge] of [['row-left',box.left,pane.left],['row-right',box.right,pane.right],['content-left',left.left,pane.left],['content-right',right.right,pane.right]]){
-      if(!edges.includes(kind.split('-')[0]))continue;
+     const right=last?rect(last).right:box.right-parseFloat(getComputedStyle(row).paddingRight);
+     const container=row.closest('#bills')?rect(document.querySelector('#bills')):pane;
+     for(const [kind,edge,paneEdge] of [['row-left',box.left,container.left],['row-right',box.right,container.right],['content-left',left.left,box.left+inset],['content-right',right,box.right-inset]]){
       if(Math.abs(edge-paneEdge)>0.5)issues.push([label,kind,edge,paneEdge]);
      }
     };
@@ -355,7 +357,7 @@ test('audit usage and request lists stay flush with the primary pane edges acros
      check(row.className,row,row.firstElementChild,row.lastElementChild);
     }
     for(const row of document.querySelectorAll('#bills .requestHead')){
-     check('requestHead',row,row.firstElementChild,row.lastElementChild,['row']);
+     check('requestHead',row,row.firstElementChild);
     }
     for(const row of document.querySelectorAll('#bills .request>summary')){
      check('requestSummary',row,row.firstElementChild,row.querySelector('.requestExpand'));
@@ -563,6 +565,12 @@ test('closed audit filters show the complete selected date and owner even for na
   await page.locator('#auditDate').selectOption(DAY);
   for(const width of [320,390,768,1280]){
    await page.setViewportSize({width,height:850});
+   await page.locator('#auditDate').click();
+   const selectedDate=page.locator('.selectMenu:popover-open [aria-selected=true] .menuDate');
+   await selectedDate.waitFor();
+   assert.ok((await selectedDate.innerText()).includes(DAY));
+   assert.ok(await selectedDate.evaluate(label=>label.scrollWidth<=label.clientWidth&&getComputedStyle(label).whiteSpace==='nowrap'),`${locale} selected date fits at ${width}`);
+   await page.keyboard.press('Escape');
    for(const {policy} of data.accounts){
     await page.selectOption('#filter',policy.id);
     const values=page.locator('.auditChoice span');

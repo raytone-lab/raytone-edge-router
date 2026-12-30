@@ -172,7 +172,7 @@ function createUplinkPage(){
    }
    const moves=node('div','');moves.className='relayMoves';
    for(const step of [-1,1]){
-    const m=iconButton(t(step===-1?'上移 {ssid}':'下移 {ssid}',{ssid:w.ssid}),step===-1?'M5 15l7-7 7 7':'M5 9l7 7 7-7',()=>change({action:'move',id:w.id,position:i+1+step}));
+    const m=iconButton(t(step===-1?'上移 {ssid}':'下移 {ssid}',{ssid:w.ssid}),step===-1?'M12 19V5m-6 6 6-6 6 6':'M12 5v14m-6-6 6 6 6-6',()=>change({action:'move',id:w.id,position:i+1+step}));
     m.dataset.direction=String(moves.childElementCount);
     m.disabled=i+step<0||i+step>=data.items.length||data.conflict;
     moves.append(m);

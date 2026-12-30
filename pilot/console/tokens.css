@@ -41,6 +41,8 @@
 
   /* Status */
   --color-support-success:#08724e;
+  --color-signal-good:#3578cf;
+  --color-signal-fair:#b97609;
   --color-support-success-bg:#dff6ed;
   --color-support-info:#295397;
   --color-support-info-bg:#e8effb;
@@ -50,7 +52,7 @@
   --color-support-error-bg:#fff2ed;
 
   /* Focus and overlays */
-  --color-focus:#182649;
+  --color-focus:#8491a6;
   --color-overlay:#13244240;
 
   /* Brand gradients and elevation */

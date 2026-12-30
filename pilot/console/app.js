@@ -26,10 +26,7 @@ function bandHash(index) {
 }
 function selectBand(index) {
  const target = bandHash(index);
- selected = index;
- if (location.hash === target) { render(); return; }
- render();
- location.hash = target;
+ if (location.hash !== target) location.hash = target;
 }
 function duration(seconds) {
   if (seconds == null) return '—';
@@ -163,6 +160,7 @@ function render() {
   $('#totalScope').hidden = !partial;
   $('#totalScope').textContent = partial ? scopeText : '';
   $('#coverageBar').hidden = !partial;
+  const bandChanged=cards[selected].getAttribute('aria-pressed')!=='true';
   cards.forEach((card,i) => {
     card.setAttribute('aria-pressed', String(selected === i));
     if (!i) {
@@ -199,6 +197,14 @@ function render() {
   if (selected) {
     $('#clearBand').textContent = t('仅 {band} ×', {band});
     $('#clearBand').setAttribute('aria-label', t('清除 {band} 筛选', {band}));
+  }
+  if(bandChanged&&!$('#devices').hidden&&matchMedia('(prefers-reduced-motion: no-preference)').matches){
+    const results=rows.size?body:$('#empty');
+    const opacity=Math.min(.82,Number(getComputedStyle(results).opacity));
+    for(const motion of results.getAnimations())if(motion.id==='bandResults')motion.cancel();
+    results.animate([{opacity},{opacity:1}],{
+      id:'bandResults',duration:180,easing:'ease-out'
+    });
   }
   const lab = snapshot?.lab;
   $('#lab').hidden = !lab;
@@ -323,12 +329,14 @@ globalThis.beforeLanguageSwitch=async()=>{
  if(!editingDraft())return true;
  return ask(t('切换语言将放弃当前未保存的草稿，确定继续？'),t('放弃草稿并切换'));
 };
-const editGlyph='M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4';
-const settingsGlyph='M10 2h4l.6 2.6 1.7 1 2.6-.8 2 3.5-2 1.9v3.6l2 1.9-2 3.5-2.6-.8-1.7 1L14 22h-4l-.6-2.6-1.7-1-2.6.8-2-3.5 2-1.9v-3.6l-2-1.9 2-3.5 2.6.8 1.7-1zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0';
+const editGlyph='M3.5 20.5 4.6 16 16.4 4.2a2.4 2.4 0 0 1 3.4 3.4L8 19.4zM14.5 6.1l3.4 3.4M13 20.5h7.5';
+const settingsGlyph='M10 2.5h4l.7 2.4 2.1 1.2 2.4-.6 2 3.5-1.8 1.8v2.4l1.8 1.8-2 3.5-2.4-.6-2.1 1.2-.7 2.4h-4l-.7-2.4-2.1-1.2-2.4.6-2-3.5 1.8-1.8v-2.4L2.8 9l2-3.5 2.4.6 2.1-1.2zM15.25 12a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 1 1 6.5 0Z';
+const glyphNames=new Map([[settingsGlyph,'settings'],[editGlyph,'edit']]);
 function iconControl(control,label,path){
  control.title=label;
  control.setAttribute('aria-label',label);
  control.classList.add('iconAction');
+ if(glyphNames.has(path))control.dataset.glyph=glyphNames.get(path);
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
  shape.setAttribute('d',path);svg.append(shape);control.replaceChildren(svg);
@@ -348,7 +356,7 @@ for(const add of document.querySelectorAll('#create,#addProvider,#addUplink'))ad
 iconControl($('#close'),t('关闭'),'M6 6l12 12M6 18 18 6');
 iconControl($('#adminHotspotLink'),t('管理员热点'),'M2.5 7.5a13.5 13.5 0 0 1 19 0M6 11a8.5 8.5 0 0 1 12 0M7 15.5h10v5.5H7zM9.5 15.5v-1a2.5 2.5 0 0 1 5 0v1');
 function backLink(hash){
- const link=iconControl(node('a',''),t('返回'),'M15 5l-7 7 7 7');link.classList.add('backLink');link.href=hash;
+ const link=iconControl(node('a',''),t('返回'),'M20 12H4m7-7-7 7 7 7');link.classList.add('backLink');link.href=hash;
  link.onclick=event=>{
   if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   event.preventDefault();
@@ -357,15 +365,23 @@ function backLink(hash){
  };
  return link;
 }
-function showMenu(select){
+function showMenu(select,keyboard){
  for(const previous of document.querySelectorAll('.selectMenu')){
   if(previous.matches(':popover-open'))previous.hidePopover();
   previous.remove();
  }
  const menu=node('div','');menu.className='selectMenu';menu.popover='auto';menu.setAttribute('role','listbox');
+ menu.classList.toggle('keyboard',keyboard);
  menu.setAttribute('aria-label',select.getAttribute('aria-label')||select.labels[0]?.firstChild.textContent||t('选项'));
  const items=Array.from(select.options,option=>{
   const item=node('button',option.label);item.type='button';item.disabled=option.disabled;
+  if(select.id==='auditDate'&&option.value){
+   const dateLabel=node('span',option.label);
+   dateLabel.className='menuDate';
+   dateLabel.dataset.date=option.value;
+   item.setAttribute('aria-label',option.label);
+   item.replaceChildren(dateLabel);
+  }
   item.setAttribute('role','option');item.setAttribute('aria-selected',String(option.selected));
   item.onclick=()=>{
    menu.hidePopover();select.focus({preventScroll:true});
@@ -378,17 +394,20 @@ function showMenu(select){
  });
  menu.append(...items);
  (select.closest('dialog')||document.body).append(menu);
- const bounds=select.getBoundingClientRect(),below=innerHeight-bounds.bottom;
+ const bounds=(select.closest('.auditChoice')||select).getBoundingClientRect(),below=innerHeight-bounds.bottom;
  const up=below<Math.min(320,items.length*50+10)&&bounds.top>below;
- menu.style.width=Math.min(innerWidth-24,Math.max(180,bounds.width))+'px';
- menu.style.left=Math.max(12,Math.min(bounds.left,innerWidth-parseFloat(menu.style.width)-12))+'px';
+ const width=Math.min(document.documentElement.clientWidth,bounds.width);
+ menu.style.width=width+'px';
+ menu.style.left=Math.max(0,Math.min(bounds.left,document.documentElement.clientWidth-width))+'px';
  menu.style[up?'bottom':'top']=(up?innerHeight-bounds.top:bounds.bottom)+6+'px';
  menu.style.maxHeight=Math.min(320,(up?bounds.top:below)-18)+'px';
  menu.style.transformOrigin=up?'bottom':'top';
+ if(up)menu.classList.add('opensUp');
  menu.onkeydown=event=>{
   const index=items.indexOf(document.activeElement);
   const next={ArrowDown:index+1,ArrowUp:index-1,Home:0,End:items.length-1}[event.key];
   if(next!==undefined){
+   menu.classList.add('keyboard');
    event.preventDefault();
    const step=event.key==='End'||event.key==='ArrowUp'?-1:1;
    let position=next;
@@ -406,7 +425,11 @@ function showMenu(select){
    setTimeout(()=>menu.remove(),220);
   }
  };
- select.classList.add('expanded');menu.showPopover();items[select.selectedIndex]?.focus({preventScroll:true});
+ select.classList.add('expanded');menu.showPopover();
+ for(const label of menu.querySelectorAll('.menuDate')){
+  if(label.scrollWidth>label.clientWidth)label.textContent=label.dataset.date;
+ }
+ items[select.selectedIndex]?.focus({preventScroll:true});
  const chosen=items[select.selectedIndex];
  if(chosen)menu.scrollTop=Math.max(0,chosen.offsetTop-menu.clientHeight/2);
 }
@@ -417,7 +440,7 @@ function interceptSelect(event){
  if(event.button>0)return;
  event.preventDefault();
  if(event.type==='mousedown')return;
- select.focus({preventScroll:true});showMenu(select);
+ select.focus({preventScroll:true});showMenu(select,event.type==='keydown');
 }
 document.addEventListener('mousedown',interceptSelect);
 document.addEventListener('click',interceptSelect);
@@ -425,12 +448,11 @@ document.addEventListener('keydown',interceptSelect);
 function openPage(title,parent,...fields){
  clearSensitive();
  detail.inert=false;
- const heading=$('#detail h1');heading.textContent=title;
- heading.prepend(backLink(parent));
+ const heading=$('#detail h1');heading.replaceChildren(backLink(parent),title.content??title);
  const switching=fields[0]?.classList.contains('choices')&&editor.firstElementChild?.classList.contains('choices');
  editor.replaceChildren(...fields);
  detail.hidden=false;
- document.title=title+' · Raytone Edge Router';if(!switching)window.scrollTo(0,0);
+ document.title=(title.text??title)+' · Raytone Edge Router';if(!switching)window.scrollTo(0,0);
 }
 function rootTab(){return location.hash.split('?')[0].split('/')[0]||'#overview'}
 function leavePage(){
@@ -857,19 +879,27 @@ async function sessions(a,sessionId,deviceId){
  }
  if(sessionId){
   const matches=data.sessions.filter(s=>s.id===sessionId&&s.device===deviceId&&connection(s));
-  const fields=[button(t('查看连接记录'),()=>location.hash=history)];
-  let title=a.name;
+  const actions=node('div','');actions.className='actions sessionActions';
+  actions.append(button(t('查看连接记录'),()=>location.hash=history));
   if(matches.length===1){
    const s=matches[0],device=connection(s);
-   title=[device.name||device.id,device.ip,a.name].filter(Boolean).join(' · ');
-   fields.unshift(tag(s.band,stamp(s.start)),node('code',s.id),button(t('断开这台设备'),async()=>{
+   const name=device.name||device.id,context=[device.ip,a.name].filter(Boolean).join(' · ');
+   const title=[name,context].filter(Boolean).join(' · ');
+   const identity=node('span',name);identity.className='sessionIdentity';
+   identity.append(node('small',context));
+   const facts=node('dl','');facts.className='sessionFacts';
+   for(const [label,value] of [[t('频段'),s.band],[t('接入时间'),stamp(s.start)],[t('连接编号'),s.id]]){
+    const field=node('div','');field.append(node('dt',label),node('dd',value));facts.append(field);
+   }
+   actions.append(button(t('断开这台设备'),async()=>{
     if(!await ask(t('断开「{name}」的本次连接？密码仍有效，设备可能自动重连。',{name:title}),t('断开这台设备'))||version!==pageVersion)return;
     try{await api({action:'disconnect',id:a.id,session:s.id,device:s.device})}
     catch(error){if(version===pageVersion)await loadPage();throw error}
     if(version===pageVersion)location.replace('#'+history);
    },'danger'));
-  }else fields.unshift(node('p',t('无法核对本次连接，设备可能已离线或重连。')));
-  openPage(title,'#'+history,...fields);return;
+   openPage({text:title,content:identity},'#'+history,facts,actions);
+  }else openPage(a.name,'#'+history,node('p',t('无法核对本次连接，设备可能已离线或重连。')),actions);
+  return;
  }
  const list=data.sessions.map(s=>{
   const usage=button('',()=>auditFor(a.id,s.id),'sessionUsage');
@@ -879,7 +909,7 @@ async function sessions(a,sessionId,deviceId){
   const title=device?[device.name||device.id,device.ip,s.band].filter(Boolean).join(' · '):t('终端 {id} · {band}',{id:s.device,band:s.band});
   const line=group(tag(title,s.end?t('{start} · 已断开 {end}',{start:stamp(s.start),end:stamp(s.end)}):t('{start} · 在线',{start:stamp(s.start)})),usage);
   line.classList.add('sessionRow');
-  if(device)line.append(iconButton(t('查看本次连接')+' · '+title,'M9 5l7 7-7 7',()=>location.hash=history+'/'+encodeURIComponent(s.id)+'/'+encodeURIComponent(s.device)));
+  if(device)line.append(iconButton(t('查看本次连接')+' · '+title,'M5 12h14m-6-6 6 6-6 6',()=>location.hash=history+'/'+encodeURIComponent(s.id)+'/'+encodeURIComponent(s.device)));
   return line;
  });
  const intro=node('p',list.length?t('最近 100 次连接'):t('暂无个人密码接入记录'));
@@ -1085,7 +1115,10 @@ async function bills(before=0){
   const rows=d.calls.filter(r=>(!scope.filter||r.account===scope.filter)&&(!scope.session||r.session===scope.session));
   if(!before){
    const list=$('#bills');list.replaceChildren();
-   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)list.animate([{opacity:.25},{opacity:1}],{duration:220,easing:'ease-out'});
+   if(!$('#audit').hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const style=getComputedStyle(list);
+    list.animate([{opacity:.55},{opacity:1}],{duration:parseFloat(style.getPropertyValue('--duration-moderate-02')),easing:style.getPropertyValue('--ease-productive').trim()});
+   }
   }
   if(!before&&rows.length){
    const head=node('div','');head.className='requestHead';
@@ -1384,7 +1417,7 @@ function modelGroup(id){
  for(const part of path)for(const [group,pattern] of modelFamilies)if(pattern.test(part))return group;
  return '其他';
 }
-function providerForm(id='',variants=[]){
+function providerForm(id='',variants=[],previousVariant){
  $('#notice').textContent='';
  const p=state.catalog[id],previous=state.providers[id],fields=[],pool=state.keyPools?.[id];
  const name=node('input',''),url=node('input',''),input=node('input','');
@@ -1524,7 +1557,7 @@ function providerForm(id='',variants=[]){
     const hash='#providers/add/'+encodeURIComponent(key);
     if(location.hash===hash)return;
     history.replaceState(history.state,'',hash);
-    providerForm(key,variants);
+    providerForm(key,variants,id);
     editor.querySelector('.choices [aria-pressed=true]')?.focus({preventScroll:true});
    },async key=>{
     if(key===id)return false;
@@ -1532,6 +1565,7 @@ function providerForm(id='',variants=[]){
     hide();
     return await ask(t('切换地区或套餐将丢弃未保存的密钥、模型选择和拉取结果。'),t('放弃草稿并切换'))&&tabs.isConnected;
    });
+   if(previousVariant)tabs.style.setProperty('--previous-position',variants.indexOf(previousVariant));
    fields.push(tabs);
   }
   const endpoint=node('div','');endpoint.className='endpoint';endpoint.append(node('small',protocols[p.protocol]),node('code',p.url));fields.push(endpoint);
@@ -1770,7 +1804,48 @@ function managementOrigin(){
  const link=links.find(a=>parent===a.hash||parent.startsWith(a.hash+'/'));
  return link?{link,hash:parent}:{link:links[0],hash:'#overview'};
 }
+function setupAntennas(){
+ const shadows=document.querySelectorAll('.hero .antennaShadow');
+ document.querySelectorAll('.hero .pivot').forEach((pivot,index)=>{
+  const shadow=shadows[index];
+  const target=document.createElementNS('http://www.w3.org/2000/svg','rect');
+  for(const [name,value] of Object.entries({class:'antennaTarget',x:-24,y:-10,width:48,height:144,rx:8}))target.setAttribute(name,value);
+  pivot.append(target);
+  pivot.setAttribute('role','button');
+  pivot.setAttribute('tabindex','0');
+  pivot.setAttribute('aria-label',t('天线 {number} 展开',{number:index+1}));
+  pivot.setAttribute('aria-pressed','true');
+  function toggle(){
+   const opening=pivot.getAttribute('aria-pressed')==='false';
+   pivot.setAttribute('aria-pressed',String(opening));
+   shadow.classList.toggle('folded',!opening);
+   for(const part of [pivot,shadow]){
+    for(const motion of part.getAnimations()){
+     const {delay,duration}=motion.effect.getTiming();
+     const elapsed=Math.max(0,motion.currentTime-delay);
+     motion.effect.updateTiming({delay:0});
+     motion.currentTime=elapsed;
+     motion.playbackRate=(opening?1:-1)*duration/600;
+     if(opening?elapsed<duration:elapsed>0)motion.play();
+     else motion.pause();
+    }
+   }
+  }
+  pivot.addEventListener('click',toggle);
+  pivot.addEventListener('keydown',event=>{
+   if(event.key!=='Enter'&&event.key!==' ')return;
+   event.preventDefault();
+   if(!event.repeat)toggle();
+  });
+ });
+}
 function selectSection(active){
+ const previous=links.find(link=>link.getAttribute('aria-current')==='true');
+ if(previous===active)return;
+ const nav=active.parentElement;
+ if(previous)nav.classList.add('navReady');
+ else links.forEach((link,index)=>link.style.setProperty('--nav-slot',index));
+ nav.style.setProperty('--nav-position',links.indexOf(active));
  for(const link of links)link.setAttribute('aria-current',String(link===active));
 }
 async function loadPage(){
@@ -1811,6 +1886,7 @@ async function navigate(restoreY){
  if(replacementTarget&&tab!=='#providers/edit/'+encodeURIComponent(replacementTarget.id))replacementTarget=null;
  const mgmt=rootTab()==='#management'&&(direct||demoMode);
  const active=mgmt?managementOrigin().link:(links.find(a=>a.hash===rootTab())||links[0]);
+ selectSection(active);
  if(!mgmt&&active.hash==='#devices')selected=bandIndex(tab);
  if(active.hash!=='#audit'){session='';filter='';auditDate='';auditMode='global'}
  const live=!mgmt&&(active.hash==='#devices'||active.hash==='#overview');
@@ -1827,7 +1903,10 @@ async function navigate(restoreY){
   }
   if(version!==pageVersion||tab!==location.hash)return;
  }
- selectSection(active);
+ if(active.hash==='#overview'&&$('#overview').hidden){
+  for(const pivot of document.querySelectorAll('.hero .pivot'))pivot.setAttribute('aria-pressed','true');
+  for(const shadow of document.querySelectorAll('.hero .antennaShadow'))shadow.classList.remove('folded');
+ }
  for(const a of links)$(a.hash).hidden=a!==active;
  if(detail.inert){editor.replaceChildren();detail.hidden=true;detail.inert=false}
  $(active.hash).inert=false;
@@ -1856,12 +1935,20 @@ async function managementPanel(change){
  },'switch');
  toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',t('启用管理员热点'));
  toggle.setAttribute('aria-checked',String(enabled));
- panel.append(group(tag(ssid,enabled?(active?t('2.4 GHz · 已开启'):t('已启用，等待热点就绪')):t('已关闭')),toggle));
- panel.append(tag(t('管理员热点'),'http://192.168.9.1:18882/'),tag('LAN 5','http://192.168.8.1:18882/'));
+ const identity=tag(ssid,enabled?(active?t('2.4 GHz · 已开启'):t('已启用，等待热点就绪')):t('已关闭'));
+ identity.dataset.status=enabled?(active?'active':'pending'):'off';
+ panel.append(group(identity,toggle));
+ for(const [label,url] of [[t('管理员热点'),'http://192.168.9.1:18882/'],['LAN 5','http://192.168.8.1:18882/']]){
+  const card=tag(label,url);
+  card.className='adminAddress';
+  card.append(copyButton(t('复制')+' · '+label+' · '+url,card.querySelector('small')));
+  panel.append(card);
+ }
  const origin=managementOrigin();
  openPage(t('管理员热点'),origin.hash,panel);
 }
 function start(){
+ setupAntennas();
  $('#preview').hidden=direct;
  if(demoMode)$('#overview').append(button(t('恢复初始示例数据'),async()=>{
   if(!await ask(t('恢复所有示例数据？本次演示中的修改将被清除。')))return;
@@ -1873,7 +1960,14 @@ function start(){
  $('#login').hidden=true;$('main').hidden=false;$('#logout').hidden=!direct;$('#management').hidden=!canManage;$('#adminHotspotLink').hidden=!canManage;
  window.addEventListener('hashchange',event=>{
   const restoreY=history.state?.scrollY;
-  if(!history.state)history.replaceState({parent:new URL(event.oldURL).hash||'#overview'},'',location.href);
+  const previousHash=new URL(event.oldURL).hash;
+  if(!history.state)history.replaceState({parent:previousHash||'#overview'},'',location.href);
+  const bandRoutes=Array.from(cards,(card,index)=>bandHash(index));
+  if(!$('#devices').hidden&&detail.hidden&&bandRoutes.includes(previousHash)&&bandRoutes.includes(location.hash)){
+   selected=bandIndex();
+   render();
+   return;
+  }
   navigate(restoreY);
  });navigate();
 }
