@@ -3,6 +3,15 @@
 /.ruff_cache/
 /*.command
 /pilot/*.py
+!/pilot/admin.py
+!/pilot/device.py
+!/pilot/install.py
+!/pilot/run.py
+!/pilot/setup_packages.py
+!/pilot/test_device.py
+!/pilot/test_run.py
+!/pilot/test_setup_packages.py
+!/pilot/update_edge.py
 /pilot/*.html
 /pilot/*.css
 /pilot/*.swift
