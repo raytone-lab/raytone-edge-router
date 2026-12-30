@@ -1842,10 +1842,10 @@ function setupAntennas(){
 function selectSection(active){
  const previous=links.find(link=>link.getAttribute('aria-current')==='true');
  if(previous===active)return;
- const nav=active.parentElement;
- if(previous)nav.classList.add('navReady');
- else links.forEach((link,index)=>link.style.setProperty('--nav-slot',index));
- nav.style.setProperty('--nav-position',links.indexOf(active));
+ const direction=previous?Math.sign(links.indexOf(active)-links.indexOf(previous)):0;
+ const horizontal=matchMedia('(max-width:1000px)').matches;
+ active.style.setProperty(horizontal?'--nav-x':'--nav-y',(direction*8)+'px');
+ active.style.setProperty(horizontal?'--nav-y':'--nav-x','0px');
  for(const link of links)link.setAttribute('aria-current',String(link===active));
 }
 async function loadPage(){

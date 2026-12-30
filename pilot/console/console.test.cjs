@@ -550,6 +550,7 @@ test('band deep links, filters, history and unavailable bands stay consistent', 
     await view.page.goBack();
     await view.page.waitForURL(/#devices\/5g$/);
     await view.page.waitForSelector('#devices:not([hidden])');
+    await view.page.waitForFunction(() => document.querySelectorAll('.cards button')[2].getAttribute('aria-pressed') === 'true');
     assert.equal(await view.page.locator('.cards button').nth(2).getAttribute('aria-pressed'), 'true');
     assert.equal(await view.page.locator('#bandFilter').isVisible(), true);
     await view.page.reload();
@@ -558,6 +559,7 @@ test('band deep links, filters, history and unavailable bands stay consistent', 
     await view.page.locator('#clearBand').click();
     await view.page.waitForURL(/#devices$/);
     await view.page.waitForSelector('#devices:not([hidden])');
+    await view.page.waitForFunction(() => location.hash === '#devices' && document.querySelector('.cards button').getAttribute('aria-pressed') === 'true');
     assert.equal(await view.page.locator('.cards button').nth(0).getAttribute('aria-pressed'), 'true');
     assert.equal(await view.page.locator('#bandFilter').isVisible(), false);
     assertClean(view.errors);
@@ -822,7 +824,10 @@ test('navigation fits every language, entry, width, focus and language switch', 
                 headerFits: document.querySelector('header').offsetHeight<=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--header-height'))+1,
                 usableIcons: [...nav.querySelectorAll('a')].every(link => {
                   const r=link.getBoundingClientRect();
-                  return r.width>=48 && r.height>=48 && (innerWidth>1000 ? r.left===box.left : r.top===box.top) && link.title===link.getAttribute('aria-label') && !link.innerText.trim() && link.querySelector('svg').getBoundingClientRect().width>0;
+                  const labelsShown=innerWidth>1000&&innerHeight>=560;
+                  const label=link.innerText.trim();
+                  const labelOk=labelsShown?label.length>0&&label===link.querySelector('span')?.textContent.trim():label==='';
+                  return r.width>=48 && r.height>=48 && (innerWidth>1000 ? r.left===box.left : r.top===box.top) && link.title===link.getAttribute('aria-label') && labelOk && link.querySelector('svg').getBoundingClientRect().width>0;
                 }),
                 activeInside: box.left >= navBox.left - 1 && box.right <= navBox.right + 1 && box.top >= navBox.top - 1 && box.bottom <= navBox.bottom + 1,
                 activeClipped: active.scrollWidth > active.clientWidth + 1,
