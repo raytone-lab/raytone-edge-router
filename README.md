@@ -79,10 +79,11 @@ python3 -B tools/build_setup.py /tmp/raytone-setup
 | `pilot/raytone-uplink.uc` | `/usr/libexec/raytone-uplink.uc` |
 | `pilot/raytone-admin.nft` | `/etc/raytone-admin.nft` |
 
-首次装机时使用 `ucode` 执行 `pilot/prepare-admin.uc` 和 `pilot/prepare-uplink.uc`，并用 `nft -c -f /etc/raytone-admin.nft` 校验防火墙规则。脚本会生成逐机随机凭据。仓库与文档不包含任何设备密码、供应商密钥或客户网络配置。
+首次装机依次安装并校验 `/etc/raytone-admin.nft`、用 `ucode` 执行 `pilot/prepare-admin.uc` 和 `pilot/prepare-uplink.uc`、初始化 Magpie 管理凭据，再启用服务。完整步骤、目录权限与验收清单见 [从零部署](docs/deploy.md)。脚本会生成逐机随机凭据；仓库与文档不包含任何设备密码、供应商密钥或客户网络配置。
 
 文档：
 
+- [从零部署与验收](docs/deploy.md)
 - [模型客户端配置与回归验证](docs/setup.md)
 - [客户端清单、配置位置与恢复](docs/setup-clients.md)
 - [模型并发与请求上限](docs/concurrency.md)

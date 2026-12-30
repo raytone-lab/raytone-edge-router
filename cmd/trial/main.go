@@ -1,4 +1,3 @@
-// Run only from pilot/run.py or pilot/live.py in a fresh, isolated trial directory.
 package main
 
 import (

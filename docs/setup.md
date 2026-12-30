@@ -56,17 +56,19 @@ Windows 在窗口中隐藏密码输入，检测到 Codex 时可输入模型 ID �
 
 ## 构建和发布
 
-开发时，在有 Python 3 和 Go 的构建机上运行 `python3 -B tools/build_setup.py /tmp/raytone-setup`。默认构建的 Mac 包仅供开发测试，在 macOS 上使用临时签名。普通用户发布包需由管理 Mac 使用 Raytone 的 Developer ID 和加固运行时签名，提交 Apple 公证，通过后把票据附到应用并重新压缩。签名与公证独立于构建命令。
+开发时，在有 Python 3 和 Go 的构建机上运行 `python3 -B tools/build_setup.py /tmp/raytone-setup`。默认构建的 macOS 包仅供开发测试，在 macOS 上使用临时签名。正式发布包需在 macOS 上使用 Apple Developer ID 和 hardened runtime 签名并提交 Apple 公证；通过后把公证票据附到应用再重新压缩。签名与公证独立于本仓库的构建命令。
 
-Windows 开发包未签名。将当前构建清单中 `windows-amd64` 对应的文件复制到签名机，命名为 `raytone-setup-windows.exe`。在签名机核对文件 SHA-256 后，使用公司的 EV 代码签名证书和 SHA-256 时间戳签名。执行 `signtool verify /pa /all /tw /v raytone-setup-windows.exe`，确认无错误和警告，核对发布者及时间戳，再用 `Get-FileHash -Algorithm SHA256 raytone-setup-windows.exe` 记录成品摘要。
+Windows 开发包未签名。将构建清单中 `windows-amd64` 对应的文件复制到 Windows 签名机，命名为 `raytone-setup-windows.exe`。核对文件 SHA-256 后，使用代码签名证书和 SHA-256 时间戳签名；执行 `signtool verify /pa /all /tw /v raytone-setup-windows.exe` 确认无错误和警告，核对发布者及时间戳，再用 `Get-FileHash -Algorithm SHA256 raytone-setup-windows.exe` 记录成品摘要。
 
-在配对管理机的 `.local/` 下保存已公证的 `raytone-setup-macos.zip`、已签名的 `raytone-setup-windows.exe` 及签名机验签后提供的纯摘要文件 `raytone-setup-windows.sha256`。管理机按此摘要核对成品，并逐字节比对当前构建与签名包的程序内容，仅允许签名涉及的 PE 校验和、证书目录和附加的证书表有差异。Windows 信任链和时间戳由签名机验证。正式构建命令如下。
+在仓库外的受限本地目录保存已公证的 `raytone-setup-macos.zip`、已签名的 `raytone-setup-windows.exe` 和签名机提供的纯摘要文件 `raytone-setup-windows.sha256`。构建命令会按摘要核对成品，并逐字节比对当前构建与签名包的程序内容，仅允许签名涉及的 PE 校验和、证书目录和附加的证书表不同；Windows 信任链和时间戳由签名机验证。签名后的正式构建命令如下：
 
 ~~~sh
-python3 -B tools/build_setup.py /tmp/raytone-setup --macos-archive .local/raytone-setup-macos.zip --macos-team-id "$APPLE_TEAM_ID" --windows-exe .local/raytone-setup-windows.exe --windows-sha256 "$(cat .local/raytone-setup-windows.sha256)"
+python3 -B tools/build_setup.py /tmp/raytone-setup \
+  --macos-archive "$MACOS_ARCHIVE" --macos-team-id "$APPLE_TEAM_ID" \
+  --windows-exe "$WINDOWS_EXE" --windows-sha256 "$(cat "$WINDOWS_SHA256_FILE")"
 ~~~
 
-`--macos-team-id` 填写用于签名和公证的 Apple Developer Team ID（10 位大写字母或数字），提供 `--macos-archive` 时必须同时提供。构建会核对应用结构、权限、团队签名、公证票据、图标、Info.plist 和两个架构的 Go 构建 ID。若程序源码、依赖或工具链变更导致构建 ID 不匹配，请重新签名和公证当前版本。成功后会原样采用已验证的 ZIP。
+`MACOS_ARCHIVE`、`WINDOWS_EXE`、`WINDOWS_SHA256_FILE` 是上述受限目录中的文件路径；`APPLE_TEAM_ID` 是签发该 macOS 应用的 Apple Developer Team ID（10 位大写字母或数字），提供 `--macos-archive` 时必须提供。构建会核对应用结构、权限、团队签名、公证票据、图标、Info.plist 和两个架构的 Go 构建 ID。若程序源码、依赖或工具链变更导致构建 ID 不匹配，请重新签名和公证当前版本。成功后会原样采用已验证的 ZIP。
 
 输出目录有四份按内容命名的只读文件 `setup-<SHA256>.bin`，分别对应 `windows-amd64`、`macos-universal`、`linux-amd64` 和 `linux-arm64`。将标准输出的单行清单作为链接参数 `-X main.setupPackageDigests=<清单>` 追加到 edgeadmin 的构建参数中。Windows 配置向导的预期发布者通过 `-X main.windowsSetupPublisher=<发布者>` 配置，留空时只提示核对数字签名。先将四份文件以权限 `0444` 放到设备上 edgeadmin 所在目录，再更新应用。若清单不完整、文件缺失、可写或校验失败，页面会隐藏配置入口。所有下载都要通过原有 Wi-Fi 会话和模型授权检查。
 
