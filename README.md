@@ -98,4 +98,4 @@ python3 -B tools/build_setup.py /tmp/raytone-setup
 
 ## 许可
 
-[Apache License 2.0](LICENSE)。第三方组件声明见 [NOTICE](NOTICE)。
+[Apache License 2.0](LICENSE)，Copyright 2026 Raytone AI。第三方组件声明见 [NOTICE](NOTICE)。
